@@ -1,0 +1,87 @@
+# EV Exhaust Android (AVAS Virtual Exhaust MVP)
+
+전기 자전거·전동 스쿠터·소형 EV 라이더를 위한 오프라인 실시간 가상 배기음(AVAS) Android 앱입니다.  
+GPS+IMU 속도 추정과 순수 Kotlin DSP 합성 엔진(`:core`)을 결합해 3종 프리셋 배기음과 보행자 양해 알림(`"띠-링"`)을 외부 블루투스/유선 스피커로 출력합니다.
+
+## 빌드 상태 분류: 설치 가능한 시험판 (Installable Test Build)
+
+현재 빌드되는 디버그 APK(`app/build/outputs/apk/debug/app-debug.apk`)는 **설치 가능한 시험판**이며, **정차 상태 실기기(스마트폰 + 휴대용 외부 스피커) 검증 전 단계**입니다.
+
+- **자동화 검증이 증명하는 범위**
+  - `:core` 순수 JVM 단위 테스트(텔레메트리 계약, GPS+IMU 속도 융합/모션 상태 머신, BLE CSC 디코더, 35초 합성 WAV 스펙트럼 및 안전 게이트)
+  - `:app` Robolectric 단위 테스트(저지연 `AudioTrack` 출력, 외부 오디오 라우팅, 통화/BT 끊김 안전 음소거, Android 14/15 동적 ForegroundService, DataStore 영속화, Compose UI 계약)
+  - 디버그 APK 빌드 성공 및 `aapt2` 기반 권한/매니페스트 정책 감사(`0` 위반)
+- **자동화 검증이 증명하지 않는 범위**
+  - 실제 도로 환경에서의 다중 앱 오디오 공존(삼성 앱 소리 분리 재생 + 내비게이션/통화/미디어 스트림)
+  - 휴대용 방수 BT 스피커의 실제 음향 대역폭·체감 음량·지연 시간 및 GPS/IMU 현장 주행 감도
+
+실도로 주행 전 반드시 아래 **정차 상태 실기기 점검 체크리스트**를 통과해야 합니다.
+
+## 빌드 및 검증 명령 (Windows PowerShell)
+
+레포지토리 루트에서 순서대로 실행합니다. (`gradle.properties`에 `org.gradle.workers.max=2`가 고정되어 있으며, 모든 Gradle 실행은 `--no-daemon`을 사용합니다.)
+
+```powershell
+# 1. JDK 21 / Android SDK / adb / aapt2 환경 확인
+. .\scripts\env.ps1 -CheckOnly
+
+# 2. 순수 Kotlin DSP·속도 융합 코어 테스트
+.\gradlew.bat --no-daemon -PcoreOnly=true :core:test --rerun-tasks
+
+# 3. 35초 샘플 WAV 3종 렌더링 + 크기(3,360,044B)/RIFF 헤더 검증
+.\scripts\export-sample-wavs.ps1
+
+# 4. Android 앱 단위 테스트(Robolectric) 및 디버그 APK 빌드
+.\gradlew.bat --no-daemon :app:testDebugUnitTest :app:assembleDebug --rerun-tasks
+
+# 5. APK 감사 스크립트 자체 테스트 (주입된 금지 권한/매니페스트 위반 탐지 확인)
+.\scripts\audit-apk.ps1 -SelfTest
+
+# 6. 실제 디버그 APK 권한·매니페스트 감사
+.\scripts\audit-apk.ps1
+```
+
+## 산출물 경로
+
+| 구분 | 경로 | 비고 |
+|---|---|---|
+| 디버그 APK | `app/build/outputs/apk/debug/app-debug.apk` | 설치 가능한 시험판 (`minSdk 29`, `targetSdk 35`) |
+| 스쿠터 단기통 WAV | `dist/sample-wavs/scooter_single.wav` | 35초, 48kHz, Mono, 16-bit PCM, `3,360,044` bytes |
+| 스트리트 바이크 WAV | `dist/sample-wavs/street_bike.wav` | 35초, 48kHz, Mono, 16-bit PCM, `3,360,044` bytes |
+| 딥 V8 WAV | `dist/sample-wavs/deep_v8.wav` | 35초, 48kHz, Mono, 16-bit PCM, `3,360,044` bytes |
+
+## 오프라인·권한 및 안전 계약 요약
+
+- **완전 오프라인**: `INTERNET`, `ACCESS_NETWORK_STATE`, `RECORD_AUDIO`, `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `ACCESS_BACKGROUND_LOCATION`, `READ_PHONE_STATE`, `SYSTEM_ALERT_WINDOW`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE_SPECIAL_USE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE`, `FOREGROUND_SERVICE_MEDIA_PROJECTION` 권한과 `AccessibilityService`를 일절 포함하지 않습니다.
+- **허용 권한(8개)**: 필수 7개(`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `FOREGROUND_SERVICE_LOCATION`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `POST_NOTIFICATIONS`, `WAKE_LOCK`) + AndroidX `com.evexhaust.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
+- **매니페스트 잠금**: `android:allowBackup="false"`, `EvExhaustForegroundService`는 `android:exported="false"` 및 `android:foregroundServiceType="location|mediaPlayback"`(`0x0a`).
+- **외부 스피커 안전 게이트**: `GPS 실주행` 모드에서는 실제 출력 경로가 외부 스피커로 확인되기 전까지 PCM 무음을 유지하며, 통화/BT 끊김/경로 불일치 이후에는 자동 재개되지 않고 **다시 켜기(경로 재확인)**로만 복구됩니다.
+
+## 오디오 라우팅 및 정차 상태 실기기 점검
+
+- **삼성 갤럭시 설정 가이드**: [`docs/samsung-separate-app-sound.md`](docs/samsung-separate-app-sound.md)
+- **비갤럭시 Android 주의사항**: 삼성 One UI의 **앱 소리 분리 재생**이 없는 기기에서는 단일 기본 외부 출력(휴대용 BT 스피커 또는 USB-C/AUX 유선 스피커)으로만 동작합니다. OEM 지원 없이 이어폰(내비/통화)과 외부 BT 스피커(EV Exhaust)의 동시 분리를 기대하지 말고 정차 상태에서 실제 출력 장치를 확인하세요.
+
+### 정차 상태 실기기 공존 점검 체크리스트 (폰 + 휴대용 BT 스피커 + 통화/내비/미디어)
+
+1. **실내 시뮬레이터 3종 프리셋 점검**: `실내 시뮬레이터` 모드에서 3개 프리셋, 속도 슬라이더, 주간/야간(-5dB), `양해 알림("띠-링")` 출력 확인.
+2. **GPS 실주행 정차 무음 및 출발 반응 점검**: 외부 스피커 연결 전 무음 차단 확인, 연결 후 정차 무음 유지 및 저속 이동 출발 반응 확인.
+3. **BT 스피커 전원 차단 안전 음소거 & 수동 재개 점검**: BT 스피커 전원을 껐을 때 폰 내장 스피커로 음이 새지 않고 즉시 음소거되며, 재연결 후 **다시 켜기(경로 재확인)** 버튼을 누르기 전까지 무음이 유지되는지 확인.
+4. **전화 / VoIP 통화 음소거 & 통화 종료 후 무음 유지 점검**: 통화 착·발신 시 즉시 음소거되고, 통화 종료 후 일반 모드 복귀 시 자동 재개되지 않는지 확인.
+5. **내비게이션 / 미디어 스트림 공존 점검**: 내비 음성 안내 및 미디어 재생과 함께 동작할 때 오디오 끊김·라우팅 빼앗김·잘못된 장치 출력이 없는지 정차 상태에서 확인.
+
+상세 절차는 [`docs/samsung-separate-app-sound.md`](docs/samsung-separate-app-sound.md)를 참고하세요.
+
+## Stage 2 확장 가이드: BLE CSC (`0x1816` / `0x2A5B`) `SpeedSource` 연동
+
+`:core` 모듈에는 이미 Stage 2 휠 스피드 센서 연동을 위한 계약과 디코더가 구현되어 있어, **DSP(`ExhaustSynthEngine`)와 Compose UI를 수정하지 않고** 속도 소스만 교체할 수 있습니다.
+
+- **이미 준비된 `:core` 구성 요소**
+  - `com.avas.core.telemetry.SpeedSource` / `SpeedSourceKind.BLE_CSC`
+  - `com.avas.core.telemetry.RawBleCscMeasurement` (`timestampNanos`, `cumulativeWheelRevolutions`, `lastWheelEventTime1024`)
+  - `com.avas.core.fusion.BleCscDecoder`: `UINT32` 회전수 및 `UINT16` 1/1024초 타임스탬프 랩어라운드, 무회전 감쇠(`2.0s`), 연결 끊김 stale 감쇠(`2.5s`)를 처리하고 `SpeedSample`을 방출합니다.
+- **Stage 2에서 `:app`에 추가할 작업**
+  1. Android BLE GATT 클라이언트 어댑터를 구현해 Cycling Speed and Cadence 서비스(`0x1816`)의 CSC Measurement 특성(`0x2A5B`) 알림을 구독합니다.
+  2. 수신 바이트의 Cumulative Wheel Revolutions(`uint32`)와 Last Wheel Event Time(`uint16`, 1/1024s)을 `RawBleCscMeasurement`로 파싱해 `BleCscDecoder.onMeasurement(...)`에 전달하고, 주기적 틱에서 `BleCscDecoder.tick(nowNanos)`를 호출합니다.
+  3. `RideSessionCoordinator`에 주입하는 `SpeedSource`만 `BleCscDecoder`(또는 BLE CSC 우선 + GPS 폴백 조합)로 교체합니다. `MotionStateEngine`, `ExhaustSynthEngine`, `AudioTrackPlayer`, Compose 대시보드는 `SpeedSample` 인터페이스만 소비하므로 재작성이 필요 없습니다.
+  4. Stage 2 도입 시점에 한해 `AndroidManifest.xml`에 BLE 권한(`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`)을 추가하고 `scripts/audit-apk.ps1` 허용 목록을 명시적으로 갱신합니다.
