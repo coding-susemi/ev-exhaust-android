@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">EV Exhaust</string>
+    <string name="notification_channel_running_name">EV Exhaust Ride Status</string>
+    <string name="notification_channel_running_description">Ongoing status and controls while EV exhaust sound is active</string>
+    <string name="notification_mode_gps">GPS Ride</string>
+    <string name="notification_mode_simulator">Simulator</string>
+    <string name="notification_action_mute">Mute</string>
+    <string name="notification_action_unmute">Unmute</string>
+    <string name="notification_action_chime">Chime</string>
+    <string name="notification_action_stop">Stop</string>
 </resources>

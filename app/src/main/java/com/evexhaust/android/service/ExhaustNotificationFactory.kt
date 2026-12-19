@@ -1,0 +1,162 @@
+package com.evexhaust.android.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import com.avas.core.telemetry.ExhaustPreset
+import com.evexhaust.android.R
+import com.evexhaust.android.audio.RouteVerificationState
+import com.evexhaust.android.audio.SafetyMuteReason
+import com.evexhaust.android.session.RideMode
+import java.util.Locale
+
+object ExhaustServiceActions {
+    const val ACTION_START = "com.evexhaust.android.action.START"
+    const val ACTION_TOGGLE_MUTE = "com.evexhaust.android.action.TOGGLE_MUTE"
+    const val ACTION_TRIGGER_CHIME = "com.evexhaust.android.action.TRIGGER_CHIME"
+    const val ACTION_STOP = "com.evexhaust.android.action.STOP"
+
+    const val EXTRA_RIDE_MODE = "com.evexhaust.android.extra.RIDE_MODE"
+    const val EXTRA_GENERATION = "com.evexhaust.android.extra.GENERATION"
+    const val UNTRACKED_GENERATION = -1L
+
+    fun createStartIntent(
+        context: Context,
+        mode: RideMode,
+        generation: Long = UNTRACKED_GENERATION,
+    ): Intent = Intent(context, EvExhaustForegroundService::class.java)
+        .setAction(ACTION_START)
+        .putExtra(EXTRA_RIDE_MODE, mode.name)
+        .putExtra(EXTRA_GENERATION, generation)
+
+    fun createActionIntent(context: Context, action: String): Intent =
+        Intent(context, EvExhaustForegroundService::class.java).setAction(action)
+
+    fun parseRideMode(intent: Intent): RideMode? {
+        val raw = intent.getStringExtra(EXTRA_RIDE_MODE) ?: return null
+        return RideMode.entries.firstOrNull { it.name == raw }
+    }
+
+    fun readGeneration(intent: Intent): Long =
+        intent.getLongExtra(EXTRA_GENERATION, UNTRACKED_GENERATION)
+}
+
+data class NotificationStatusSnapshot(
+    val mode: RideMode = RideMode.GPS_RIDE,
+    val speedKmh: Float = 0f,
+    val preset: ExhaustPreset = ExhaustPreset.STREET_BIKE,
+    val routeVerificationState: RouteVerificationState = RouteVerificationState.PROBING_SILENT,
+    val isUserMuted: Boolean = false,
+    val isSafetyMuted: Boolean = false,
+    val safetyMuteReason: SafetyMuteReason = SafetyMuteReason.NONE,
+    val isMasterOutputEnabled: Boolean = false,
+)
+
+class ExhaustNotificationFactory(
+    private val context: Context,
+) {
+    private val notificationManager: NotificationManager? =
+        context.getSystemService(NotificationManager::class.java)
+
+    fun ensureChannel() {
+        val manager = notificationManager ?: return
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            context.getString(R.string.notification_channel_running_name),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = context.getString(R.string.notification_channel_running_description)
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    fun buildNotification(status: NotificationStatusSnapshot): Notification {
+        val modeLabel = formatMode(status.mode)
+        val speedLabel = String.format(Locale.US, "%.1f km/h", status.speedKmh.coerceAtLeast(0f))
+        val presetLabel = formatPreset(status.preset)
+        val routeLabel = formatRoute(status.routeVerificationState)
+        val muteLabel = formatMuteStatus(status)
+
+        val title = "$modeLabel • $speedLabel"
+        val body = "$presetLabel • $routeLabel • $muteLabel"
+        val muteActionTitle = if (status.isUserMuted) {
+            context.getString(R.string.notification_action_unmute)
+        } else {
+            context.getString(R.string.notification_action_mute)
+        }
+
+        return Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .addAction(buildAction(REQ_TOGGLE_MUTE, ExhaustServiceActions.ACTION_TOGGLE_MUTE, muteActionTitle))
+            .addAction(
+                buildAction(
+                    REQ_TRIGGER_CHIME,
+                    ExhaustServiceActions.ACTION_TRIGGER_CHIME,
+                    context.getString(R.string.notification_action_chime),
+                ),
+            )
+            .addAction(
+                buildAction(
+                    REQ_STOP,
+                    ExhaustServiceActions.ACTION_STOP,
+                    context.getString(R.string.notification_action_stop),
+                ),
+            )
+            .build()
+    }
+
+    private fun buildAction(requestCode: Int, action: String, title: String): Notification.Action {
+        val intent = ExhaustServiceActions.createActionIntent(context, action)
+        val pendingIntent = PendingIntent.getService(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return Notification.Action.Builder(null, title, pendingIntent).build()
+    }
+
+    private fun formatMode(mode: RideMode): String = when (mode) {
+        RideMode.GPS_RIDE -> context.getString(R.string.notification_mode_gps)
+        RideMode.SIMULATOR -> context.getString(R.string.notification_mode_simulator)
+    }
+
+    private fun formatPreset(preset: ExhaustPreset): String = when (preset) {
+        ExhaustPreset.SCOOTER_SINGLE -> "Scooter"
+        ExhaustPreset.STREET_BIKE -> "Street Bike"
+        ExhaustPreset.DEEP_V8 -> "Deep V8"
+    }
+
+    private fun formatRoute(state: RouteVerificationState): String = when (state) {
+        RouteVerificationState.PROBING_SILENT -> "Route probing"
+        RouteVerificationState.VERIFIED_EXTERNAL -> "External verified"
+        RouteVerificationState.BLOCKED_UNVERIFIED_OR_MISMATCH -> "Route blocked"
+    }
+
+    private fun formatMuteStatus(status: NotificationStatusSnapshot): String = when {
+        status.isSafetyMuted -> "Safety muted (${status.safetyMuteReason.name})"
+        status.isUserMuted -> "Muted"
+        status.isMasterOutputEnabled -> "Output active"
+        else -> "Standby"
+    }
+
+    companion object {
+        const val CHANNEL_ID = "ev_exhaust_running"
+        const val NOTIFICATION_ID = 2001
+
+        private const val REQ_TOGGLE_MUTE = 101
+        private const val REQ_TRIGGER_CHIME = 102
+        private const val REQ_STOP = 103
+    }
+}
