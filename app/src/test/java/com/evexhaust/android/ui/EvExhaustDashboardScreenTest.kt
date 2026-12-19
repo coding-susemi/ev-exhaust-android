@@ -1,0 +1,186 @@
+package com.evexhaust.android.ui
+
+import android.media.AudioDeviceInfo
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import com.avas.core.telemetry.ExhaustPreset
+import com.avas.core.telemetry.HighSpeedTaperMode
+import com.avas.core.telemetry.MotionTelemetry
+import com.avas.core.telemetry.VolumeMode
+import com.evexhaust.android.audio.AudioOutputDevice
+import com.evexhaust.android.audio.AudioRoutingState
+import com.evexhaust.android.audio.RouteVerificationState
+import com.evexhaust.android.session.RideMode
+import com.evexhaust.android.session.RideUiTelemetry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class EvExhaustDashboardScreenTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun happySimulatorPresetNightChimeSamsungGuideAndSoundSettingsFlow() {
+        var state by mutableStateOf(
+            RiderDashboardUiState(
+                selectedMode = RideMode.GPS_RIDE,
+                telemetry = RideUiTelemetry(
+                    mode = RideMode.GPS_RIDE,
+                    isRunning = true,
+                    motionTelemetry = MotionTelemetry.stopped(),
+                    isExternalRouteAllowed = true,
+                    isMasterOutputEnabled = true,
+                ),
+                routingState = AudioRoutingState(
+                    availableExternalOutputs = listOf(
+                        AudioOutputDevice(11, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "JBL Clip", true),
+                    ),
+                    routedDeviceId = 11,
+                    routedDeviceType = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                    routedDeviceName = "JBL Clip",
+                    verificationState = RouteVerificationState.VERIFIED_EXTERNAL,
+                ),
+                samsungGuideExpanded = false,
+            ),
+        )
+
+        val selectedModes = mutableListOf<RideMode>()
+        val sliderValues = mutableListOf<Float>()
+        var takeoffCount = 0
+        var tunnelToggled: Boolean? = null
+        var selectedPreset: ExhaustPreset? = null
+        var selectedVolumeMode: VolumeMode? = null
+        var selectedTaper: HighSpeedTaperMode? = null
+        var chimeCount = 0
+        var soundSettingsCount = 0
+
+        composeRule.setContent {
+            EvExhaustTheme {
+                EvExhaustDashboardScreen(
+                    state = state,
+                    actions = DashboardActions(
+                        onSelectMode = { mode ->
+                            selectedModes += mode
+                            state = state.copy(selectedMode = mode)
+                        },
+                        onSimulatorSpeedChange = { speed ->
+                            sliderValues += speed
+                            state = state.copy(telemetry = state.telemetry.copy(simulatorTargetKmh = speed))
+                        },
+                        onSimulatorTakeoffPulse = { takeoffCount++ },
+                        onSimulatorTunnelToggle = { stale ->
+                            tunnelToggled = stale
+                            state = state.copy(telemetry = state.telemetry.copy(simulatorTunnelStale = stale))
+                        },
+                        onSelectPreset = { preset ->
+                            selectedPreset = preset
+                            state = state.copy(preferences = state.preferences.copy(preset = preset))
+                        },
+                        onToggleVolumeMode = { vm ->
+                            selectedVolumeMode = vm
+                            state = state.copy(preferences = state.preferences.copy(volumeMode = vm))
+                        },
+                        onHighSpeedTaperChange = { taper ->
+                            selectedTaper = taper
+                            state = state.copy(preferences = state.preferences.copy(highSpeedTaper = taper))
+                        },
+                        onTriggerChime = { chimeCount++ },
+                        onToggleSamsungGuide = {
+                            state = state.copy(samsungGuideExpanded = !state.samsungGuideExpanded)
+                        },
+                        onOpenSoundSettings = { soundSettingsCount++ },
+                    ),
+                )
+            }
+        }
+
+        // GPS_RIDE: phone speaker preview switch is strictly absent; stop-muted chime stays enabled on verified route.
+        composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.MOTION_STATE_PILL)
+            .assertTextContains("정지 음소거")
+        composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON)
+            .assertIsEnabled()
+            .assertTextContains("양해 알림(\"띠-링\")")
+            .performClick()
+        assertEquals(1, chimeCount)
+
+        // Switch to Simulator -> preview switch appears OFF by default; move slider & tap controls.
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON)
+            .performScrollTo()
+            .assertTextContains("실내 시뮬레이터")
+            .performClick()
+        assertEquals(listOf(RideMode.SIMULATOR), selectedModes)
+
+        composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsOff()
+
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_SPEED_SLIDER)
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(24f)) }
+        assertTrue(sliderValues.any { it in 23.5f..24.5f })
+
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON)
+            .performScrollTo()
+            .performClick()
+        assertEquals(1, takeoffCount)
+        assertEquals(true, tunnelToggled)
+
+        // Select Deep V8 preset, Night (-5dB) volume mode, and Standard taper.
+        composeRule.onNodeWithTag(DashboardTestTags.presetCardTag(ExhaustPreset.DEEP_V8))
+            .performScrollTo()
+            .assertTextContains("저음 V8")
+            .performClick()
+        assertEquals(ExhaustPreset.DEEP_V8, selectedPreset)
+
+        composeRule.onNodeWithTag(DashboardTestTags.VOLUME_MODE_NIGHT_BUTTON)
+            .performScrollTo()
+            .assertTextContains("야간(-5dB)")
+            .performClick()
+        assertEquals(VolumeMode.NIGHT, selectedVolumeMode)
+
+        composeRule.onNodeWithTag(DashboardTestTags.taperChipTag(HighSpeedTaperMode.STANDARD_TAPER))
+            .performScrollTo()
+            .assertTextContains("표준")
+            .performClick()
+        assertEquals(HighSpeedTaperMode.STANDARD_TAPER, selectedTaper)
+
+        // Expand Samsung Separate App Sound guide and tap Open Sound Settings.
+        composeRule.onNodeWithTag(DashboardTestTags.SAMSUNG_GUIDE_CONTENT).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SAMSUNG_GUIDE_TOGGLE)
+            .performScrollTo()
+            .assertTextContains("삼성 갤럭시 '앱 소리 분리 재생' 3단계 가이드")
+            .performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SAMSUNG_GUIDE_CONTENT)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.OPEN_SOUND_SETTINGS_BUTTON)
+            .performScrollTo()
+            .assertTextContains("소리 설정 열기")
+            .performClick()
+        assertEquals(1, soundSettingsCount)
+    }
+}

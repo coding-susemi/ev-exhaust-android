@@ -1,0 +1,235 @@
+package com.evexhaust.android.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import com.evexhaust.android.audio.SafetyMuteReason
+import com.evexhaust.android.service.ServiceErrorReason
+import com.evexhaust.android.service.ServiceLifecycleState
+import com.evexhaust.android.session.SessionError
+
+@Composable
+internal fun GpsPermissionDeniedBanner(
+    actions: DashboardActions,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(DashboardTestTags.GPS_PERMISSION_BANNER),
+        shape = CockpitShapes.card,
+        color = MaterialTheme.colorScheme.errorContainer,
+        border = BorderStroke(CockpitSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(CockpitSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+        ) {
+            Text(
+                text = "GPS 위치 권한이 필요합니다",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Text(
+                text = "GPS 실주행은 정밀 위치 권한 없이 시작되지 않으며, 실내 시뮬레이터로 자동 전환되지 않습니다.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+            ) {
+                Button(
+                    onClick = actions.onRequestGpsPermission,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = CockpitSpacing.controlTargetMin)
+                        .testTag(DashboardTestTags.GPS_PERMISSION_REQUEST_BUTTON),
+                    shape = CockpitShapes.control,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text(text = "위치 권한 요청", style = MaterialTheme.typography.labelLarge)
+                }
+                OutlinedButton(
+                    onClick = actions.onSwitchToSimulatorFromBanner,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = CockpitSpacing.controlTargetMin)
+                        .testTag(DashboardTestTags.BANNER_SWITCH_SIMULATOR_BUTTON),
+                    shape = CockpitShapes.control,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ),
+                ) {
+                    Text(text = "실내 시뮬레이터", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun NotificationPermissionBanner(
+    actions: DashboardActions,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(DashboardTestTags.NOTIFICATION_PERMISSION_BANNER),
+        shape = CockpitShapes.card,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        border = BorderStroke(CockpitSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(CockpitSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+        ) {
+            Text(
+                text = "상태바 알림 권한이 꺼져 있습니다",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            Text(
+                text = "알림 권한이 없어도 앱 내 '주행 정지' 버튼으로 언제든 주행음을 멈출 수 있습니다.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            FilledTonalButton(
+                onClick = actions.onRequestNotificationPermission,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = CockpitSpacing.controlTargetMin)
+                    .testTag(DashboardTestTags.NOTIFICATION_PERMISSION_REQUEST_BUTTON),
+                shape = CockpitShapes.control,
+            ) {
+                Text(text = "알림 권한 허용", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SafetyOrRouteBlockBanner(
+    state: RiderDashboardUiState,
+    actions: DashboardActions,
+) {
+    val (title, body) = when (state.effectiveSafetyMuteReason) {
+        SafetyMuteReason.BT_DISCONNECTED -> Pair(
+            "외부 스피커 연결 끊김 · 안전 음소거",
+            "외부 스피커 연결이 끊겨 주행음과 양해 알림(\"띠-링\") 출력이 모두 차단되었습니다. 스피커를 다시 연결한 뒤 아래 버튼으로 경로를 재확인하세요.",
+        )
+        SafetyMuteReason.PHONE_CALL -> Pair(
+            "통화 감지 · 안전 음소거 유지 중",
+            "통화 중이거나 통화 종료(일반 모드 복귀) 이후에도 주행음과 양해 알림(\"띠-링\")은 자동으로 다시 켜지지 않습니다. 안전을 확인한 뒤 직접 다시 켜세요.",
+        )
+        SafetyMuteReason.UNVERIFIED_OR_MISMATCHED_ROUTE,
+        SafetyMuteReason.NONE -> Pair(
+            "외부 스피커 경로 미확인 · 출력 차단",
+            "현재 오디오 경로가 외부 스피커로 확인되지 않아 주행음과 양해 알림(\"띠-링\") 출력이 모두 차단되었습니다. 외부 스피커 연결 또는 앱 소리 분리 재생 설정 후 경로를 재확인하세요.",
+        )
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(DashboardTestTags.SAFETY_ROUTE_BANNER),
+        shape = CockpitShapes.card,
+        color = MaterialTheme.colorScheme.errorContainer,
+        border = BorderStroke(CockpitSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(CockpitSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Button(
+                onClick = actions.onRequestResume,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = CockpitSpacing.thumbTargetMin)
+                    .testTag(DashboardTestTags.SAFETY_RESUME_BUTTON),
+                shape = CockpitShapes.control,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) {
+                Text(
+                    text = "다시 켜기(경로 재확인)",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ServiceOrProviderErrorBanner(
+    state: RiderDashboardUiState,
+) {
+    val errorText = when {
+        state.telemetry.sessionError == SessionError.GPS_PROVIDER_DISABLED ->
+            "GPS 위치 서비스가 꺼져 있습니다. 기기 위치 설정을 켠 뒤 다시 시도하세요."
+        state.telemetry.sessionError == SessionError.GPS_PROVIDER_UNAVAILABLE ->
+            "이 기기에서 GPS 위치 공급자를 사용할 수 없습니다."
+        state.serviceLifecycleState is ServiceLifecycleState.Error &&
+            state.serviceLifecycleState.reason != ServiceErrorReason.LOCATION_PERMISSION_MISSING ->
+            when (state.serviceLifecycleState.reason) {
+                ServiceErrorReason.GPS_PROVIDER_DISABLED ->
+                    "GPS 위치 서비스가 꺼져 있어 주행을 시작하지 못했습니다."
+                ServiceErrorReason.GPS_PROVIDER_UNAVAILABLE ->
+                    "GPS 위치 공급자를 사용할 수 없습니다."
+                ServiceErrorReason.FOREGROUND_START_NOT_ALLOWED ->
+                    "백그라운드 제한으로 포그라운드 서비스를 시작하지 못했습니다. 앱 화면에서 다시 시도하세요."
+                else -> "주행 서비스 시작 중 오류가 발생했습니다. 다시 시도하세요."
+            }
+        else -> null
+    } ?: return
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(DashboardTestTags.SERVICE_ERROR_BANNER),
+        shape = CockpitShapes.card,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        border = BorderStroke(CockpitSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Text(
+            text = errorText,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.padding(CockpitSpacing.lg),
+        )
+    }
+}
