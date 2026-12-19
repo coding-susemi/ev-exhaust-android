@@ -1,0 +1,15 @@
+# Local environment & toolchain
+local.properties
+
+# Gradle & build outputs
+.gradle/
+.kotlin/
+build/
+*/build/
+dist/
+
+# IDE & OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
