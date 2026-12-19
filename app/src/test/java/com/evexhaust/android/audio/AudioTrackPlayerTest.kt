@@ -1,0 +1,245 @@
+package com.evexhaust.android.audio
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
+import com.avas.core.dsp.ExhaustSynthEngine
+import com.avas.core.telemetry.SynthControlSnapshot
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class AudioTrackPlayerTest {
+    private lateinit var audioManager: AudioManager
+    private lateinit var routingController: AudioRoutingController
+    private lateinit var engine: ExhaustSynthEngine
+    private var activePlayer: AudioTrackPlayer? = null
+    private var activeGuard: SafetyAudioGuard? = null
+
+    @Before
+    fun setUp() {
+        val app = RuntimeEnvironment.getApplication()
+        audioManager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        routingController = AudioRoutingController(audioManager)
+        engine = ExhaustSynthEngine()
+    }
+
+    @After
+    fun tearDown() {
+        activePlayer?.stop()
+        activeGuard?.stop()
+        routingController.stop()
+    }
+
+    @Test
+    fun streamsExactZeroPcmDuringSilentProbeAndUnlocksOnlyAfterExternalRouteConfirmed() {
+        val externalTypes = listOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
+            AudioDeviceInfo.TYPE_AUX_LINE,
+        )
+
+        for ((index, deviceType) in externalTypes.withIndex()) {
+            val freshEngine = ExhaustSynthEngine()
+            val freshRouting = AudioRoutingController(audioManager)
+            val sink = FakeAudioSink()
+            val player = AudioTrackPlayer(freshEngine, freshRouting) { sink }
+            player.updateControl(audibleRidingSnapshot())
+
+            freshRouting.start()
+            player.start()
+            try {
+                assertFalse(player.isMasterOutputEnabled)
+                assertFalse(player.triggerChime())
+
+                val probeBlocks = sink.permitAndAwaitWrites(3)
+                assertTrue(
+                    "Expected all-zero silent probe PCM for type $deviceType",
+                    probeBlocks.all { block -> block.size == 480 && block.all { it == 0.toShort() } },
+                )
+
+                val extDevice = createTestAudioDevice(300 + index, deviceType, "Ext-$deviceType")
+                sink.fakeRouting.emitRoutingChanged(extDevice)
+
+                assertTrue(player.isMasterOutputEnabled)
+                assertTrue(player.triggerChime())
+                val activeBlocks = sink.permitAndAwaitWrites(4)
+                assertTrue(
+                    "Expected non-zero PCM after verifying type $deviceType",
+                    activeBlocks.any { block -> block.any { it != 0.toShort() } },
+                )
+            } finally {
+                player.stop()
+                freshRouting.stop()
+            }
+        }
+    }
+
+    @Test
+    fun androidAudioTrackSinkUsesLowLatencyMediaConfigAndNeverRequestsAudioFocus() {
+        val sink = AndroidAudioTrackSink()
+        try {
+            val expectedMinBuffer = maxOf(
+                AudioTrack.getMinBufferSize(
+                    48_000,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                ),
+                480 * Short.SIZE_BYTES * 4,
+            )
+
+            assertEquals(AudioAttributes.USAGE_MEDIA, sink.audioTrack.audioAttributes.usage)
+            assertEquals(AudioAttributes.CONTENT_TYPE_MUSIC, sink.audioTrack.audioAttributes.contentType)
+            assertEquals(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY, sink.config.performanceMode)
+            assertEquals(48_000, sink.audioTrack.sampleRate)
+            assertEquals(AudioFormat.ENCODING_PCM_16BIT, sink.audioTrack.audioFormat)
+            assertTrue(sink.bufferSizeBytes >= expectedMinBuffer)
+            assertNull(shadowOf(audioManager).lastAudioFocusRequest)
+        } finally {
+            sink.pause()
+            sink.flush()
+            sink.release()
+        }
+    }
+
+    @Test
+    fun midRideFlipToBuiltInSpeakerOrMismatchedPinnedDeviceBlocksExhaustAndChime() {
+        val app = RuntimeEnvironment.getApplication()
+        val btPinned = createTestAudioDevice(401, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Pinned BT")
+        val btOther = createTestAudioDevice(402, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Other BT")
+        val builtInSpeaker = createTestAudioDevice(403, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Speaker")
+
+        val sink = FakeAudioSink()
+        val guard = SafetyAudioGuard(app, audioManager, routingController)
+        val player = AudioTrackPlayer(engine, routingController) { sink }
+        activeGuard = guard
+        activePlayer = player
+
+        player.bindSafetyGuard(guard)
+        player.updateControl(audibleRidingSnapshot())
+        routingController.setPreferredDevice(btPinned)
+        routingController.start()
+        guard.start()
+        player.start()
+
+        sink.fakeRouting.emitRoutingChanged(btPinned)
+        assertTrue(player.isMasterOutputEnabled)
+        val runningBlocks = sink.permitAndAwaitWrites(4)
+        assertTrue(runningBlocks.any { block -> block.any { it != 0.toShort() } })
+
+        // Flip to mismatched A2DP device while btPinned is pinned
+        sink.fakeRouting.emitRoutingChanged(btOther)
+        assertEquals(RouteVerificationState.BLOCKED_UNVERIFIED_OR_MISMATCH, routingController.state.value.verificationState)
+        assertTrue(guard.isSafetyMuted)
+        assertEquals(SafetyMuteReason.UNVERIFIED_OR_MISMATCHED_ROUTE, guard.muteReason)
+        assertFalse(player.isMasterOutputEnabled)
+        assertFalse(player.triggerChime())
+        assertFalse(engine.triggerChime())
+
+        val mismatchBlocks = sink.permitAndAwaitWrites(3)
+        assertTrue(mismatchBlocks.all { block -> block.all { it == 0.toShort() } })
+
+        // Recover back to pinned BT, then flip to built-in speaker
+        sink.fakeRouting.emitRoutingChanged(btPinned)
+        assertTrue(guard.requestResume())
+        assertTrue(player.isMasterOutputEnabled)
+
+        sink.fakeRouting.emitRoutingChanged(builtInSpeaker)
+        assertEquals(RouteVerificationState.BLOCKED_UNVERIFIED_OR_MISMATCH, routingController.state.value.verificationState)
+        assertTrue(guard.isSafetyMuted)
+        assertEquals(SafetyMuteReason.UNVERIFIED_OR_MISMATCHED_ROUTE, guard.muteReason)
+        assertFalse(player.isMasterOutputEnabled)
+        assertFalse(player.triggerChime())
+        assertFalse(engine.triggerChime())
+
+        val speakerBlocks = sink.permitAndAwaitWrites(3)
+        assertTrue(speakerBlocks.all { block -> block.all { it == 0.toShort() } })
+    }
+
+    @Test
+    fun simulatorDefaultsToExternalVerificationUnlessPreviewOptInAndGpsRideAlwaysBlocksSpeaker() {
+        val app = RuntimeEnvironment.getApplication()
+        val speaker = createTestAudioDevice(501, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Speaker")
+        val sink = FakeAudioSink()
+        val guard = SafetyAudioGuard(app, audioManager, routingController)
+        val player = AudioTrackPlayer(engine, routingController) { sink }
+        activeGuard = guard
+        activePlayer = player
+
+        player.bindSafetyGuard(guard)
+        player.setPlaybackMode(PlaybackMode.SIMULATOR)
+        player.updateControl(audibleRidingSnapshot())
+        routingController.start()
+        guard.start()
+        player.start()
+
+        // Default SIMULATOR blocks built-in speaker
+        sink.fakeRouting.emitRoutingChanged(speaker)
+        assertFalse(player.isMasterOutputEnabled)
+        assertTrue(guard.isSafetyMuted)
+
+        // Explicit opt-in allows SIMULATOR preview on speaker after user resume
+        player.setAllowPhoneSpeakerPreview(true)
+        assertTrue(guard.requestResume())
+        assertTrue(player.isMasterOutputEnabled)
+        val previewBlocks = sink.permitAndAwaitWrites(4)
+        assertTrue(previewBlocks.any { block -> block.any { it != 0.toShort() } })
+
+        // Switching to GPS_RIDE MUST ignore allowPhoneSpeakerPreview and block built-in speaker
+        player.setPlaybackMode(PlaybackMode.GPS_RIDE)
+        assertFalse(player.isMasterOutputEnabled)
+        assertTrue(guard.isSafetyMuted)
+        assertEquals(SafetyMuteReason.UNVERIFIED_OR_MISMATCHED_ROUTE, guard.muteReason)
+        assertFalse(player.triggerChime())
+        val gpsBlockedBlocks = sink.permitAndAwaitWrites(3)
+        assertTrue(gpsBlockedBlocks.all { block -> block.all { it == 0.toShort() } })
+    }
+
+    @Test
+    fun stopAlwaysRunsPauseFlushReleaseAndIsIdempotent() {
+        val sink = FakeAudioSink(pauseException = IllegalStateException("pause failed"))
+        val player = AudioTrackPlayer(engine, routingController) { sink }
+        activePlayer = player
+
+        routingController.start()
+        player.start()
+        sink.permitAndAwaitWrites(1)
+
+        try {
+            player.stop()
+        } catch (_: IllegalStateException) {
+            // Expected from pauseException; finally blocks must still run flush() and release().
+        }
+
+        assertEquals(listOf("play", "pause", "flush", "release"), sink.lifecycleEvents)
+        assertEquals(0, sink.fakeRouting.registeredListenerCount)
+        assertFalse(player.isRunning)
+
+        // Second stop() is a clean no-op
+        player.stop()
+        assertEquals(listOf("play", "pause", "flush", "release"), sink.lifecycleEvents)
+    }
+
+    private fun audibleRidingSnapshot(): SynthControlSnapshot =
+        SynthControlSnapshot(
+            speedKmh = 20f,
+            throttleLoad = 0.6f,
+            isExhaustMotionAudible = true,
+            masterOutputEnabled = true,
+        )
+}

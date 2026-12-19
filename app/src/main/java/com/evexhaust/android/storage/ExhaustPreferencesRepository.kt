@@ -1,0 +1,142 @@
+package com.evexhaust.android.storage
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.avas.core.telemetry.ExhaustPreset
+import com.avas.core.telemetry.HighSpeedTaperMode
+import com.avas.core.telemetry.VolumeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+private val Context.exhaustPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "exhaust_preferences",
+)
+
+data class ExhaustPreferences(
+    val preset: ExhaustPreset = ExhaustPreset.STREET_BIKE,
+    val volumeMode: VolumeMode = VolumeMode.DAY,
+    val userVolume: Float = DEFAULT_USER_VOLUME,
+    val highSpeedTaper: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
+    val preferredDeviceKey: String? = null,
+    val samsungGuideDismissed: Boolean = false,
+) {
+    companion object {
+        const val DEFAULT_USER_VOLUME = 0.8f
+    }
+}
+
+class ExhaustPreferencesRepository(
+    private val dataStore: DataStore<Preferences>,
+) {
+    val preferences: Flow<ExhaustPreferences> = dataStore.data
+        .catch { cause ->
+            if (cause is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw cause
+            }
+        }
+        .map { prefs -> prefs.toExhaustPreferences() }
+
+    suspend fun setPreset(preset: ExhaustPreset) {
+        dataStore.edit { prefs ->
+            prefs[Keys.PRESET] = preset.name
+        }
+    }
+
+    suspend fun setVolumeMode(volumeMode: VolumeMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.VOLUME_MODE] = volumeMode.name
+        }
+    }
+
+    suspend fun setUserVolume(volume: Float) {
+        val clamped = sanitizeVolume(volume)
+        dataStore.edit { prefs ->
+            prefs[Keys.USER_VOLUME] = clamped
+        }
+    }
+
+    suspend fun setHighSpeedTaper(mode: HighSpeedTaperMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.HIGH_SPEED_TAPER] = mode.name
+        }
+    }
+
+    suspend fun setPreferredDeviceKey(deviceKey: String?) {
+        val normalized = deviceKey?.trim()?.takeIf { it.isNotEmpty() }
+        dataStore.edit { prefs ->
+            if (normalized == null) {
+                prefs.remove(Keys.PREFERRED_DEVICE_KEY)
+            } else {
+                prefs[Keys.PREFERRED_DEVICE_KEY] = normalized
+            }
+        }
+    }
+
+    suspend fun setSamsungGuideDismissed(dismissed: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SAMSUNG_GUIDE_DISMISSED] = dismissed
+        }
+    }
+
+    private fun Preferences.toExhaustPreferences(): ExhaustPreferences {
+        val preset = parseEnum(this[Keys.PRESET], ExhaustPreset.STREET_BIKE)
+        val volumeMode = parseEnum(this[Keys.VOLUME_MODE], VolumeMode.DAY)
+        val rawVolume = this[Keys.USER_VOLUME]
+        val userVolume = if (rawVolume == null) {
+            ExhaustPreferences.DEFAULT_USER_VOLUME
+        } else {
+            sanitizeVolume(rawVolume)
+        }
+        val taper = parseEnum(this[Keys.HIGH_SPEED_TAPER], HighSpeedTaperMode.GENTLE_PLATEAU)
+        val deviceKey = this[Keys.PREFERRED_DEVICE_KEY]?.trim()?.takeIf { it.isNotEmpty() }
+        val dismissed = this[Keys.SAMSUNG_GUIDE_DISMISSED] ?: false
+
+        return ExhaustPreferences(
+            preset = preset,
+            volumeMode = volumeMode,
+            userVolume = userVolume,
+            highSpeedTaper = taper,
+            preferredDeviceKey = deviceKey,
+            samsungGuideDismissed = dismissed,
+        )
+    }
+
+    private object Keys {
+        val PRESET = stringPreferencesKey("preset")
+        val VOLUME_MODE = stringPreferencesKey("volume_mode")
+        val USER_VOLUME = floatPreferencesKey("user_volume")
+        val HIGH_SPEED_TAPER = stringPreferencesKey("high_speed_taper")
+        val PREFERRED_DEVICE_KEY = stringPreferencesKey("preferred_device_key")
+        val SAMSUNG_GUIDE_DISMISSED = booleanPreferencesKey("samsung_guide_dismissed")
+    }
+
+    companion object {
+        fun fromContext(context: Context): ExhaustPreferencesRepository =
+            ExhaustPreferencesRepository(context.applicationContext.exhaustPreferencesDataStore)
+
+        private fun sanitizeVolume(value: Float): Float =
+            if (value.isFinite()) {
+                value.coerceIn(0f, 1f)
+            } else {
+                ExhaustPreferences.DEFAULT_USER_VOLUME
+            }
+
+        private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T =
+            if (raw == null) {
+                fallback
+            } else {
+                enumValues<T>().firstOrNull { it.name == raw } ?: fallback
+            }
+    }
+}
