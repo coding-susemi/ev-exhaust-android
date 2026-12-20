@@ -125,6 +125,7 @@ data class CockpitTelemetrySlice(
     val motionState: MotionState = MotionState.STOPPED_MUTED,
     val activePreset: ExhaustPreset = ExhaustPreset.SF_EV_TURBINE,
     val isRunning: Boolean = false,
+    val isActiveOrStarting: Boolean = isRunning,
     val isSafetyMuted: Boolean = false,
     val isUserMuted: Boolean = false,
     val routeVerificationState: RouteVerificationState = RouteVerificationState.PROBING_SILENT,
@@ -186,6 +187,7 @@ fun RiderDashboardUiState.toCockpitTelemetrySlice(): CockpitTelemetrySlice = Coc
     motionState = telemetry.motionTelemetry.motionState,
     activePreset = activePreset,
     isRunning = isRunning,
+    isActiveOrStarting = isActiveOrStarting,
     isSafetyMuted = isSafetyMuted,
     isUserMuted = telemetry.isUserMuted,
     routeVerificationState = routingState.verificationState,
@@ -329,6 +331,8 @@ object DashboardTestTags {
     const val VOLUME_MUTE_ROW = "volume_mute_row"
     const val IDLE_ENGINE_ROW = "idle_engine_row"
     const val VOLUME_PERCENT_TEXT = "volume_percent_text"
+    const val IGNITION_STATUS_PILL = "ignition_status_pill"
+    const val IGNITION_STOP_HINT_PILL = "ignition_stop_hint_pill"
 
     fun presetCardTag(preset: ExhaustPreset): String = "preset_${preset.name}"
     fun taperChipTag(mode: HighSpeedTaperMode): String = "taper_${mode.name}"

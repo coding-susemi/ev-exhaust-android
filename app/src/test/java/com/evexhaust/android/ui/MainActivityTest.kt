@@ -133,6 +133,7 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
+                .performScrollTo()
                 .performClick()
             composeRule.waitForIdle()
 
@@ -150,6 +151,7 @@ class MainActivityTest {
                 .performScrollTo()
                 .performClick()
             composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
+                .performScrollTo()
                 .performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(DashboardTestTags.GPS_PERMISSION_BANNER)

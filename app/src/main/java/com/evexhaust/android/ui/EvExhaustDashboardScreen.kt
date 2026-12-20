@@ -1,5 +1,6 @@
 package com.evexhaust.android.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -22,11 +24,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import com.evexhaust.android.R
 import com.evexhaust.android.session.RideMode
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -37,46 +45,99 @@ fun EvExhaustDashboardScreen(
     actions: DashboardActions,
     modifier: Modifier = Modifier,
 ) {
-    Scaffold(
-        modifier = modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            RiderPrimaryActionDock(dockState = state.toRiderDockSlice(), actions = actions)
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .testTag(DashboardTestTags.SCROLL_CONTAINER)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = CockpitSpacing.md, vertical = CockpitSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-        ) {
-            CockpitHeader(state = state)
+    val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val carbonPainter = painterResource(id = R.drawable.cockpit_bg_carbon)
 
-            if (state.isGpsPermissionDeniedBannerVisible) {
-                GpsPermissionDeniedBanner(actions = actions)
-            }
-
-            if (state.notificationPermissionDenied) {
-                NotificationPermissionBanner(actions = actions)
-            }
-
-            if (state.showSafetyOrRouteBanner) {
-                SafetyOrRouteBlockBanner(state = state, actions = actions)
-            }
-
-            ServiceOrProviderErrorBanner(state = state)
-
-            TelemetryHeroCard(telemetryState = telemetryState)
-            ControlsAndPresetSetupSection(
-                presetSlice = state.toPresetAndTuningSlice(),
-                modeSlice = state.toModeAndSimulatorSlice(),
-                activeCockpitThemeMode = state.activeCockpitThemeMode,
-                actions = actions,
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .semantics { testTagsAsResourceId = true },
+    ) {
+        if (night) {
+            Image(
+                painter = carbonPainter,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
-            AudioRoutingSamsungCard(slice = state.toAudioRoutingSlice(), actions = actions)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color(0x5202050A),
+                                0.45f to Color(0x26040810),
+                                1.0f to Color(0x6602050A),
+                            ),
+                        ),
+                    ),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFFF3F7FB),
+                                Color(0xFFE7EFF7),
+                                Color(0xFFF5F8FC),
+                            ),
+                        ),
+                    ),
+            )
+            Image(
+                painter = carbonPainter,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = 0.07f,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .navigationBarsPadding()
+                    .testTag(DashboardTestTags.SCROLL_CONTAINER)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = CockpitSpacing.md, vertical = CockpitSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+            ) {
+                CockpitHeader(state = state)
+
+                if (state.isGpsPermissionDeniedBannerVisible) {
+                    GpsPermissionDeniedBanner(actions = actions)
+                }
+
+                if (state.notificationPermissionDenied) {
+                    NotificationPermissionBanner(actions = actions)
+                }
+
+                if (state.showSafetyOrRouteBanner) {
+                    SafetyOrRouteBlockBanner(state = state, actions = actions)
+                }
+
+                ServiceOrProviderErrorBanner(state = state)
+
+                TelemetryHeroCard(
+                    telemetryState = telemetryState,
+                    onToggleIgnition = actions.onToggleStartStop,
+                )
+                ControlsAndPresetSetupSection(
+                    presetSlice = state.toPresetAndTuningSlice(),
+                    modeSlice = state.toModeAndSimulatorSlice(),
+                    activeCockpitThemeMode = state.activeCockpitThemeMode,
+                    actions = actions,
+                )
+                AudioRoutingSamsungCard(slice = state.toAudioRoutingSlice(), actions = actions)
+            }
         }
     }
 }
@@ -113,6 +174,14 @@ private fun CockpitHeader(
             Box(
                 modifier = Modifier
                     .size(8.dp)
+                    .drawBehind {
+                        if (night) {
+                            drawCircle(
+                                color = extended.accent.copy(alpha = 0.42f),
+                                radius = size.minDimension * 1.15f,
+                            )
+                        }
+                    }
                     .background(extended.accent, CircleShape),
             )
             Text(
@@ -126,10 +195,13 @@ private fun CockpitHeader(
             style = MaterialTheme.typography.labelMedium.withKoreanPhraseWrap(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
-                .background(MaterialTheme.colorScheme.surfaceVariant, CockpitShapes.pill)
+                .background(
+                    color = if (night) Color(0xCC111924) else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = CockpitShapes.pill,
+                )
                 .border(
                     width = CockpitSpacing.hairline,
-                    color = extended.accent.copy(alpha = if (night) 0.42f else 0.30f),
+                    color = extended.accent.copy(alpha = if (night) 0.48f else 0.34f),
                     shape = CockpitShapes.pill,
                 )
                 .padding(horizontal = CockpitSpacing.sm, vertical = CockpitSpacing.xs),

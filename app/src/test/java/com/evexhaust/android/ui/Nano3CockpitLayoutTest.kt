@@ -1,5 +1,6 @@
 package com.evexhaust.android.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -8,7 +9,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -22,9 +27,15 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.content.ContextCompat
+import androidx.test.core.app.ApplicationProvider
+import com.avas.core.telemetry.MotionState
+import com.avas.core.telemetry.MotionTelemetry
+import com.evexhaust.android.R
 import com.evexhaust.android.session.RideUiTelemetry
 import com.evexhaust.android.storage.ExhaustPreferences
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -41,15 +52,16 @@ class Nano3CockpitLayoutTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun threeBottomControlRowsAreIndependentAlignedAndActionable() {
+    fun twoBottomControlRowsAndTapGaugeIgnitionAreAlignedAndActionable() {
         var state by mutableStateOf(
             RiderDashboardUiState(
-                telemetry = RideUiTelemetry(isRunning = true, isUserMuted = false),
+                telemetry = RideUiTelemetry(isRunning = false, isUserMuted = false),
                 preferences = ExhaustPreferences(userVolume = 0.8f, idleEngineSoundEnabled = false),
             ),
         )
         var muteClicks = 0
         var idleToggled: Boolean? = null
+        var ignitionToggles = 0
 
         composeRule.setContent {
             EvExhaustTheme {
@@ -57,6 +69,19 @@ class Nano3CockpitLayoutTest {
                     EvExhaustDashboardScreen(
                         state = state,
                         actions = DashboardActions(
+                            onToggleStartStop = {
+                                ignitionToggles++
+                                val nextRunning = !state.telemetry.isRunning
+                                state = state.copy(
+                                    telemetry = state.telemetry.copy(
+                                        isRunning = nextRunning,
+                                        motionTelemetry = MotionTelemetry.stopped().copy(
+                                            speedKmh = if (nextRunning) 52.8f else 0f,
+                                            motionState = if (nextRunning) MotionState.MOVING else MotionState.STOPPED_MUTED,
+                                        ),
+                                    ),
+                                )
+                            },
                             onToggleMute = {
                                 muteClicks++
                                 state = state.copy(
@@ -74,6 +99,37 @@ class Nano3CockpitLayoutTest {
                 }
             }
         }
+
+        composeRule.onNodeWithTag(DashboardTestTags.RIDER_ACTION_DOCK).assertDoesNotExist()
+
+        val ignitionNode = composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
+            .assert(hasAnyAncestor(hasTestTag(DashboardTestTags.TELEMETRY_HERO_CARD)))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assertContentDescriptionEquals("시동 켜기")
+            .assertIsDisplayed()
+            .assertTextContains("시동 ON")
+            .assertTextContains("터치하여 시작")
+            .assertTextContains("대기 중 · OFF")
+        composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT).assertDoesNotExist()
+
+        val ignitionBounds = ignitionNode.getUnclippedBoundsInRoot()
+        assertTrue("Gauge ignition dial must be large tactile target: $ignitionBounds", ignitionBounds.width >= 150.dp && ignitionBounds.height >= 150.dp)
+
+        ignitionNode.performClick()
+        assertEquals(1, ignitionToggles)
+        ignitionNode
+            .assertContentDescriptionEquals("시동 끄기")
+            .assertTextContains("터치 시 정지")
+        composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT)
+            .assertIsDisplayed()
+            .assertTextContains("52.8")
+
+        ignitionNode.performClick()
+        assertEquals(2, ignitionToggles)
+        ignitionNode
+            .assertContentDescriptionEquals("시동 켜기")
+            .assertTextContains("시동 ON")
+        composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT).assertDoesNotExist()
 
         val volRowNode = composeRule.onNodeWithTag(DashboardTestTags.VOLUME_MUTE_ROW)
         val muteNode = composeRule.onNodeWithTag(DashboardTestTags.MUTE_BUTTON)
@@ -109,30 +165,16 @@ class Nano3CockpitLayoutTest {
 
         idleSwitchNode.performScrollTo().performClick()
         assertEquals(true, idleToggled)
-
-        val dockNode = composeRule.onNodeWithTag(DashboardTestTags.RIDER_ACTION_DOCK)
-        val startStopNode = composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
-            .assert(hasAnyAncestor(hasTestTag(DashboardTestTags.RIDER_ACTION_DOCK)))
-            .assertIsDisplayed()
-            .assertTextContains("주행 정지")
-        val dockBounds = dockNode.getUnclippedBoundsInRoot()
-        val startStopBounds = startStopNode.getUnclippedBoundsInRoot()
-        assertTrue("Start/stop button must be full-width inside dock: $startStopBounds vs $dockBounds", startStopBounds.width >= dockBounds.width - 32.dp)
-        assertTrue("Start/stop button height >= 52dp: $startStopBounds", startStopBounds.height >= 52.dp)
-        assertTrue("Dock must be single-row height <= 88dp: $dockBounds", dockBounds.height <= 88.dp)
-
-        composeRule.onNode(
-            hasTestTag(DashboardTestTags.MUTE_BUTTON) and hasAnyAncestor(hasTestTag(DashboardTestTags.RIDER_ACTION_DOCK)),
-        ).assertDoesNotExist()
-        composeRule.onNode(
-            hasTestTag(DashboardTestTags.CHIME_BUTTON) and hasAnyAncestor(hasTestTag(DashboardTestTags.RIDER_ACTION_DOCK)),
-        ).assertDoesNotExist()
     }
 
     @Test
-    fun mutedLargeFontKeepsSingleRowAlignmentAndZeroAudioMeterOverlap() {
+    fun mutedLargeFontKeepsSingleRowAlignmentZeroOverlapAndClearStopHint() {
         val state = RiderDashboardUiState(
-            telemetry = RideUiTelemetry(isRunning = true, isUserMuted = true),
+            telemetry = RideUiTelemetry(
+                isRunning = true,
+                isUserMuted = true,
+                motionTelemetry = MotionTelemetry.stopped().copy(speedKmh = 52.8f, motionState = MotionState.MOVING),
+            ),
             preferences = ExhaustPreferences(userVolume = 0.75f, idleEngineSoundEnabled = true),
         )
         composeRule.setContent {
@@ -144,6 +186,8 @@ class Nano3CockpitLayoutTest {
                 }
             }
         }
+
+        composeRule.onNodeWithTag(DashboardTestTags.RIDER_ACTION_DOCK).assertDoesNotExist()
 
         val muteBounds = composeRule.onNodeWithTag(DashboardTestTags.MUTE_BUTTON).getUnclippedBoundsInRoot()
         val sliderBounds = composeRule.onNodeWithTag(DashboardTestTags.VOLUME_SLIDER).getUnclippedBoundsInRoot()
@@ -157,10 +201,69 @@ class Nano3CockpitLayoutTest {
         assertTrue("Slider right <= pct left at 1.3x", sliderBounds.right <= pctBounds.left + 2.dp)
         assertTrue("Volume and idle rows do not overlap at 1.3x", idleRowBounds.top >= volRowBounds.bottom - 1.dp)
 
+        val gaugeBounds = composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).getUnclippedBoundsInRoot()
+        val speedBounds = composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT).getUnclippedBoundsInRoot()
+        val stopHintBounds = composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STOP_HINT_PILL, useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Stop hint must sit cleanly below speed readout without overlap at 1.3x: $stopHintBounds vs $speedBounds",
+            stopHintBounds.top >= speedBounds.bottom,
+        )
+        assertTrue(
+            "Stop hint must remain inside gauge bounds at 1.3x: $stopHintBounds vs $gaugeBounds",
+            stopHintBounds.top >= gaugeBounds.top && stopHintBounds.bottom <= gaugeBounds.bottom,
+        )
+
         composeRule.onNodeWithTag(DashboardTestTags.AUDIO_OUTPUT_VERTICAL_METER)
             .assertIsDisplayed()
             .assertTextContains("MUTE")
         composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
             .assertIsDisplayed()
+            .assertTextContains("터치 시 정지")
+    }
+
+    @Test
+    fun hybridArtWebpDrawableResourcesResolveCleanly() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val resources = context.resources
+
+        fun readWebpSize(resId: Int): Pair<Int, Int> {
+            val drawable = ContextCompat.getDrawable(context, resId)
+            assertNotNull("Drawable $resId must resolve", drawable)
+            val bytes = resources.openRawResource(resId).use { it.readBytes() }
+            assertTrue("WebP header RIFF", bytes.size >= 30 && String(bytes, 0, 4) == "RIFF")
+            assertEquals("WEBP", String(bytes, 8, 4))
+            val chunk = String(bytes, 12, 4)
+            return when (chunk) {
+                "VP8X" -> {
+                    val w = 1 + ((bytes[24].toInt() and 0xFF) or ((bytes[25].toInt() and 0xFF) shl 8) or ((bytes[26].toInt() and 0xFF) shl 16))
+                    val h = 1 + ((bytes[27].toInt() and 0xFF) or ((bytes[28].toInt() and 0xFF) shl 8) or ((bytes[29].toInt() and 0xFF) shl 16))
+                    w to h
+                }
+                "VP8 " -> {
+                    val w = ((bytes[26].toInt() and 0xFF) or ((bytes[27].toInt() and 0xFF) shl 8)) and 0x3FFF
+                    val h = ((bytes[28].toInt() and 0xFF) or ((bytes[29].toInt() and 0xFF) shl 8)) and 0x3FFF
+                    w to h
+                }
+                "VP8L" -> {
+                    val bits = (bytes[21].toInt() and 0xFF) or
+                        ((bytes[22].toInt() and 0xFF) shl 8) or
+                        ((bytes[23].toInt() and 0xFF) shl 16) or
+                        ((bytes[24].toInt() and 0xFF) shl 24)
+                    val w = (bits and 0x3FFF) + 1
+                    val h = ((bits ushr 14) and 0x3FFF) + 1
+                    w to h
+                }
+                else -> throw AssertionError("Unsupported WebP chunk: $chunk")
+            }
+        }
+
+        val (bezelW, bezelH) = readWebpSize(R.drawable.cockpit_gauge_bezel)
+        val (bgW, bgH) = readWebpSize(R.drawable.cockpit_bg_carbon)
+        val (cardW, cardH) = readWebpSize(R.drawable.cockpit_metal_card_bg)
+
+        assertTrue("bezel square 1:1 >= 768px: ${bezelW}x$bezelH", bezelW == bezelH && bezelW >= 768)
+        assertTrue("carbon portrait 9:16: ${bgW}x$bgH", bgH > bgW && bgW >= 720)
+        assertTrue("metal card landscape: ${cardW}x$cardH", cardW > cardH && cardW >= 512)
     }
 }

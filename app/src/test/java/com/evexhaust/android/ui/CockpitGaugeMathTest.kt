@@ -187,6 +187,26 @@ class CockpitGaugeMathTest {
         assertEquals(VERTICAL_METER_SEGMENT_COUNT, activeVerticalMeterSegments(1f))
     }
 
+    @Test
+    fun measuredBezelRadiiFormConcentricNonOverlappingTracks() {
+        assertTrue(BEZEL_INNER_CAVITY_RATIO in 0.40f..0.50f)
+        assertTrue(BEZEL_INNER_CAVITY_RATIO < BEZEL_INNER_GYRO_INNER_RATIO)
+        assertTrue(BEZEL_INNER_GYRO_INNER_RATIO < BEZEL_INNER_GYRO_MID_RATIO)
+        assertTrue(BEZEL_INNER_GYRO_MID_RATIO < BEZEL_INNER_GYRO_OUTER_RATIO)
+        assertEquals(BEZEL_INNER_GYRO_OUTER_RATIO, BEZEL_PRIMARY_RING_INNER_RATIO, 1e-4f)
+        assertTrue(BEZEL_PRIMARY_RING_INNER_RATIO < BEZEL_PRIMARY_RING_OUTER_RATIO)
+        assertEquals(BEZEL_PRIMARY_RING_OUTER_RATIO, BEZEL_SPEED_TRACK_INNER_RATIO, 1e-4f)
+        assertTrue(BEZEL_SPEED_TRACK_INNER_RATIO < BEZEL_SPEED_TRACK_MID_RATIO)
+        assertTrue(BEZEL_SPEED_TRACK_MID_RATIO < BEZEL_SPEED_TRACK_OUTER_RATIO)
+        assertTrue(BEZEL_SPEED_TRACK_OUTER_RATIO < BEZEL_OUTER_RIM_RATIO)
+        assertTrue(BEZEL_OUTER_RIM_RATIO < 1f)
+        val gyroMidRelativeToBezel = BEZEL_SPEED_TRACK_MID_RATIO * GYRO_ORBIT_RING_RATIO
+        assertTrue(
+            "Gyro orbit ($gyroMidRelativeToBezel) must stay inside bezel inner gyro groove",
+            gyroMidRelativeToBezel in BEZEL_INNER_GYRO_INNER_RATIO..BEZEL_INNER_GYRO_OUTER_RATIO,
+        )
+    }
+
     private fun progressAt(speed: Float): Float {
         val progress = cockpitPeakFeelProgress(speed)
         assertTrue("speed=$speed: $progress", progress.isFinite() && progress in 0f..1f)

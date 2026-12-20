@@ -51,7 +51,7 @@ class EvExhaustDashboardFailureTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp-mdpi")
-    fun stackedBannersLeaveAllDockActionsVisibleAtLargeFontWithoutScrolling() {
+    fun stackedBannersKeepTapGaugeIgnitionAndControlTargetsAccessibleAtLargeFont() {
         val state = RiderDashboardUiState(
             gpsPermissionDenied = true,
             notificationPermissionDenied = true,
@@ -70,15 +70,16 @@ class EvExhaustDashboardFailureTest {
         val viewport = composeRule.onNodeWithTag("viewport").getUnclippedBoundsInRoot()
         assertEquals(360.dp, viewport.width)
         assertEquals(640.dp, viewport.height)
+        composeRule.onNodeWithTag(DashboardTestTags.RIDER_ACTION_DOCK).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.GPS_PERMISSION_BANNER).assertExists()
         composeRule.onNodeWithTag(DashboardTestTags.NOTIFICATION_PERMISSION_BANNER).assertExists()
         composeRule.onNodeWithTag(DashboardTestTags.SAFETY_ROUTE_BANNER).assertExists()
-        composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON).assertTextContains("주행 정지")
-        val stopBounds = composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
+        val ignitionNode = composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
+            .performScrollTo()
             .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-        assertTrue("START_STOP_BUTTON: $stopBounds", stopBounds.height >= 56.dp && stopBounds.top >= 0.dp && stopBounds.bottom <= 640.dp)
-        assertTrue("START_STOP_BUTTON full width: $stopBounds", stopBounds.width >= 320.dp)
+            .assertTextContains("터치 시 정지")
+        val stopBounds = ignitionNode.getUnclippedBoundsInRoot()
+        assertTrue("START_STOP_BUTTON: $stopBounds", stopBounds.height >= 150.dp && stopBounds.width >= 150.dp)
         listOf(
             DashboardTestTags.MUTE_BUTTON,
             DashboardTestTags.CHIME_BUTTON,
@@ -139,13 +140,13 @@ class EvExhaustDashboardFailureTest {
             }
         }
         val toggle = composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
-        toggle.assertTextContains("주행 시작").performClick()
+        toggle.assertTextContains("시동 ON").performClick()
         assertEquals(1, clicks)
-        toggle.assertTextContains("주행 정지").performClick()
+        toggle.assertTextContains("터치 시 정지").performClick()
         assertEquals(2, clicks)
 
         state = RiderDashboardUiState(telemetry = RideUiTelemetry(isRunning = true))
-        toggle.assertTextContains("주행 정지").performClick().performClick()
+        toggle.assertTextContains("터치 시 정지").performClick().performClick()
         assertEquals(4, clicks)
     }
 
@@ -279,8 +280,9 @@ class EvExhaustDashboardFailureTest {
             routingState = AudioRoutingState(verificationState = RouteVerificationState.VERIFIED_EXTERNAL),
         )
         composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
+            .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains("주행 정지")
+            .assertTextContains("터치 시 정지")
         composeRule.onNodeWithTag(DashboardTestTags.MUTE_BUTTON)
             .performScrollTo()
             .assertTextContains("음소거 해제")

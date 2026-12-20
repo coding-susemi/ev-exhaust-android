@@ -2,6 +2,7 @@ package com.evexhaust.android.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,7 +52,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -67,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.VolumeMode
+import com.evexhaust.android.R
 import com.evexhaust.android.storage.CockpitAccentPreset
 import com.evexhaust.android.storage.CockpitThemeMode
 import kotlin.math.roundToInt
@@ -98,19 +103,33 @@ fun PresetAndVolumeCard(
     modifier: Modifier = Modifier,
 ) {
     LocalCockpitRecompositionObserver.current?.invoke("PresetAndVolumeCard")
+    val metalCardPainter = painterResource(id = R.drawable.cockpit_metal_card_bg)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
     ) {
-        PresetGridCard(presetSlice = presetSlice, actions = actions)
-        VolumeAndMuteRowCard(presetSlice = presetSlice, actions = actions)
-        IdleEngineSoundRowCard(presetSlice = presetSlice, actions = actions)
+        PresetGridCard(
+            presetSlice = presetSlice,
+            metalCardPainter = metalCardPainter,
+            actions = actions,
+        )
+        VolumeAndMuteRowCard(
+            presetSlice = presetSlice,
+            metalCardPainter = metalCardPainter,
+            actions = actions,
+        )
+        IdleEngineSoundRowCard(
+            presetSlice = presetSlice,
+            metalCardPainter = metalCardPainter,
+            actions = actions,
+        )
     }
 }
 
 @Composable
 private fun PresetGridCard(
     presetSlice: PresetAndTuningSlice,
+    metalCardPainter: Painter,
     actions: DashboardActions,
 ) {
     val extended = LocalCockpitExtendedColors.current
@@ -119,7 +138,7 @@ private fun PresetGridCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = CockpitShapes.cutCard,
-        color = colors.surface,
+        color = if (night) Color(0xCC0A1019) else colors.surface.copy(alpha = 0.94f),
         border = BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke),
     ) {
         Column(
@@ -160,6 +179,7 @@ private fun PresetGridCard(
                                 preset = preset,
                                 isSelected = presetSlice.activePreset == preset,
                                 night = night,
+                                metalCardPainter = metalCardPainter,
                                 onSelect = { actions.onSelectPreset(preset) },
                                 modifier = width.fillMaxHeight().heightIn(min = CockpitSpacing.thumbTargetMin),
                             )
@@ -176,6 +196,7 @@ private fun PresetOption(
     preset: ExhaustPreset,
     isSelected: Boolean,
     night: Boolean,
+    metalCardPainter: Painter,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -195,66 +216,80 @@ private fun PresetOption(
             BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke)
         },
     ) {
-        Column(
-            modifier = Modifier
-                .drawBehind {
-                    if (isSelected && night) {
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to extended.accent.copy(alpha = 0.16f),
-                                    0.45f to extended.accent.copy(alpha = 0.05f),
-                                    1.0f to Color.Transparent,
+        Box(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+            Image(
+                painter = metalCardPainter,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = when {
+                    night && isSelected -> 0.44f
+                    night -> 0.80f
+                    else -> 0.06f
+                },
+                modifier = Modifier.matchParentSize(),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        if (isSelected && night) {
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to extended.accent.copy(alpha = 0.22f),
+                                        0.50f to extended.accent.copy(alpha = 0.08f),
+                                        1.0f to Color.Transparent,
+                                    ),
                                 ),
-                            ),
-                        )
-                    }
-                }
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .drawBehind {
-                            if (isSelected && night) {
-                                drawCircle(
-                                    color = extended.accent.copy(alpha = 0.42f),
-                                    radius = size.minDimension * 1.15f,
-                                )
-                            }
+                            )
                         }
-                        .background(
-                            color = if (isSelected) extended.accent else extended.hudReticle.copy(alpha = 0.45f),
-                            shape = CircleShape,
-                        ),
-                )
+                    }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .drawBehind {
+                                if (isSelected && night) {
+                                    drawCircle(
+                                        color = extended.accent.copy(alpha = 0.48f),
+                                        radius = size.minDimension * 1.20f,
+                                    )
+                                }
+                            }
+                            .background(
+                                color = if (isSelected) extended.accent else extended.hudReticle.copy(alpha = 0.45f),
+                                shape = CircleShape,
+                            ),
+                    )
+                    Text(
+                        text = preset.toKoreanTitle(),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 13.5.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ).withKoreanPhraseWrap(),
+                        color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 Text(
-                    text = preset.toKoreanTitle(),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 13.5.sp,
-                        lineHeight = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
+                    text = preset.toKoreanCaption(),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
                     ).withKoreanPhraseWrap(),
-                    color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
-                    modifier = Modifier.weight(1f),
+                    color = if (isSelected) colors.onPrimaryContainer.copy(alpha = 0.90f) else colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = preset.toKoreanCaption(),
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                ).withKoreanPhraseWrap(),
-                color = if (isSelected) colors.onPrimaryContainer.copy(alpha = 0.90f) else colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -264,6 +299,7 @@ internal fun VolumeAndMuteRowCard(
     presetSlice: PresetAndTuningSlice,
     actions: DashboardActions,
     modifier: Modifier = Modifier,
+    metalCardPainter: Painter = painterResource(id = R.drawable.cockpit_metal_card_bg),
 ) {
     val colors = MaterialTheme.colorScheme
     val extended = LocalCockpitExtendedColors.current
@@ -273,7 +309,7 @@ internal fun VolumeAndMuteRowCard(
     val cardBorderColor = if (muted) {
         extended.gaugePeak60.copy(alpha = if (night) 0.85f else 0.90f)
     } else {
-        lerp(extended.cutCornerStroke, extended.accent, if (night) 0.25f else 0.15f)
+        lerp(extended.cutCornerStroke, extended.accent, if (night) 0.30f else 0.18f)
     }
 
     Surface(
@@ -281,75 +317,84 @@ internal fun VolumeAndMuteRowCard(
             .fillMaxWidth()
             .testTag(DashboardTestTags.VOLUME_MUTE_ROW),
         shape = CockpitShapes.cutCard,
-        color = colors.surface,
+        color = if (night) Color(0xD90B111B) else colors.surface.copy(alpha = 0.95f),
         border = BorderStroke(if (muted) 1.5.dp else CockpitSpacing.hairline, cardBorderColor),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = CockpitSpacing.md, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilledTonalButton(
-                onClick = actions.onToggleMute,
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Image(
+                painter = metalCardPainter,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = if (night) 0.70f else 0.05f,
+                modifier = Modifier.matchParentSize(),
+            )
+            Row(
                 modifier = Modifier
-                    .heightIn(min = CockpitSpacing.controlTargetMin)
-                    .widthIn(min = 74.dp)
-                    .testTag(DashboardTestTags.MUTE_BUTTON),
-                shape = CockpitShapes.control,
-                border = BorderStroke(
-                    width = if (muted) 1.5.dp else CockpitSpacing.hairline,
-                    color = if (muted) extended.gaugePeak60 else extended.cutCornerStroke,
-                ),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = if (muted) colors.tertiaryContainer else colors.surfaceContainerHigh,
-                    contentColor = if (muted) colors.onTertiaryContainer else colors.onSurface,
-                ),
+                    .fillMaxWidth()
+                    .padding(horizontal = CockpitSpacing.md, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                FilledTonalButton(
+                    onClick = actions.onToggleMute,
+                    modifier = Modifier
+                        .heightIn(min = CockpitSpacing.controlTargetMin)
+                        .widthIn(min = 74.dp)
+                        .testTag(DashboardTestTags.MUTE_BUTTON),
+                    shape = CockpitShapes.control,
+                    border = BorderStroke(
+                        width = if (muted) 1.5.dp else CockpitSpacing.hairline,
+                        color = if (muted) extended.gaugePeak60 else extended.cutCornerStroke,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (muted) colors.tertiaryContainer else colors.surfaceContainerHigh,
+                        contentColor = if (muted) colors.onTertiaryContainer else colors.onSurface,
+                    ),
                 ) {
-                    SpeakerMuteIcon(
-                        muted = muted,
-                        tint = if (muted) colors.onTertiaryContainer else extended.accent,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = if (muted) "음소거 해제" else "음소거",
-                        style = MaterialTheme.typography.labelMedium.withKoreanPhraseWrap(),
-                        maxLines = 2,
-                        textAlign = TextAlign.Center,
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SpeakerMuteIcon(
+                            muted = muted,
+                            tint = if (muted) colors.onTertiaryContainer else extended.accent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = if (muted) "음소거 해제" else "음소거",
+                            style = MaterialTheme.typography.labelMedium.withKoreanPhraseWrap(),
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
+
+                Slider(
+                    value = volume,
+                    onValueChange = actions.onVolumeChange,
+                    valueRange = 0f..1f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = if (muted) colors.onSurfaceVariant else extended.accent,
+                        activeTrackColor = if (muted) colors.onSurfaceVariant.copy(alpha = 0.45f) else extended.accent,
+                        inactiveTrackColor = extended.gaugeTrack,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = "출력 볼륨" }
+                        .testTag(DashboardTestTags.VOLUME_SLIDER),
+                )
+
+                Text(
+                    text = "${(volume * 100f).roundToInt()}%",
+                    style = MaterialTheme.typography.labelLarge.withTabularNumerals(),
+                    color = if (muted) colors.onSurfaceVariant else colors.onSurface,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier
+                        .widthIn(min = 42.dp)
+                        .testTag(DashboardTestTags.VOLUME_PERCENT_TEXT),
+                )
             }
-
-            Slider(
-                value = volume,
-                onValueChange = actions.onVolumeChange,
-                valueRange = 0f..1f,
-                colors = SliderDefaults.colors(
-                    thumbColor = if (muted) colors.onSurfaceVariant else extended.accent,
-                    activeTrackColor = if (muted) colors.onSurfaceVariant.copy(alpha = 0.45f) else extended.accent,
-                    inactiveTrackColor = extended.gaugeTrack,
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { contentDescription = "출력 볼륨" }
-                    .testTag(DashboardTestTags.VOLUME_SLIDER),
-            )
-
-            Text(
-                text = "${(volume * 100f).roundToInt()}%",
-                style = MaterialTheme.typography.labelLarge.withTabularNumerals(),
-                color = if (muted) colors.onSurfaceVariant else colors.onSurface,
-                textAlign = TextAlign.End,
-                modifier = Modifier
-                    .widthIn(min = 42.dp)
-                    .testTag(DashboardTestTags.VOLUME_PERCENT_TEXT),
-            )
         }
     }
 }
@@ -396,6 +441,7 @@ internal fun IdleEngineSoundRowCard(
     presetSlice: PresetAndTuningSlice,
     actions: DashboardActions,
     modifier: Modifier = Modifier,
+    metalCardPainter: Painter = painterResource(id = R.drawable.cockpit_metal_card_bg),
 ) {
     val label = "정차 아이들 엔진음"
     val colors = MaterialTheme.colorScheme
@@ -413,54 +459,63 @@ internal fun IdleEngineSoundRowCard(
             .fillMaxWidth()
             .testTag(DashboardTestTags.IDLE_ENGINE_ROW),
         shape = CockpitShapes.cutCard,
-        color = colors.surface,
+        color = if (night) Color(0xD90B111B) else colors.surface.copy(alpha = 0.95f),
         border = BorderStroke(if (enabled) 1.25.dp else CockpitSpacing.hairline, borderColor),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 54.dp)
-                .padding(horizontal = CockpitSpacing.md, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Image(
+                painter = metalCardPainter,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = if (night) 0.70f else 0.05f,
+                modifier = Modifier.matchParentSize(),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 54.dp)
+                    .padding(horizontal = CockpitSpacing.md, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
+                        color = colors.onSurface,
+                    )
+                    Text(
+                        text = if (enabled) "0 km/h 공회전 엔진음 유지 중" else "정차 시 공회전 엔진음 꺼짐",
+                        style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+                        color = colors.onSurfaceVariant,
+                    )
+                }
                 Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
-                    color = colors.onSurface,
+                    text = if (enabled) "ON" else "OFF",
+                    style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
+                    color = if (enabled) extended.accent else colors.onSurfaceVariant,
+                    modifier = Modifier
+                        .background(
+                            color = if (enabled) extended.accentContainer else colors.surfaceContainerHigh,
+                            shape = CockpitShapes.pill,
+                        )
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
-                Text(
-                    text = if (enabled) "0 km/h 공회전 엔진음 유지 중" else "정차 시 공회전 엔진음 꺼짐",
-                    style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
-                    color = colors.onSurfaceVariant,
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = actions.onToggleIdleEngineSound,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = extended.onAccent,
+                        checkedTrackColor = extended.accent,
+                    ),
+                    modifier = Modifier
+                        .testTag(DashboardTestTags.IDLE_ENGINE_SOUND_SWITCH)
+                        .semantics { contentDescription = label },
                 )
             }
-            Text(
-                text = if (enabled) "ON" else "OFF",
-                style = MaterialTheme.typography.labelSmall.withTabularNumerals(),
-                color = if (enabled) extended.accent else colors.onSurfaceVariant,
-                modifier = Modifier
-                    .background(
-                        color = if (enabled) extended.accentContainer else colors.surfaceContainerHigh,
-                        shape = CockpitShapes.pill,
-                    )
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-            Switch(
-                checked = enabled,
-                onCheckedChange = actions.onToggleIdleEngineSound,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = extended.onAccent,
-                    checkedTrackColor = extended.accent,
-                ),
-                modifier = Modifier
-                    .testTag(DashboardTestTags.IDLE_ENGINE_SOUND_SWITCH)
-                    .semantics { contentDescription = label },
-            )
         }
     }
 }

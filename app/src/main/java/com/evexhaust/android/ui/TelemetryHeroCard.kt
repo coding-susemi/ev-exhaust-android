@@ -1,8 +1,12 @@
 package com.evexhaust.android.ui
 
+import android.graphics.Paint
+import android.graphics.RectF
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,17 +29,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -46,21 +61,27 @@ import com.evexhaust.android.audio.RouteVerificationState
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val NightCockpitPanelSurface = Color(0xFF050912)
+private val NightCockpitPanelSurface = Color(0xCC060B14)
 
 @Composable
 fun TelemetryHeroCard(
     telemetryState: State<CockpitTelemetrySlice>,
     modifier: Modifier = Modifier,
+    onToggleIgnition: () -> Unit = {},
 ) {
     val extended = LocalCockpitExtendedColors.current
     val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val reticle = extended.hudReticle.copy(alpha = if (night) 0.54f else 0.46f)
-    val reticleAccent = extended.accent.copy(alpha = if (night) 0.86f else 0.65f)
-    val frameStrokeColor = lerp(extended.cutCornerStroke, extended.accent, if (night) 0.44f else 0.24f)
+    val reticle = extended.hudReticle.copy(alpha = if (night) 0.56f else 0.48f)
+    val reticleAccent = extended.accent.copy(alpha = if (night) 0.90f else 0.68f)
+    val frameStrokeColor = lerp(extended.cutCornerStroke, extended.accent, if (night) 0.48f else 0.28f)
     val compact = LocalConfiguration.current.screenHeightDp < 480
-    val gaugeHeight = if (compact) 140.dp else 178.dp
-    val cardColor = if (night) NightCockpitPanelSurface else MaterialTheme.colorScheme.surfaceContainerHigh
+    val largeFont = LocalDensity.current.fontScale > 1.15f
+    val gaugeHeight = when {
+        compact -> 156.dp
+        largeFont -> 186.dp
+        else -> 208.dp
+    }
+    val cardColor = if (night) NightCockpitPanelSurface else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
 
     Surface(
         modifier = modifier
@@ -78,18 +99,18 @@ fun TelemetryHeroCard(
                         drawRect(
                             brush = Brush.radialGradient(
                                 colorStops = arrayOf(
-                                    0.0f to extended.accent.copy(alpha = 0.08f),
-                                    0.55f to extended.accent.copy(alpha = 0.025f),
+                                    0.0f to extended.accent.copy(alpha = 0.11f),
+                                    0.52f to extended.accent.copy(alpha = 0.03f),
                                     1.0f to Color.Transparent,
                                 ),
                                 center = Offset(size.width / 2f, size.height * 0.48f),
-                                radius = maxOf(size.width, size.height) * 0.62f,
+                                radius = maxOf(size.width, size.height) * 0.64f,
                             ),
                         )
                     }
                     drawCockpitReticles(reticle, reticleAccent, night)
                 }
-                .padding(horizontal = CockpitSpacing.md, vertical = CockpitSpacing.md),
+                .padding(horizontal = CockpitSpacing.md, vertical = if (compact) CockpitSpacing.sm else CockpitSpacing.md),
             verticalArrangement = Arrangement.spacedBy(if (compact) CockpitSpacing.xs else CockpitSpacing.sm),
         ) {
             TelemetryStatus(telemetryState)
@@ -98,6 +119,7 @@ fun TelemetryHeroCard(
                 gaugeHeight = gaugeHeight,
                 compact = compact,
                 night = night,
+                onToggleIgnition = onToggleIgnition,
             )
             TelemetryMetrics(telemetryState)
         }
@@ -108,10 +130,12 @@ fun TelemetryHeroCard(
 fun TelemetryHeroCard(
     state: RiderDashboardUiState,
     modifier: Modifier = Modifier,
+    onToggleIgnition: () -> Unit = {},
 ) {
     TelemetryHeroCard(
         telemetryState = rememberUpdatedState(state.toCockpitTelemetrySlice()),
         modifier = modifier,
+        onToggleIgnition = onToggleIgnition,
     )
 }
 
@@ -121,6 +145,7 @@ private fun GyroHudWithFlankingMeters(
     gaugeHeight: Dp,
     compact: Boolean,
     night: Boolean,
+    onToggleIgnition: () -> Unit,
 ) {
     val slice = telemetryState.value
     val extended = LocalCockpitExtendedColors.current
@@ -169,13 +194,22 @@ private fun GyroHudWithFlankingMeters(
                 telemetryState = telemetryState,
                 modifier = Modifier.height(gaugeHeight),
             )
-            SpeedReadout(
-                telemetryState = telemetryState,
+            GaugeIgnitionDialOverlay(
+                isEngineOn = slice.isActiveOrStarting,
                 compact = compact,
-                modifier = Modifier
-                    .offset(y = if (compact) 4.dp else 6.dp)
-                    .widthIn(max = if (compact) 72.dp else 98.dp),
+                night = night,
+                gaugeSize = gaugeHeight,
+                onToggleIgnition = onToggleIgnition,
             )
+            if (slice.isActiveOrStarting) {
+                SpeedReadout(
+                    telemetryState = telemetryState,
+                    compact = compact,
+                    modifier = Modifier
+                        .offset(y = if (compact) (-5).dp else (-8).dp)
+                        .widthIn(max = if (compact) 70.dp else 84.dp),
+                )
+            }
         }
         VerticalMicroMeter(
             headerTag = "OUT",
@@ -188,6 +222,207 @@ private fun GyroHudWithFlankingMeters(
             testTag = DashboardTestTags.AUDIO_OUTPUT_VERTICAL_METER,
             semanticDescription = "오디오 출력 레벨 $audioFooter",
             compact = compact,
+        )
+    }
+}
+
+@Composable
+private fun GaugeIgnitionDialOverlay(
+    isEngineOn: Boolean,
+    compact: Boolean,
+    night: Boolean,
+    gaugeSize: Dp,
+    onToggleIgnition: () -> Unit,
+) {
+    val extended = LocalCockpitExtendedColors.current
+    val colors = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val gyroSecondary = resolveGyroSecondaryColor(extended.accent, night)
+    val ignitionLabel = if (isEngineOn) "시동 끄기" else "시동 켜기"
+
+    Box(
+        modifier = Modifier
+            .size(gaugeSize)
+            .clip(CircleShape)
+            .testTag(DashboardTestTags.START_STOP_BUTTON)
+            .semantics { contentDescription = ignitionLabel }
+            .clickable(
+                role = Role.Button,
+                onClickLabel = ignitionLabel,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onToggleIgnition()
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!isEngineOn) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = if (compact) 72.dp else 86.dp)
+                    .padding(horizontal = 3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .testTag(DashboardTestTags.IGNITION_STATUS_PILL)
+                        .background(
+                            color = if (night) Color(0xD9101926) else colors.surfaceContainerHighest,
+                            shape = CockpitShapes.pill,
+                        )
+                        .border(
+                            width = 0.85.dp,
+                            color = gyroSecondary.copy(alpha = if (night) 0.55f else 0.45f),
+                            shape = CockpitShapes.pill,
+                        )
+                        .padding(horizontal = 6.dp, vertical = 1.5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .background(gyroSecondary, CircleShape),
+                    )
+                    Text(
+                        text = "대기 중 · OFF",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp,
+                        ).withKoreanPhraseWrap(),
+                        autoSize = TextAutoSize.StepBased(minFontSize = 6.5.sp, maxFontSize = 8.5.sp),
+                        maxLines = 1,
+                        color = if (night) Color(0xFFD2E4F5) else colors.onSurfaceVariant,
+                    )
+                }
+
+                IgnitionPowerGlyph(
+                    tint = extended.accent,
+                    glow = night,
+                    modifier = Modifier.size(if (compact) 24.dp else 30.dp),
+                )
+
+                Text(
+                    text = "시동 ON",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        shadow = if (night) {
+                            Shadow(
+                                color = extended.accent.copy(alpha = 0.65f),
+                                offset = Offset.Zero,
+                                blurRadius = 16f,
+                            )
+                        } else {
+                            null
+                        },
+                    ).withKoreanPhraseWrap(),
+                    autoSize = TextAutoSize.StepBased(
+                        minFontSize = 11.sp,
+                        maxFontSize = if (compact) 14.sp else 17.sp,
+                    ),
+                    maxLines = 1,
+                    color = if (night) Color.White else colors.primary,
+                    textAlign = TextAlign.Center,
+                )
+
+                Text(
+                    text = "터치하여 시작",
+                    style = MaterialTheme.typography.labelSmall.withKoreanPhraseWrap(),
+                    autoSize = TextAutoSize.StepBased(
+                        minFontSize = 7.sp,
+                        maxFontSize = if (compact) 8.5.sp else 10.sp,
+                    ),
+                    maxLines = 1,
+                    color = if (night) Color(0xFF9FB8CC) else colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            val stopPillBg = if (night) Color(0xE00A101B) else Color(0xF0EDF2F7)
+            val stopPillBorder = if (night) {
+                lerp(extended.stopContainer, extended.accent, 0.25f).copy(alpha = 0.72f)
+            } else {
+                extended.stopContainer.copy(alpha = 0.65f)
+            }
+            val stopPillTint = if (night) Color(0xFFFF8E92) else extended.stopContainer
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (compact) 8.dp else 13.dp)
+                    .testTag(DashboardTestTags.IGNITION_STOP_HINT_PILL)
+                    .background(stopPillBg, CockpitShapes.pill)
+                    .border(width = 0.9.dp, color = stopPillBorder, shape = CockpitShapes.pill)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IgnitionPowerGlyph(
+                    tint = stopPillTint,
+                    glow = night,
+                    modifier = Modifier.size(if (compact) 9.dp else 11.dp),
+                )
+                Text(
+                    text = "터치 시 정지",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ).withKoreanPhraseWrap(),
+                    autoSize = TextAutoSize.StepBased(
+                        minFontSize = 7.sp,
+                        maxFontSize = if (compact) 8.5.sp else 9.5.sp,
+                    ),
+                    maxLines = 1,
+                    color = if (night) Color(0xFFE6EDF5) else colors.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun IgnitionPowerGlyph(
+    tint: Color,
+    glow: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val strokePx = (size.minDimension * 0.125f).coerceAtLeast(1.4.dp.toPx())
+        val pad = strokePx * 1.4f
+        val arcRect = RectF(pad, pad, size.width - pad, size.height - pad)
+        val cx = size.width / 2f
+        val stemTop = pad * 0.45f
+        val stemBottom = size.height * 0.48f
+
+        if (glow) {
+            val bloomPaint = createNeonBloomPaint(
+                color = tint.copy(alpha = 0.78f),
+                strokeWidthPx = strokePx * 1.8f,
+                blurRadiusPx = (size.minDimension * 0.22f).coerceAtLeast(3.dp.toPx()),
+                style = Paint.Style.STROKE,
+                cap = Paint.Cap.ROUND,
+            )
+            drawIntoCanvas { canvas ->
+                canvas.nativeCanvas.drawArc(arcRect, -54f, 288f, false, bloomPaint)
+                canvas.nativeCanvas.drawLine(cx, stemTop, cx, stemBottom, bloomPaint)
+            }
+        }
+
+        val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+        drawArc(
+            color = tint,
+            startAngle = -54f,
+            sweepAngle = 288f,
+            useCenter = false,
+            topLeft = Offset(pad, pad),
+            size = Size(size.width - pad * 2f, size.height - pad * 2f),
+            style = stroke,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(cx, stemTop),
+            end = Offset(cx, stemBottom),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
         )
     }
 }
@@ -207,9 +442,9 @@ private fun SpeedReadout(
     val display = MaterialTheme.typography.displayLarge.withTabularNumerals()
     val glowShadow = if (night) {
         Shadow(
-            color = extended.accent.copy(alpha = 0.52f),
+            color = extended.accent.copy(alpha = 0.58f),
             offset = Offset.Zero,
-            blurRadius = 22f,
+            blurRadius = 24f,
         )
     } else {
         null
@@ -218,12 +453,12 @@ private fun SpeedReadout(
         Text(
             text = formattedSpeed,
             style = display.copy(
-                lineHeight = if (compact) (56f / 52f).em else (64f / 60f).em,
+                lineHeight = if (compact) (52f / 48f).em else (58f / 54f).em,
                 shadow = glowShadow,
             ),
             autoSize = TextAutoSize.StepBased(
                 minFontSize = MaterialTheme.typography.labelSmall.fontSize,
-                maxFontSize = if (compact) 36.sp else 48.sp,
+                maxFontSize = if (compact) 32.sp else 38.sp,
             ),
             maxLines = 1,
             color = MaterialTheme.colorScheme.onSurface,

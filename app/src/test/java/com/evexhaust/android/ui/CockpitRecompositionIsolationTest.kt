@@ -24,7 +24,7 @@ class CockpitRecompositionIsolationTest {
     @Test
     fun telemetryAt50HzUpdatesSpeedWithoutRecomposingSetupOrDock() {
         val counts = mutableMapOf<String, Int>()
-        val observed = listOf("PresetAndVolumeCard", "AudioRoutingSamsungCard", "RiderPrimaryActionDock")
+        val observed = listOf("PresetAndVolumeCard", "AudioRoutingSamsungCard")
         val shell = RiderDashboardUiState(telemetry = RideUiTelemetry(isRunning = true))
         val telemetryState = mutableStateOf(CockpitTelemetrySlice(isRunning = true))
         composeRule.setContent {
@@ -59,6 +59,7 @@ class CockpitRecompositionIsolationTest {
         composeRule.mainClock.autoAdvance = true
         speed.assertTextContains(String.format(Locale.US, "%.1f", 60f))
         composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).assertExists()
+        composeRule.onNodeWithTag(DashboardTestTags.RIDER_ACTION_DOCK).assertDoesNotExist()
         composeRule.runOnIdle {
             observed.forEach { tag ->
                 val count = counts[tag] ?: 0
