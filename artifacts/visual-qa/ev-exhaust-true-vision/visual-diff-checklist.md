@@ -1,0 +1,27 @@
+# Visual forensics checklist | EV Exhaust
+
+Direct inline inspection: `mockups/concepts_nano3/prompt_2_0.jpg` (1530×2720), `layers_3/layer_01_fg1.png` through `layer_03_fg3.png` and `../ev-exhaust-nano3-fidelity/02-night-driving-neon-green.png` (08e804b). Measurements below use the displayed 1125×2000 reference, not Android dp.
+
+| Check | Reference | Baseline problem and acceptance criterion |
+| --- | --- | --- |
+| Silhouette | Center (562,595). Thin interrupted steel ring at r345, detached orange side crescents out to r374. Crosshairs at left, leader lines at right. No massive torus. | Old rigid annular wheel spans only ~47% of width. Restore ~67% including side blades. Keep the fine grid, not the frame corners or bogus system icons. |
+| Optics | Broad segmented orange sweep from 7:30 to noon, empty orange outline through 4:30; copper ticks, steel lower bridge, second cyan scale at r233 with four tapered inward points. | Lime track with white stripe, fat end dot and turbine spokes obscure the aperture. Preserve two separate scales and use real speed for fill; orange is the closest theme, green is a required variant. |
+| Data | Tall white clipped-corner 60, gray km/h, hairline, orange peak and cyan RPM together inside. Narrow outlined THROTTLE and AUDIO OUTPUT meters use many fine horizontal cells, tiny scales and names below. | Small rounded 52.8, outboard peak/limit, chunky THR/OUT columns and separate motor panel. Reunite live data, keep gauge ignition discoverable. |
+| Switches | Six ~468×128 keys, 35px gutters. Double steel bevel, clipped corners, stepped center recesses on both long edges, opposing orange corner lights and diagonal hatch cuts. White centered Korean names, no leading icons. Selected 헤비 글라이더 has warm inset, luminous perimeter, right LED and cyan underlight. | Flat text cards with leading dots, clipped descriptions and extra enclosing panel. Use the same profile for all seven real presets, not fictitious sounds. |
+| Audio | Thin cyan instrument with two tick rails and orange pointer; idle has four corner fasteners and a left toggle; mute has cyan notches and left toggle. | Generic lime slider, mute on left, separate explanatory text and Android switch. Retain volume + mute in one row and idle below, never the reference's red stop bar. |
+| Header | One orange EV EXHAUST, steel //, white LIVE, and two small cyan outlined status rectangles. | White mixed-case heading plus three large pills in two rows, ghost status icons behind system bar. Use actual state and route, including unsafe routing, not hardcoded GPS/BT. |
+
+Layout: cockpit - live instrument above parallel selectors -> overlay-stack and two-column grid (owner reference `prompt_2_0.jpg`); scroll owner: dashboard; anti-patterns: nested scrolling, separate boxed hero, cropped labels.
+
+Primary action: tap dial for ignition. Priority: speed and route, selected sound, volume/mute and idle. Keep settings reachable. Target ≥48dp actions, 8–12dp gaps, bold one-line keys, five accents, cyan optics, dark navy/night and high-contrast day. Retain four existing motion channels. Compare the six matching API 35 states, including 1.3× text, against the baseline set.
+
+## Final AVD inspection
+
+`vlc_api35_x86_64`, API 35, 1080×2400, 420 dpi, animator scale 1. Debug APK SHA-256 `8d65c061bc3b90745945d6abc4f228cf295c4ddb008d633652304d312f7c9a85` matched installed base.apk. All captures are from MainActivity and its real simulator controls. No screenshot replaces the running UI.
+
+* `00-side-by-side-ref-vs-app.png`: same width, original aspect ratios. The reference is shorter. The two crosshairs, diagonal leaders, orange blades, radial index marks and stepped illuminated keys now register as the same hardware. The app omits the enclosing frame and fictitious diagnostics. The real 60 km/h calibration fills 95% rather than the concept's half scale. Speed retains tenths.
+* `01`: blank track, OFF and tappable power symbol. `02`: 60.0, 2,578 RPM, fine green and cyan meters. `03`: 0.0 with idle enabled and full-width Heavy Glider selected. `04`: copper sweep in amber. `05`: high contrast with clear key edges. `06`: 1.3×, muted output empty and idle OFF, single-line Korean labels. The startup dial was tapped again to stop; speed disappeared. A drag changed volume from 80% to 32%.
+* Two polish passes removed an isolated final E on THROTTLE, separated slider touch bounds (mute ends x344, slider x350–913, percent begins x919), replaced rounded speed numerals with custom angular digits, matched meter baselines, and removed gray key fringes in daylight. The fixed WebP contains no live numbers, captions, or speed fill.
+* Day THROTTLE 62% contrast: 4.27:1 before, 8.04:1 after (`#304254` / `#DDE4E8`), sampled from `05` x40–125, y455–488. All six states recaptured after this fix.
+* `dumpsys gfxinfo com.evexhaust.android framestats`: 1,198 frames from 1019.25994s to 1039.214s (~60.04 frames/s), no missed vsync or frame deadline. Last 120 intended vsync timestamps span 1037214645938–1039197979192 ns. Median completion latency 23ms, p95 27ms, 1,180 legacy janky frames. Throughput is not latency or a hardware guarantee. No physical device was tested.
+* Core 38 and app 109 tests, no failures or skips. APK audit self-test caught eight injected violations; actual violations zero. Lint: zero errors, six warnings outside changed files. Full WCAG, keyboard and real-device audio testing not claimed.
