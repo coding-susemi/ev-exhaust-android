@@ -107,12 +107,12 @@ class SyntheticWavVerificationTest {
             val nightDropDb = SpectralAnalysis.dbRatio(dayRms.toDouble(), nightRms.toDouble())
             assertEquals("$preset A7 DAY-NIGHT drop dB", 5.0, nightDropDb, 0.6)
 
-            val noneRms35 = renderSteadyCruiseRms(preset, 35f, VolumeMode.DAY, HighSpeedTaperMode.NONE)
-            val taperRms35 = renderSteadyCruiseRms(preset, 35f, VolumeMode.DAY, HighSpeedTaperMode.STANDARD_TAPER)
-            val taperDropDb = SpectralAnalysis.dbRatio(noneRms35.toDouble(), taperRms35.toDouble())
-            assertTrue("$preset A7 STANDARD_TAPER @ 35km/h drop=$taperDropDb dB < 3.0 dB", taperDropDb >= 3.0)
+            val noneRms70 = renderSteadyCruiseRms(preset, 70f, VolumeMode.DAY, HighSpeedTaperMode.NONE)
+            val taperRms70 = renderSteadyCruiseRms(preset, 70f, VolumeMode.DAY, HighSpeedTaperMode.STANDARD_TAPER)
+            val taperDropDb = SpectralAnalysis.dbRatio(noneRms70.toDouble(), taperRms70.toDouble())
+            assertTrue("$preset A7 STANDARD_TAPER @ 70km/h drop=$taperDropDb dB < 3.0 dB", taperDropDb >= 3.0)
 
-            println("VERIFY_A7 $preset: nightDropDb=%.2f taperDrop35Db=%.2f".format(nightDropDb, taperDropDb))
+            println("VERIFY_A7 $preset: nightDropDb=%.2f taperDrop70Db=%.2f".format(nightDropDb, taperDropDb))
         }
     }
 

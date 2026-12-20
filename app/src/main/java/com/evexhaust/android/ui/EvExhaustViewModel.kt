@@ -283,6 +283,6 @@ class EvExhaustViewModel(
     }
 
     companion object {
-        const val MAX_SIMULATOR_KMH = 40f
+        const val MAX_SIMULATOR_KMH = 80f
     }
 }

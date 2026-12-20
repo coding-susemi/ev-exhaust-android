@@ -73,7 +73,15 @@ class TelemetryContractTest {
             MotionState.entries,
         )
         assertEquals(
-            listOf(ExhaustPreset.SCOOTER_SINGLE, ExhaustPreset.STREET_BIKE, ExhaustPreset.DEEP_V8),
+            listOf(
+                ExhaustPreset.SCOOTER_SINGLE,
+                ExhaustPreset.STREET_BIKE,
+                ExhaustPreset.DEEP_V8,
+                ExhaustPreset.INLINE4_SUPERSPORT,
+                ExhaustPreset.V_TWIN_CRUISER,
+                ExhaustPreset.TURBO_POPCORN,
+                ExhaustPreset.SF_EV_TURBINE,
+            ),
             ExhaustPreset.entries,
         )
         assertEquals(

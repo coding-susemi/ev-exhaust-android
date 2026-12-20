@@ -101,10 +101,10 @@ class StreetBikeVoice(private val sampleRateHz: Int) : ExhaustVoice {
 
     private fun targetRpmForGear(activeGear: Int, speedKmh: Float, load: Float): Float {
         val base = when (activeGear) {
-            1 -> 1800f + 380f * speedKmh
-            2 -> 2100f + 210f * speedKmh
-            3 -> 2500f + 150f * speedKmh
-            else -> 2800f + 115f * speedKmh
+            1 -> 2400f + 200f * speedKmh
+            2 -> 3400f + 125f * speedKmh
+            3 -> 3600f + 90f * speedKmh
+            else -> 3800f + 70f * speedKmh
         }
         return base + LOAD_RPM_GAIN * load
     }
@@ -165,8 +165,8 @@ class StreetBikeVoice(private val sampleRateHz: Int) : ExhaustVoice {
         const val BURBLE_GAIN = 0.32f
         const val OUTPUT_GAIN = 0.38f
 
-        val UPSHIFT_THRESHOLDS = floatArrayOf(10.5f, 19.5f, 29.5f)
-        val DOWNSHIFT_THRESHOLDS = floatArrayOf(8.0f, 16.0f, 25.5f)
+        val UPSHIFT_THRESHOLDS = floatArrayOf(18.0f, 36.0f, 56.0f)
+        val DOWNSHIFT_THRESHOLDS = floatArrayOf(14.0f, 30.0f, 48.0f)
         val HARMONIC_WEIGHTS = floatArrayOf(0.30f, 0.90f, 0.85f, 0.70f, 0.50f, 0.32f)
     }
 }

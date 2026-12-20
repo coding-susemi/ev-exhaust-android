@@ -4,6 +4,10 @@ enum class ExhaustPreset {
     SCOOTER_SINGLE,
     STREET_BIKE,
     DEEP_V8,
+    INLINE4_SUPERSPORT,
+    V_TWIN_CRUISER,
+    TURBO_POPCORN,
+    SF_EV_TURBINE,
 }
 
 enum class VolumeMode(val gainLinear: Float) {

@@ -18,8 +18,8 @@ class SimulatorSpeedSourceTest {
         source.start { received.add(it) }
 
         assertEquals(SpeedSourceKind.SIMULATOR, source.kind)
-        source.setTargetSpeedKmh(65f)
-        assertEquals(40f, source.targetSpeedKmh, 1e-4f)
+        source.setTargetSpeedKmh(95f)
+        assertEquals(80f, source.targetSpeedKmh, 1e-4f)
 
         source.setTargetSpeedKmh(-10f)
         assertEquals(0f, source.targetSpeedKmh, 1e-4f)

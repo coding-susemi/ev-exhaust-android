@@ -34,6 +34,10 @@ object SampleScenario {
             ExhaustPreset.SCOOTER_SINGLE -> "scooter_single.wav"
             ExhaustPreset.STREET_BIKE -> "street_bike.wav"
             ExhaustPreset.DEEP_V8 -> "deep_v8.wav"
+            ExhaustPreset.INLINE4_SUPERSPORT -> "inline4_supersport.wav"
+            ExhaustPreset.V_TWIN_CRUISER -> "v_twin_cruiser.wav"
+            ExhaustPreset.TURBO_POPCORN -> "turbo_popcorn.wav"
+            ExhaustPreset.SF_EV_TURBINE -> "sf_ev_turbine.wav"
         }
 
     fun renderPreset35s(preset: ExhaustPreset): ScenarioRenderResult {

@@ -94,7 +94,7 @@ class DeepV8Voice(private val sampleRateHz: Int) : ExhaustVoice {
     private companion object {
         const val IDLE_RPM = 850f
         const val RPM_SPAN = 2150f
-        const val MAX_CURVE_SPEED_KMH = 40f
+        const val MAX_CURVE_SPEED_KMH = 80f
         const val RPM_EXPONENT = 0.78
         const val LOAD_RPM_GAIN = 320f
         const val RPM_TAU_SEC = 0.11

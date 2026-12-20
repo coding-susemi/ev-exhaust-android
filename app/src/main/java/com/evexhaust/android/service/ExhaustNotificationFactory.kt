@@ -136,6 +136,10 @@ class ExhaustNotificationFactory(
         ExhaustPreset.SCOOTER_SINGLE -> "Scooter"
         ExhaustPreset.STREET_BIKE -> "Street Bike"
         ExhaustPreset.DEEP_V8 -> "Deep V8"
+        ExhaustPreset.INLINE4_SUPERSPORT -> "Inline-4 Supersport"
+        ExhaustPreset.V_TWIN_CRUISER -> "V-Twin Cruiser"
+        ExhaustPreset.TURBO_POPCORN -> "Turbo Popcorn"
+        ExhaustPreset.SF_EV_TURBINE -> "SF EV Turbine"
     }
 
     private fun formatRoute(state: RouteVerificationState): String = when (state) {

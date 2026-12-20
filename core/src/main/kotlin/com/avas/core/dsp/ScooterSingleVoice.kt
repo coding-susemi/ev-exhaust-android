@@ -91,7 +91,7 @@ class ScooterSingleVoice(private val sampleRateHz: Int) : ExhaustVoice {
     private companion object {
         const val IDLE_RPM = 2400f
         const val RPM_SPAN = 5200f
-        const val MAX_CURVE_SPEED_KMH = 40f
+        const val MAX_CURVE_SPEED_KMH = 80f
         const val CVT_EXPONENT = 0.72
         const val LOAD_RPM_GAIN = 450f
         const val RPM_TAU_SEC = 0.08

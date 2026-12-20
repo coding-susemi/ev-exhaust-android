@@ -38,11 +38,11 @@ internal object AvasControlCurves {
         val over = speedKmh - 25f
         return when (taperMode) {
             HighSpeedTaperMode.GENTLE_PLATEAU -> {
-                val frac = (over / 15f).coerceIn(0f, 1f)
+                val frac = (over / 55f).coerceIn(0f, 1f)
                 1.00f - 0.10f * frac
             }
             HighSpeedTaperMode.STANDARD_TAPER -> {
-                val frac = (over / 10f).coerceIn(0f, 1.5f)
+                val frac = (over / 55f).coerceIn(0f, 1.0f)
                 (1.00f - 0.44f * frac).coerceAtLeast(0.40f)
             }
             HighSpeedTaperMode.NONE -> 1.00f

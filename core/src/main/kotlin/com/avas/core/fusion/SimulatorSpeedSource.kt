@@ -131,7 +131,7 @@ class SimulatorSpeedSource(
     }
 
     private companion object {
-        const val MAX_TARGET_KMH = 40f
+        const val MAX_TARGET_KMH = 80f
         const val DEFAULT_TAKEOFF_SEC = 0.60f
         const val MAX_TAKEOFF_SEC = 2.0f
         const val DEFAULT_TAKEOFF_KMH = 6.0f

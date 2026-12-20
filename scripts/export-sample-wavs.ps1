@@ -12,7 +12,11 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 $ExpectedFiles = @(
     'scooter_single.wav',
     'street_bike.wav',
-    'deep_v8.wav'
+    'deep_v8.wav',
+    'inline4_supersport.wav',
+    'v_twin_cruiser.wav',
+    'turbo_popcorn.wav',
+    'sf_ev_turbine.wav'
 )
 
 $ExpectedHeaderBytes = 44
@@ -142,5 +146,5 @@ if ($totalFailures -gt 0) {
     exit 1
 }
 
-Write-Output "[export-sample-wavs] PASS: All 3 sample WAVs verified in $resolvedOutDir."
+Write-Output "[export-sample-wavs] PASS: All $($ExpectedFiles.Count) sample WAVs verified in $resolvedOutDir."
 exit 0

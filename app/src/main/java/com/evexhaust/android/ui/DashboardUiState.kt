@@ -174,12 +174,20 @@ fun ExhaustPreset.toKoreanTitle(): String = when (this) {
     ExhaustPreset.SCOOTER_SINGLE -> "단기통 스쿠터"
     ExhaustPreset.STREET_BIKE -> "미들급 바이크"
     ExhaustPreset.DEEP_V8 -> "저음 V8"
+    ExhaustPreset.INLINE4_SUPERSPORT -> "4기통 슈퍼스포츠"
+    ExhaustPreset.V_TWIN_CRUISER -> "할리 V-트윈 크루저"
+    ExhaustPreset.TURBO_POPCORN -> "터보 팝콘/랠리"
+    ExhaustPreset.SF_EV_TURBINE -> "SF EV 터빈"
 }
 
 fun ExhaustPreset.toKoreanCaption(): String = when (this) {
     ExhaustPreset.SCOOTER_SINGLE -> "부드러운 저배기 펄스 · 골목/도심용"
     ExhaustPreset.STREET_BIKE -> "탄력 있는 2~4기통 배기 톤"
     ExhaustPreset.DEEP_V8 -> "묵직한 저역 럼블 · 존재감 강조"
+    ExhaustPreset.INLINE4_SUPERSPORT -> "고회전 직렬 4기통 스크림 · 6단 변속"
+    ExhaustPreset.V_TWIN_CRUISER -> "45도 부등간격 V-트윈 · 묵직한 박동감"
+    ExhaustPreset.TURBO_POPCORN -> "터보 스풀 부스트 · 감속 팝콘 백파이어"
+    ExhaustPreset.SF_EV_TURBINE -> "미래형 사이버 터빈 하모닉 스윕"
 }
 
 fun HighSpeedTaperMode.toKoreanLabel(): String = when (this) {

@@ -32,26 +32,26 @@ class ExhaustSafetyAndFailureQaTest {
             repeat(blocks) { engine.renderBlockFloat(buf, buf.size) }
         }
 
-        stepAt(5f)
+        stepAt(5f, blocks = 10)
         assertEquals(1, engine.currentGear)
         assertTrue(engine.currentRpm > 2500f)
 
-        stepAt(11f)
+        stepAt(19f)
         assertEquals(2, engine.currentGear)
-        // Hysteresis: 9.5 km/h (> 8.0 downshift threshold) stays in Gear 2
-        stepAt(9.5f)
-        assertEquals(2, engine.currentGear)
-
-        stepAt(20f)
-        assertEquals(3, engine.currentGear)
-        stepAt(30f)
-        assertEquals(4, engine.currentGear)
-
-        stepAt(25f)
-        assertEquals(3, engine.currentGear)
+        // Hysteresis: 15.5 km/h (> 14.0 downshift threshold) stays in Gear 2
         stepAt(15.5f)
         assertEquals(2, engine.currentGear)
-        stepAt(7.5f)
+
+        stepAt(37f)
+        assertEquals(3, engine.currentGear)
+        stepAt(57f)
+        assertEquals(4, engine.currentGear)
+
+        stepAt(47f)
+        assertEquals(3, engine.currentGear)
+        stepAt(29f)
+        assertEquals(2, engine.currentGear)
+        stepAt(13f)
         assertEquals(1, engine.currentGear)
     }
 
