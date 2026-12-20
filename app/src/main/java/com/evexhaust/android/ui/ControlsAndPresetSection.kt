@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.evexhaust.android.session.RideMode
+import com.evexhaust.android.storage.CockpitThemeMode
 
 @Composable
 internal fun AdaptiveActionPair(
@@ -49,14 +50,20 @@ internal fun AdaptiveActionPair(
 fun ControlsAndPresetSetupSection(
     presetSlice: PresetAndTuningSlice,
     modeSlice: ModeAndSimulatorSlice,
+    activeCockpitThemeMode: CockpitThemeMode = CockpitThemeMode.NIGHT_OLED,
     actions: DashboardActions,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(CockpitSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
     ) {
         PresetAndVolumeCard(presetSlice, actions)
+        SecondaryAudioAndStyleCard(
+            presetSlice = presetSlice,
+            activeCockpitThemeMode = activeCockpitThemeMode,
+            actions = actions,
+        )
         ModeAndSimulatorCard(modeSlice.selectedMode, actions) {
             if (modeSlice.selectedMode == RideMode.SIMULATOR) {
                 HorizontalDivider(

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -28,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.lerp
@@ -46,6 +46,8 @@ import com.evexhaust.android.audio.RouteVerificationState
 import java.util.Locale
 import kotlin.math.roundToInt
 
+private val NightCockpitPanelSurface = Color(0xFF050912)
+
 @Composable
 fun TelemetryHeroCard(
     telemetryState: State<CockpitTelemetrySlice>,
@@ -53,48 +55,51 @@ fun TelemetryHeroCard(
 ) {
     val extended = LocalCockpitExtendedColors.current
     val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val reticle = extended.hudReticle.copy(alpha = if (night) 0.52f else 0.46f)
-    val reticleAccent = extended.accent.copy(alpha = if (night) 0.80f else 0.65f)
-    val frameStrokeColor = lerp(extended.cutCornerStroke, extended.accent, if (night) 0.36f else 0.24f)
+    val reticle = extended.hudReticle.copy(alpha = if (night) 0.54f else 0.46f)
+    val reticleAccent = extended.accent.copy(alpha = if (night) 0.86f else 0.65f)
+    val frameStrokeColor = lerp(extended.cutCornerStroke, extended.accent, if (night) 0.44f else 0.24f)
     val compact = LocalConfiguration.current.screenHeightDp < 480
-    val gaugeHeight = if (compact) 140.dp else 210.dp
-    val flankGauge = compact && LocalDensity.current.fontScale <= 1f
+    val gaugeHeight = if (compact) 140.dp else 178.dp
+    val cardColor = if (night) NightCockpitPanelSurface else MaterialTheme.colorScheme.surfaceContainerHigh
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag(DashboardTestTags.TELEMETRY_HERO_CARD),
         shape = CockpitShapes.cutCard,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = cardColor,
         border = BorderStroke(1.25.dp, frameStrokeColor),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .drawBehind { drawCockpitReticles(reticle, reticleAccent, night) }
-                .padding(CockpitSpacing.lg),
+                .drawBehind {
+                    if (night) {
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colorStops = arrayOf(
+                                    0.0f to extended.accent.copy(alpha = 0.08f),
+                                    0.55f to extended.accent.copy(alpha = 0.025f),
+                                    1.0f to Color.Transparent,
+                                ),
+                                center = Offset(size.width / 2f, size.height * 0.48f),
+                                radius = maxOf(size.width, size.height) * 0.62f,
+                            ),
+                        )
+                    }
+                    drawCockpitReticles(reticle, reticleAccent, night)
+                }
+                .padding(horizontal = CockpitSpacing.md, vertical = CockpitSpacing.md),
             verticalArrangement = Arrangement.spacedBy(if (compact) CockpitSpacing.xs else CockpitSpacing.sm),
         ) {
             TelemetryStatus(telemetryState)
-            Box(contentAlignment = Alignment.Center) {
-                CockpitTelemetryGauge(telemetryState = telemetryState, modifier = Modifier.height(gaugeHeight))
-                SpeedReadout(
-                    telemetryState = telemetryState,
-                    compact = compact,
-                    modifier = Modifier
-                        .offset(y = if (compact) 6.dp else 10.dp)
-                        .widthIn(max = if (compact) 76.dp else 108.dp),
-                )
-                if (flankGauge) {
-                    LoadCues(
-                        telemetryState,
-                        gap = gaugeHeight + CockpitSpacing.lg,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = CockpitSpacing.xl),
-                    )
-                }
-            }
+            GyroHudWithFlankingMeters(
+                telemetryState = telemetryState,
+                gaugeHeight = gaugeHeight,
+                compact = compact,
+                night = night,
+            )
             TelemetryMetrics(telemetryState)
-            if (!flankGauge) LoadCues(telemetryState)
         }
     }
 }
@@ -108,6 +113,83 @@ fun TelemetryHeroCard(
         telemetryState = rememberUpdatedState(state.toCockpitTelemetrySlice()),
         modifier = modifier,
     )
+}
+
+@Composable
+private fun GyroHudWithFlankingMeters(
+    telemetryState: State<CockpitTelemetrySlice>,
+    gaugeHeight: Dp,
+    compact: Boolean,
+    night: Boolean,
+) {
+    val slice = telemetryState.value
+    val extended = LocalCockpitExtendedColors.current
+    val gyroSecondary = resolveGyroSecondaryColor(extended.accent, night)
+    val throttleLevel = computeThrottleMeterLevel(
+        speedKmh = slice.speedKmh,
+        throttleLoad = slice.throttleLoad,
+        currentRpm = slice.currentRpm,
+        isRunning = slice.isRunning,
+    )
+    val audioLevel = computeAudioOutputMeterLevel(
+        activeVolume = slice.activeVolume,
+        isRunning = slice.isRunning,
+        isUserMuted = slice.isUserMuted,
+        isSafetyMuted = slice.isSafetyMuted,
+        speedKmh = slice.speedKmh,
+        isIdleEngineSoundAudible = slice.isIdleEngineSoundAudible,
+        volumeMode = slice.activeVolumeMode,
+    )
+    val throttlePct = (throttleLevel * 100f).roundToInt()
+    val audioPct = (audioLevel * 100f).roundToInt()
+    val audioFooter = if (slice.isUserMuted || slice.isSafetyMuted) "MUTE" else "$audioPct%"
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.xs),
+    ) {
+        VerticalMicroMeter(
+            headerTag = "THR",
+            footerTag = "$throttlePct%",
+            level = throttleLevel,
+            activeColor = extended.accent,
+            peakColor = extended.gaugePeak60,
+            night = night,
+            meterHeight = gaugeHeight,
+            testTag = DashboardTestTags.THROTTLE_VERTICAL_METER,
+            semanticDescription = "스로틀 RPM 출력 $throttlePct%",
+            compact = compact,
+        )
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            CockpitTelemetryGauge(
+                telemetryState = telemetryState,
+                modifier = Modifier.height(gaugeHeight),
+            )
+            SpeedReadout(
+                telemetryState = telemetryState,
+                compact = compact,
+                modifier = Modifier
+                    .offset(y = if (compact) 4.dp else 6.dp)
+                    .widthIn(max = if (compact) 72.dp else 98.dp),
+            )
+        }
+        VerticalMicroMeter(
+            headerTag = "OUT",
+            footerTag = audioFooter,
+            level = audioLevel,
+            activeColor = gyroSecondary,
+            peakColor = extended.accent,
+            night = night,
+            meterHeight = gaugeHeight,
+            testTag = DashboardTestTags.AUDIO_OUTPUT_VERTICAL_METER,
+            semanticDescription = "오디오 출력 레벨 $audioFooter",
+            compact = compact,
+        )
+    }
 }
 
 @Composable
@@ -125,9 +207,9 @@ private fun SpeedReadout(
     val display = MaterialTheme.typography.displayLarge.withTabularNumerals()
     val glowShadow = if (night) {
         Shadow(
-            color = extended.accent.copy(alpha = 0.45f),
+            color = extended.accent.copy(alpha = 0.52f),
             offset = Offset.Zero,
-            blurRadius = 18f,
+            blurRadius = 22f,
         )
     } else {
         null
@@ -136,12 +218,12 @@ private fun SpeedReadout(
         Text(
             text = formattedSpeed,
             style = display.copy(
-                lineHeight = if (compact) (60f / 56f).em else (68f / 64f).em,
+                lineHeight = if (compact) (56f / 52f).em else (64f / 60f).em,
                 shadow = glowShadow,
             ),
             autoSize = TextAutoSize.StepBased(
                 minFontSize = MaterialTheme.typography.labelSmall.fontSize,
-                maxFontSize = if (compact) 38.sp else 52.sp,
+                maxFontSize = if (compact) 36.sp else 48.sp,
             ),
             maxLines = 1,
             color = MaterialTheme.colorScheme.onSurface,
@@ -282,7 +364,7 @@ private fun StatusPill(
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.withKoreanPhraseWrap(),
                 color = contentColor,
             )
         }
@@ -306,7 +388,7 @@ private fun TelemetryMetrics(telemetryState: State<CockpitTelemetrySlice>) {
             Text("MOTOR", style = type.labelSmall, color = colors.onSurfaceVariant)
             Text(
                 text = rpmText,
-                style = type.headlineMedium.copy(fontSize = 22.sp, lineHeight = 28.sp).withTabularNumerals(),
+                style = type.headlineMedium.copy(fontSize = 20.sp, lineHeight = 26.sp).withTabularNumerals(),
                 color = colors.onSurface,
                 modifier = Modifier.testTag(DashboardTestTags.RPM_READOUT),
             )
@@ -337,7 +419,7 @@ private fun ActivePresetBadge(title: String, modifier: Modifier) {
         )
         Text(
             text = title,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.withKoreanPhraseWrap(),
             color = MaterialTheme.colorScheme.onPrimaryContainer,
             textAlign = TextAlign.Center,
             modifier = Modifier
@@ -345,63 +427,10 @@ private fun ActivePresetBadge(title: String, modifier: Modifier) {
                 .background(MaterialTheme.colorScheme.primaryContainer, CockpitShapes.control)
                 .border(
                     width = 1.dp,
-                    color = extended.accent.copy(alpha = if (night) 0.55f else 0.42f),
+                    color = extended.accent.copy(alpha = if (night) 0.65f else 0.42f),
                     shape = CockpitShapes.control,
                 )
                 .padding(horizontal = CockpitSpacing.sm, vertical = CockpitSpacing.xs),
-        )
-    }
-}
-
-@Composable
-private fun LoadCues(
-    telemetryState: State<CockpitTelemetrySlice>,
-    modifier: Modifier = Modifier,
-    gap: Dp = CockpitSpacing.lg,
-) {
-    val slice = telemetryState.value
-    val dim = !slice.isRunning || slice.isSafetyMuted || slice.isUserMuted
-    val extended = LocalCockpitExtendedColors.current
-    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(gap)) {
-        LoadCue("가속", slice.throttleLoad, extended.gaugeThrottle, dim, Modifier.weight(1f))
-        LoadCue("감속", slice.decelOverrun, extended.gaugeDecel, dim, Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun LoadCue(
-    label: String,
-    load: Float,
-    color: Color,
-    dim: Boolean,
-    modifier: Modifier,
-) {
-    val fraction = if (load.isFinite()) load.coerceIn(0f, 1f) else 0f
-    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-    val track = LocalCockpitExtendedColors.current.gaugeTrack
-    val fill = if (dim) color.copy(alpha = 0.40f) else color
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs)) {
-        FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = secondary,
-                modifier = Modifier.padding(end = CockpitSpacing.xs),
-            )
-            Text(
-                text = "${(fraction * 100).roundToInt()}%",
-                style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
-                color = if (dim) secondary else color,
-            )
-        }
-        Spacer(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(CockpitSpacing.xs)
-                .drawBehind {
-                    drawRect(track)
-                    drawRect(fill, size = size.copy(width = size.width * fraction))
-                },
         )
     }
 }

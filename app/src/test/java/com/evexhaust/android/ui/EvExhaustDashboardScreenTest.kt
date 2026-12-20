@@ -134,6 +134,7 @@ class EvExhaustDashboardScreenTest {
         composeRule.onNodeWithTag(DashboardTestTags.MOTION_STATE_PILL)
             .assertTextContains("정지 음소거")
         composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON)
+            .performScrollTo()
             .assertIsEnabled()
             .assertTextContains("양해 알림(\"띠-링\")")
             .performClick()

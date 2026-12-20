@@ -1,8 +1,12 @@
 package com.evexhaust.android.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import com.avas.core.telemetry.VolumeMode
+import com.evexhaust.android.storage.CockpitAccentPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.hypot
@@ -134,6 +138,53 @@ class CockpitGaugeMathTest {
         val c80 = countHighlighted(80f)
         assertTrue("Expected growing highlight: $c20 <= $c40 <= $c60 <= $c80", c20 in 1..c40 && c40 <= c60 && c60 <= c80)
         assertTrue("Expected > half vanes lit at 80 km/h, got $c80", c80 >= 16)
+    }
+
+    @Test
+    fun gyroCounterRotationAndSecondaryColorAreDeterministicAcrossAccents() {
+        assertEquals(0f, gyroCounterRotationDeg(0f, 0f), 1e-5f)
+        assertEquals(0f, gyroCounterRotationDeg(Float.NaN, Float.NEGATIVE_INFINITY), 1e-5f)
+        val rot = gyroCounterRotationDeg(52f, 3800f)
+        assertTrue("rot=$rot", rot >= 0f && rot < 360f)
+        assertEquals(rot, gyroCounterRotationDeg(52f, 3800f), 1e-5f)
+
+        for (dark in listOf(true, false)) {
+            for (preset in CockpitAccentPreset.entries.filterNot { it == CockpitAccentPreset.CUSTOM }) {
+                val accent = resolveCockpitAccent(dark, preset, null).accent
+                val secondary = resolveGyroSecondaryColor(accent, dark)
+                assertNotEquals("$preset/$dark secondary must contrast accent", accent, secondary)
+                assertEquals(1f, secondary.alpha, 1e-4f)
+            }
+        }
+        val blueNight = resolveGyroSecondaryColor(Color(0xFF00E5FF), night = true)
+        val greenNight = resolveGyroSecondaryColor(Color(0xFFBAFF30), night = true)
+        assertNotEquals(blueNight, greenNight)
+    }
+
+    @Test
+    fun throttleAndAudioVerticalMetersTrackStateAndZeroOutWhenMuted() {
+        assertEquals(0f, computeThrottleMeterLevel(45f, 0.7f, 3500f, isRunning = false), 0f)
+        assertEquals(0f, computeThrottleMeterLevel(Float.NaN, Float.NaN, Float.NaN, isRunning = true), 0f)
+        val idleThr = computeThrottleMeterLevel(0f, 0f, 650f, isRunning = true)
+        val cruiseThr = computeThrottleMeterLevel(48f, 0.45f, 2800f, isRunning = true)
+        val peakThr = computeThrottleMeterLevel(60f, 0.95f, 5200f, isRunning = true)
+        assertTrue("idle=$idleThr cruise=$cruiseThr peak=$peakThr", idleThr > 0f && cruiseThr > idleThr && peakThr > cruiseThr)
+
+        assertEquals(0f, computeAudioOutputMeterLevel(0.8f, isRunning = false, isUserMuted = false, isSafetyMuted = false, speedKmh = 48f, isIdleEngineSoundAudible = false, volumeMode = VolumeMode.DAY), 0f)
+        assertEquals(0f, computeAudioOutputMeterLevel(0.8f, isRunning = true, isUserMuted = true, isSafetyMuted = false, speedKmh = 48f, isIdleEngineSoundAudible = false, volumeMode = VolumeMode.DAY), 0f)
+        assertEquals(0f, computeAudioOutputMeterLevel(0.8f, isRunning = true, isUserMuted = false, isSafetyMuted = true, speedKmh = 48f, isIdleEngineSoundAudible = false, volumeMode = VolumeMode.DAY), 0f)
+        assertEquals(0f, computeAudioOutputMeterLevel(0.8f, isRunning = true, isUserMuted = false, isSafetyMuted = false, speedKmh = 0f, isIdleEngineSoundAudible = false, volumeMode = VolumeMode.DAY), 0f)
+        assertEquals(0, activeVerticalMeterSegments(0f))
+        assertEquals(0, activeVerticalMeterSegments(Float.NaN))
+
+        val idleAudio = computeAudioOutputMeterLevel(0.8f, isRunning = true, isUserMuted = false, isSafetyMuted = false, speedKmh = 0f, isIdleEngineSoundAudible = true, volumeMode = VolumeMode.DAY)
+        val driveDay = computeAudioOutputMeterLevel(0.8f, isRunning = true, isUserMuted = false, isSafetyMuted = false, speedKmh = 50f, isIdleEngineSoundAudible = false, volumeMode = VolumeMode.DAY)
+        val driveNight = computeAudioOutputMeterLevel(0.8f, isRunning = true, isUserMuted = false, isSafetyMuted = false, speedKmh = 50f, isIdleEngineSoundAudible = false, volumeMode = VolumeMode.NIGHT)
+        assertTrue("idleAudio=$idleAudio driveDay=$driveDay", idleAudio > 0.1f && driveDay > idleAudio)
+        assertTrue("driveNight=$driveNight < driveDay=$driveDay", driveNight < driveDay)
+        assertTrue(activeVerticalMeterSegments(idleAudio) in 2..6)
+        assertTrue(activeVerticalMeterSegments(driveDay) >= 6)
+        assertEquals(VERTICAL_METER_SEGMENT_COUNT, activeVerticalMeterSegments(1f))
     }
 
     private fun progressAt(speed: Float): Float {

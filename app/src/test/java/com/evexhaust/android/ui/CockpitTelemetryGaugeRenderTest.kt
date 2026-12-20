@@ -76,12 +76,26 @@ class CockpitTelemetryGaugeRenderTest {
                 composeRule.waitForIdle()
                 val gaugeNode = composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS)
                 val speedNode = composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT)
+                val thrMeter = composeRule.onNodeWithTag(DashboardTestTags.THROTTLE_VERTICAL_METER)
+                val outMeter = composeRule.onNodeWithTag(DashboardTestTags.AUDIO_OUTPUT_VERTICAL_METER)
                 gaugeNode.assertIsDisplayed()
                 speedNode.assertIsDisplayed()
+                thrMeter.assertIsDisplayed()
+                outMeter.assertIsDisplayed()
                 speedNode.assertTextContains(String.format(java.util.Locale.US, "%.1f", speed))
 
                 val gaugeBounds = gaugeNode.getUnclippedBoundsInRoot()
                 val speedBounds = speedNode.getUnclippedBoundsInRoot()
+                val thrBounds = thrMeter.getUnclippedBoundsInRoot()
+                val outBounds = outMeter.getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Throttle meter must flank left of gauge without overlap: $thrBounds vs $gaugeBounds",
+                    thrBounds.right <= gaugeBounds.left + 1.dp,
+                )
+                assertTrue(
+                    "Audio meter must flank right of gauge without overlap: $outBounds vs $gaugeBounds",
+                    outBounds.left >= gaugeBounds.right - 1.dp,
+                )
                 assertTrue(
                     "Speed readout horizontally outside gauge for $mode/$preset: $speedBounds vs $gaugeBounds",
                     speedBounds.left >= gaugeBounds.left && speedBounds.right <= gaugeBounds.right,

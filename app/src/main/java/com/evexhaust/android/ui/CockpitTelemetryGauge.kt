@@ -1,13 +1,20 @@
 package com.evexhaust.android.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -23,12 +30,21 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.avas.core.telemetry.VolumeMode
 import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 internal const val GAUGE_START_ANGLE = 145f
@@ -43,6 +59,11 @@ internal const val TURBINE_INNER_RING_RATIO = 0.60f
 internal const val TURBINE_VANE_OUTER_RATIO = 0.744f
 internal const val TURBINE_VANE_INNER_X_RATIO = 0.093f
 internal const val TURBINE_VANE_INNER_Y_RATIO = 0.605f
+
+internal const val GYRO_ORBIT_RING_RATIO = 0.68f
+internal const val VERTICAL_METER_SEGMENT_COUNT = 10
+private const val OUTER_ARC_SEGMENT_COUNT = 20
+private const val IDLE_SPEED_THRESHOLD_KMH = 2.0f
 
 internal enum class GaugeTickZone {
     ACTIVE,
@@ -124,6 +145,13 @@ internal fun turbineVaneRotationOffsetDeg(speedKmh: Float, currentRpm: Float): F
     return if (mod < 0f) mod + TURBINE_VANE_STEP_DEG else mod
 }
 
+internal fun gyroCounterRotationDeg(speedKmh: Float, currentRpm: Float): Float {
+    val safeSpeed = if (speedKmh.isFinite() && speedKmh > 0f) speedKmh else 0f
+    val safeRpm = if (currentRpm.isFinite() && currentRpm > 0f) currentRpm else 0f
+    val raw = (safeSpeed * 1.8f + safeRpm * 0.004f) % 360f
+    return if (raw < 0f) raw + 360f else raw
+}
+
 internal fun turbineVaneIsHighlighted(
     vaneAngleDeg: Float,
     activeProgress: Float,
@@ -157,6 +185,68 @@ internal fun turbineVaneEndpoints(
     return outer to inner
 }
 
+internal fun resolveGyroSecondaryColor(accent: Color, night: Boolean): Color {
+    val maxC = max(accent.red, max(accent.green, accent.blue))
+    val minC = min(accent.red, min(accent.green, accent.blue))
+    val delta = maxC - minC
+    val hue = when {
+        delta < 1e-4f -> 0f
+        maxC == accent.red -> 60f * (((accent.green - accent.blue) / delta) % 6f)
+        maxC == accent.green -> 60f * (((accent.blue - accent.red) / delta) + 2f)
+        else -> 60f * (((accent.red - accent.green) / delta) + 4f)
+    }.let { if (it < 0f) it + 360f else it }
+
+    val isCyanLike = hue in 165f..225f
+    return if (night) {
+        if (isCyanLike) Color(0xFF3BF5C8) else Color(0xFF29D4FF)
+    } else {
+        if (isCyanLike) Color(0xFF006B58) else Color(0xFF006A86)
+    }
+}
+
+internal fun computeThrottleMeterLevel(
+    speedKmh: Float,
+    throttleLoad: Float,
+    currentRpm: Float,
+    isRunning: Boolean,
+): Float {
+    if (!isRunning) return 0f
+    val safeThrottle = if (throttleLoad.isFinite()) throttleLoad.coerceIn(0f, 1f) else 0f
+    val safeRpm = if (currentRpm.isFinite() && currentRpm > 0f) (currentRpm / 5500f).coerceIn(0f, 1f) else 0f
+    val speedProgress = cockpitPeakFeelProgress(speedKmh)
+    return max(safeThrottle, max(safeRpm * 0.78f, speedProgress * 0.65f)).coerceIn(0f, 1f)
+}
+
+internal fun computeAudioOutputMeterLevel(
+    activeVolume: Float,
+    isRunning: Boolean,
+    isUserMuted: Boolean,
+    isSafetyMuted: Boolean,
+    speedKmh: Float,
+    isIdleEngineSoundAudible: Boolean,
+    volumeMode: VolumeMode,
+): Float {
+    if (!isRunning || isUserMuted || isSafetyMuted) return 0f
+    val safeVol = if (activeVolume.isFinite()) activeVolume.coerceIn(0f, 1f) else 0f
+    if (safeVol <= 0.001f) return 0f
+    val modeGain = if (volumeMode == VolumeMode.NIGHT) 0.78f else 1f
+    val safeSpeed = if (speedKmh.isFinite() && speedKmh > 0f) speedKmh else 0f
+    if (safeSpeed <= IDLE_SPEED_THRESHOLD_KMH) {
+        if (!isIdleEngineSoundAudible) return 0f
+        return (safeVol * modeGain * 0.45f).coerceIn(0.12f, 1f)
+    }
+    val dynamicDrive = 0.38f + 0.62f * cockpitPeakFeelProgress(safeSpeed)
+    return (safeVol * modeGain * dynamicDrive).coerceIn(0f, 1f)
+}
+
+internal fun activeVerticalMeterSegments(
+    level: Float,
+    segmentCount: Int = VERTICAL_METER_SEGMENT_COUNT,
+): Int {
+    if (segmentCount <= 0 || !level.isFinite() || level <= 0.001f) return 0
+    return (level.coerceIn(0f, 1f) * segmentCount).roundToInt().coerceIn(1, segmentCount)
+}
+
 private fun radialUnit(angleDeg: Float): Offset {
     val radians = Math.toRadians(angleDeg.toDouble())
     return Offset(cos(radians).toFloat(), sin(radians).toFloat())
@@ -170,7 +260,9 @@ fun CockpitTelemetryGauge(
     val extended = LocalCockpitExtendedColors.current
     val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val daySegmentGapColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val labelStyle = MaterialTheme.typography.labelSmall.withTabularNumerals()
+    val gyroSecondary = resolveGyroSecondaryColor(extended.accent, night)
     val measurer = rememberTextMeasurer()
 
     // A drawing-only canvas: keep the semantic readouts in the overlaid Text nodes.
@@ -181,64 +273,82 @@ fun CockpitTelemetryGauge(
             .testTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS)
             .clearAndSetSemantics {}
             .drawWithCache {
-                // Leave room on both sides for the peak legend, even on a narrow phone.
-                val side = (CockpitSpacing.xl * 2).toPx()
-                val diameter = minOf(size.width - 2 * side, size.height - CockpitSpacing.lg.toPx())
+                // Leave side breathing room for the peak legend while keeping the gyro dial prominent.
+                val side = 28.dp.toPx()
+                val diameter = minOf(size.width - 2 * side, size.height - CockpitSpacing.md.toPx())
                     .coerceAtLeast(0f)
                 val radius = diameter / 2f
-                val center = Offset(size.width / 2f, size.height * 0.56f)
+                val center = Offset(size.width / 2f, size.height * 0.54f)
                 val arcTopLeft = Offset(center.x - radius, center.y - radius)
                 val arcSize = Size(diameter, diameter)
 
                 val trackStrokeWidth = 10.dp.toPx()
                 val trackStroke = Stroke(width = trackStrokeWidth, cap = StrokeCap.Butt)
-                val outerBloomStroke = Stroke(width = 24.dp.toPx(), cap = StrokeCap.Butt)
+                val outerBloomStroke = Stroke(width = 26.dp.toPx(), cap = StrokeCap.Butt)
                 val midBloomStroke = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Butt)
-                val filamentStroke = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Butt)
+                val filamentStroke = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Butt)
 
-                val outerBezelRadius = radius + 9.5.dp.toPx()
+                val outerBezelRadius = radius + 9.dp.toPx()
                 val outerBezelTopLeft = Offset(center.x - outerBezelRadius, center.y - outerBezelRadius)
                 val outerBezelSize = Size(outerBezelRadius * 2f, outerBezelRadius * 2f)
                 val outerBezelStroke = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Butt)
-                val outerBezelColor = lerp(extended.hudReticle, extended.accent, if (night) 0.30f else 0.20f)
-                    .copy(alpha = if (night) 0.55f else 0.52f)
+                val outerBezelColor = lerp(extended.hudReticle, extended.accent, if (night) 0.34f else 0.20f)
+                    .copy(alpha = if (night) 0.58f else 0.52f)
+
+                val sideBracketRadius = radius + 13.5.dp.toPx()
+                val sideBracketTopLeft = Offset(center.x - sideBracketRadius, center.y - sideBracketRadius)
+                val sideBracketSize = Size(sideBracketRadius * 2f, sideBracketRadius * 2f)
+                val sideBracketStroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Butt)
+                val sideBracketColor = gyroSecondary.copy(alpha = if (night) 0.42f else 0.35f)
 
                 val innerBevelRadius = (radius - 5.5.dp.toPx()).coerceAtLeast(0f)
                 val innerBevelTopLeft = Offset(center.x - innerBevelRadius, center.y - innerBevelRadius)
                 val innerBevelSize = Size(innerBevelRadius * 2f, innerBevelRadius * 2f)
                 val innerBevelStroke = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Butt)
-                val innerBevelColor = if (night) Color(0xFF0A1016) else extended.hudReticle.copy(alpha = 0.35f)
+                val innerBevelColor = if (night) Color(0xFF060C16) else extended.hudReticle.copy(alpha = 0.35f)
 
                 val peakStartAngle = GAUGE_START_ANGLE + GAUGE_SWEEP_ANGLE * GAUGE_PEAK_PROGRESS
                 val peakSweepAngle = GAUGE_SWEEP_ANGLE * (1f - GAUGE_PEAK_PROGRESS)
-                val peakGlowStroke = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Butt)
+                val peakGlowStroke = Stroke(width = 18.dp.toPx(), cap = StrokeCap.Butt)
                 val peakRimRadius = radius + 6.5.dp.toPx()
                 val peakRimTopLeft = Offset(center.x - peakRimRadius, center.y - peakRimRadius)
                 val peakRimSize = Size(peakRimRadius * 2f, peakRimRadius * 2f)
                 val peakRimStroke = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Butt)
 
                 val turbineOuterRadius = radius * TURBINE_OUTER_RING_RATIO
+                val gyroOrbitRadius = radius * GYRO_ORBIT_RING_RATIO
                 val turbineInnerRadius = radius * TURBINE_INNER_RING_RATIO
+                val gyroOrbitTopLeft = Offset(center.x - gyroOrbitRadius, center.y - gyroOrbitRadius)
+                val gyroOrbitSize = Size(gyroOrbitRadius * 2f, gyroOrbitRadius * 2f)
                 val turbineOuterStroke = Stroke(width = 1.25.dp.toPx())
-                val turbineDashLen = 3.5.dp.toPx()
+                val turbineDashLen = 3.2.dp.toPx()
                 val turbineInnerStroke = Stroke(
-                    width = 1.dp.toPx(),
+                    width = 1.1.dp.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(turbineDashLen, turbineDashLen), 0f),
                 )
+                val gyroOrbitGlowStroke = Stroke(width = 5.5.dp.toPx(), cap = StrokeCap.Butt)
+                val gyroOrbitStroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Butt)
+                val crosshairDashEffect = PathEffect.dashPathEffect(
+                    floatArrayOf(2.5.dp.toPx(), 2.5.dp.toPx()),
+                    0f,
+                )
+
                 val turbineOuterRingColor = if (night) {
-                    lerp(extended.gaugeTrack, extended.accent, 0.30f).copy(alpha = 0.72f)
+                    lerp(extended.gaugeTrack, gyroSecondary, 0.42f).copy(alpha = 0.78f)
                 } else {
-                    extended.hudReticle.copy(alpha = 0.60f)
+                    gyroSecondary.copy(alpha = 0.56f)
                 }
-                val turbineInnerRingColor = extended.accent.copy(alpha = if (night) 0.50f else 0.48f)
+                val turbineInnerRingColor = gyroSecondary.copy(alpha = if (night) 0.58f else 0.50f)
+                val gyroOrbitColor = gyroSecondary.copy(alpha = if (night) 0.80f else 0.65f)
+                val gyroOrbitGlowColor = gyroSecondary.copy(alpha = if (night) 0.22f else 0.0f)
 
                 val tailAccent = lerp(extended.accentContainer, extended.accent, if (night) 0.35f else 0.48f)
-                    .copy(alpha = if (night) 0.50f else 0.60f)
-                val leadingAccent = if (night) lerp(extended.accent, Color.White, 0.20f) else extended.accent
+                    .copy(alpha = if (night) 0.55f else 0.62f)
+                val leadingAccent = if (night) lerp(extended.accent, Color.White, 0.24f) else extended.accent
                 val activeArcBrush = Brush.sweepGradient(
                     colorStops = arrayOf(
                         0.00f to tailAccent,
-                        0.26f to extended.accent.copy(alpha = 0.88f),
+                        0.26f to extended.accent.copy(alpha = 0.90f),
                         0.52f to extended.accent,
                         0.72f to leadingAccent,
                         0.98f to tailAccent,
@@ -246,23 +356,39 @@ fun CockpitTelemetryGauge(
                     ),
                     center = center,
                 )
-                val outerBloomColor = extended.accent.copy(alpha = if (night) 0.14f else 0.06f)
-                val midBloomColor = extended.accent.copy(alpha = if (night) 0.30f else 0.14f)
-                val filamentColor = lerp(extended.accent, Color.White, 0.48f).copy(alpha = 0.76f)
+                val outerBloomColor = extended.accent.copy(alpha = if (night) 0.18f else 0.05f)
+                val midBloomColor = extended.accent.copy(alpha = if (night) 0.34f else 0.12f)
+                val filamentColor = lerp(extended.accent, Color.White, 0.52f).copy(alpha = 0.80f)
+                val segmentGapColor = if (night) Color(0xFF050A14) else daySegmentGapColor
+                val segmentGapWidth = 1.6.dp.toPx()
+                val segmentUnits = Array(OUTER_ARC_SEGMENT_COUNT - 1) { i ->
+                    val frac = (i + 1).toFloat() / OUTER_ARC_SEGMENT_COUNT
+                    radialUnit(GAUGE_START_ANGLE + GAUGE_SWEEP_ANGLE * frac)
+                }
 
-                val hubGlowRadius = (radius * 0.74f).coerceAtLeast(1f)
-                fun buildHubBrush(innerAlpha: Float): Brush = Brush.radialGradient(
+                val ambientGlowRadius = (radius * 1.18f).coerceAtLeast(1f)
+                fun buildAmbientBrush(innerAlpha: Float, secondaryAlpha: Float): Brush = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0.00f to extended.accent.copy(alpha = innerAlpha),
-                        0.52f to extended.accent.copy(alpha = innerAlpha * 0.34f),
+                        0.00f to gyroSecondary.copy(alpha = secondaryAlpha),
+                        0.46f to extended.accent.copy(alpha = innerAlpha),
+                        0.78f to extended.accent.copy(alpha = innerAlpha * 0.36f),
                         1.00f to Color.Transparent,
                     ),
                     center = center,
-                    radius = hubGlowRadius,
+                    radius = ambientGlowRadius,
                 )
-                val hubBrushIdle = buildHubBrush(if (night) 0.11f else 0.04f)
-                val hubBrushArmed = buildHubBrush(if (night) 0.17f else 0.06f)
-                val hubBrushHigh = buildHubBrush(if (night) 0.25f else 0.09f)
+                val hubBrushIdle = buildAmbientBrush(
+                    innerAlpha = if (night) 0.10f else 0.025f,
+                    secondaryAlpha = if (night) 0.08f else 0.015f,
+                )
+                val hubBrushArmed = buildAmbientBrush(
+                    innerAlpha = if (night) 0.16f else 0.04f,
+                    secondaryAlpha = if (night) 0.12f else 0.02f,
+                )
+                val hubBrushHigh = buildAmbientBrush(
+                    innerAlpha = if (night) 0.22f else 0.06f,
+                    secondaryAlpha = if (night) 0.14f else 0.03f,
+                )
 
                 val radialTicks = buildGaugeRadialTicks()
                 val tickUnits = Array(radialTicks.size) { i -> radialUnit(radialTicks[i].angleDeg) }
@@ -275,38 +401,42 @@ fun CockpitTelemetryGauge(
                 val minorTickWidth = 1.5.dp.toPx()
                 val majorTickWidth = 2.25.dp.toPx()
                 val peakTickWidth = 3.dp.toPx()
-                val tickGlowWidth = 4.5.dp.toPx()
+                val tickGlowWidth = 4.8.dp.toPx()
                 val inactiveTickColor = if (night) {
-                    Color(0xFF394856)
+                    Color(0xFF394B5C)
                 } else {
                     extended.hudReticle.copy(alpha = 0.78f)
                 }
-                val activeTickGlowColor = extended.accent.copy(alpha = 0.28f)
-                val peakTickGlowColor = extended.gaugePeak60.copy(alpha = 0.32f)
+                val activeTickGlowColor = extended.accent.copy(alpha = 0.32f)
+                val peakTickGlowColor = extended.gaugePeak60.copy(alpha = 0.36f)
 
-                val vaneInactiveWidth = 1.35.dp.toPx()
+                val vaneInactiveWidth = 1.25.dp.toPx()
                 val vaneActiveWidth = 1.65.dp.toPx()
-                val vaneGlowWidth = 3.6.dp.toPx()
-                val vaneInactiveStopped = extended.accent.copy(alpha = if (night) 0.36f else 0.38f)
-                val vaneInactiveArmed = extended.accent.copy(alpha = if (night) 0.52f else 0.48f)
-                val vaneActiveColor = extended.accent.copy(alpha = if (night) 0.88f else 0.84f)
-                val vaneActiveGlow = extended.accent.copy(alpha = 0.26f)
+                val vaneGlowWidth = 3.8.dp.toPx()
+                val vaneInactiveStopped = gyroSecondary.copy(alpha = if (night) 0.34f else 0.34f)
+                val vaneInactiveArmed = gyroSecondary.copy(alpha = if (night) 0.52f else 0.46f)
+                val vaneActiveColor = extended.accent.copy(alpha = if (night) 0.90f else 0.84f)
+                val vaneActiveGlow = extended.accent.copy(alpha = 0.28f)
 
-                val tipGlowRadius = 11.dp.toPx()
+                val gyroMarkerInner = gyroOrbitRadius - 3.dp.toPx()
+                val gyroMarkerOuter = gyroOrbitRadius + 3.dp.toPx()
+                val gyroMarkerStroke = 1.2.dp.toPx()
+
+                val tipGlowRadius = 12.dp.toPx()
                 val tipCollarRadius = 5.5.dp.toPx()
                 val tipCoreRadius = 2.5.dp.toPx()
-                val tipNeedleInner = radius - 7.dp.toPx()
+                val tipNeedleInner = radius - 7.5.dp.toPx()
                 val tipNeedleOuter = radius + 9.5.dp.toPx()
                 val tipNeedleWidth = 2.dp.toPx()
-                val tipGlowColor = extended.accent.copy(alpha = if (night) 0.36f else 0.18f)
+                val tipGlowColor = extended.accent.copy(alpha = if (night) 0.42f else 0.16f)
                 val tipCoreColor = if (night) Color.White else extended.onAccent
-                val tipNeedleColor = if (night) Color.White.copy(alpha = 0.92f) else extended.accent
-                val standbyHaloRadius = 8.dp.toPx()
+                val tipNeedleColor = if (night) Color.White.copy(alpha = 0.94f) else extended.accent
+                val standbyHaloRadius = 8.5.dp.toPx()
                 val standbyDotRadius = 3.5.dp.toPx()
 
                 val background = obtainGraphicsLayer()
                 background.record {
-                    val grid = extended.hudGrid.copy(alpha = if (night) 0.20f else 0.28f)
+                    val grid = extended.hudGrid.copy(alpha = if (night) 0.18f else 0.24f)
                     val pitch = CockpitSpacing.lg.toPx()
                     val hairline = CockpitSpacing.hairline.toPx()
                     var x = center.x % pitch
@@ -320,12 +450,15 @@ fun CockpitTelemetryGauge(
                         y += pitch
                     }
                     if (radius > 0f) {
-                        val axisColor = extended.hudReticle.copy(alpha = if (night) 0.26f else 0.28f)
-                        val axisStart = outerBezelRadius + 4.dp.toPx()
-                        val axisEnd = outerBezelRadius + 12.dp.toPx()
+                        val axisColor = gyroSecondary.copy(alpha = if (night) 0.30f else 0.28f)
+                        val axisStart = outerBezelRadius + 3.dp.toPx()
+                        val axisEnd = outerBezelRadius + 10.dp.toPx()
                         drawLine(axisColor, Offset(center.x - axisEnd, center.y), Offset(center.x - axisStart, center.y), hairline)
                         drawLine(axisColor, Offset(center.x + axisStart, center.y), Offset(center.x + axisEnd, center.y), hairline)
                         drawLine(axisColor, Offset(center.x, center.y - axisEnd), Offset(center.x, center.y - axisStart), hairline)
+
+                        drawArc(sideBracketColor, 158f, 44f, false, sideBracketTopLeft, sideBracketSize, style = sideBracketStroke)
+                        drawArc(sideBracketColor, -22f, 44f, false, sideBracketTopLeft, sideBracketSize, style = sideBracketStroke)
 
                         drawArc(outerBezelColor, GAUGE_START_ANGLE, GAUGE_SWEEP_ANGLE, false, outerBezelTopLeft, outerBezelSize, style = outerBezelStroke)
                         drawArc(extended.gaugeTrack, GAUGE_START_ANGLE, GAUGE_SWEEP_ANGLE, false, arcTopLeft, arcSize, style = trackStroke)
@@ -333,7 +466,7 @@ fun CockpitTelemetryGauge(
 
                         if (night) {
                             drawArc(
-                                color = extended.gaugePeak60.copy(alpha = 0.24f),
+                                color = extended.gaugePeak60.copy(alpha = 0.28f),
                                 startAngle = peakStartAngle,
                                 sweepAngle = peakSweepAngle,
                                 useCenter = false,
@@ -343,7 +476,7 @@ fun CockpitTelemetryGauge(
                             )
                         }
                         drawArc(
-                            color = extended.gaugePeak60.copy(alpha = if (night) 0.62f else 0.68f),
+                            color = extended.gaugePeak60.copy(alpha = if (night) 0.66f else 0.70f),
                             startAngle = peakStartAngle,
                             sweepAngle = peakSweepAngle,
                             useCenter = false,
@@ -352,7 +485,7 @@ fun CockpitTelemetryGauge(
                             style = trackStroke,
                         )
                         drawArc(
-                            color = extended.gaugePeak60.copy(alpha = 0.94f),
+                            color = extended.gaugePeak60.copy(alpha = 0.96f),
                             startAngle = peakStartAngle,
                             sweepAngle = peakSweepAngle,
                             useCenter = false,
@@ -363,6 +496,20 @@ fun CockpitTelemetryGauge(
 
                         drawCircle(turbineOuterRingColor, radius = turbineOuterRadius, center = center, style = turbineOuterStroke)
                         drawCircle(turbineInnerRingColor, radius = turbineInnerRadius, center = center, style = turbineInnerStroke)
+
+                        val crossColor = gyroSecondary.copy(alpha = if (night) 0.34f else 0.32f)
+                        val crossIn = turbineInnerRadius
+                        val crossOut = turbineOuterRadius + 3.dp.toPx()
+                        for (deg in floatArrayOf(0f, 90f, 180f, 270f)) {
+                            val u = radialUnit(deg)
+                            drawLine(
+                                color = crossColor,
+                                start = center + u * crossIn,
+                                end = center + u * crossOut,
+                                strokeWidth = hairline,
+                                pathEffect = crosshairDashEffect,
+                            )
+                        }
                     }
                 }
 
@@ -400,12 +547,31 @@ fun CockpitTelemetryGauge(
                             armedOrAudible -> hubBrushArmed
                             else -> hubBrushIdle
                         }
-                        drawCircle(brush = hubBrush, radius = hubGlowRadius, center = center)
+                        drawCircle(brush = hubBrush, radius = ambientGlowRadius, center = center)
                     }
 
                     drawLayer(background)
 
                     if (radius > 0f) {
+                        val gyroRot = gyroCounterRotationDeg(slice.speedKmh, slice.currentRpm)
+                        rotate(degrees = -gyroRot, pivot = center) {
+                            for (arcStart in floatArrayOf(20f, 140f, 260f)) {
+                                if (night) {
+                                    drawArc(gyroOrbitGlowColor, arcStart, 64f, false, gyroOrbitTopLeft, gyroOrbitSize, style = gyroOrbitGlowStroke)
+                                }
+                                drawArc(gyroOrbitColor, arcStart, 64f, false, gyroOrbitTopLeft, gyroOrbitSize, style = gyroOrbitStroke)
+                            }
+                            for (m in 0 until 12) {
+                                val u = radialUnit(m * 30f)
+                                drawLine(
+                                    color = gyroOrbitColor.copy(alpha = if (night) 0.72f else 0.58f),
+                                    start = center + u * gyroMarkerInner,
+                                    end = center + u * gyroMarkerOuter,
+                                    strokeWidth = gyroMarkerStroke,
+                                )
+                            }
+                        }
+
                         val vaneRotation = turbineVaneRotationOffsetDeg(slice.speedKmh, slice.currentRpm)
                         val baseVaneColor = if (armedOrAudible) vaneInactiveArmed else vaneInactiveStopped
                         for (i in 0 until TURBINE_VANE_COUNT) {
@@ -431,6 +597,12 @@ fun CockpitTelemetryGauge(
                                     drawArc(filamentColor, 0f, sweep, false, arcTopLeft, arcSize, style = filamentStroke)
                                 }
                             }
+                        }
+
+                        val segIn = radius - trackStrokeWidth * 0.54f
+                        val segOut = radius + trackStrokeWidth * 0.54f
+                        for (u in segmentUnits) {
+                            drawLine(segmentGapColor, center + u * segIn, center + u * segOut, strokeWidth = segmentGapWidth)
                         }
 
                         for (i in radialTicks.indices) {
@@ -500,6 +672,117 @@ fun CockpitTelemetryGauge(
     )
 }
 
+@Composable
+internal fun VerticalMicroMeter(
+    headerTag: String,
+    footerTag: String,
+    level: Float,
+    activeColor: Color,
+    peakColor: Color,
+    night: Boolean,
+    meterHeight: Dp,
+    testTag: String,
+    semanticDescription: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val extended = LocalCockpitExtendedColors.current
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val activeSegments = activeVerticalMeterSegments(level)
+    val barWidth = if (compact) 16.dp else 20.dp
+    val colWidth = if (compact) 30.dp else 38.dp
+
+    Column(
+        modifier = modifier
+            .width(colWidth)
+            .semantics(mergeDescendants = true) { contentDescription = semanticDescription }
+            .testTag(testTag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(
+            text = headerTag,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = if (compact) 7.5.sp else 8.5.sp,
+                lineHeight = if (compact) 10.sp else 11.sp,
+                letterSpacing = 0.04.sp,
+            ),
+            color = if (activeSegments > 0) activeColor else labelColor,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(
+            modifier = Modifier
+                .width(barWidth)
+                .height((meterHeight - 30.dp).coerceAtLeast(80.dp))
+                .drawWithCache {
+                    val railColor = extended.hudReticle.copy(alpha = if (night) 0.45f else 0.50f)
+                    val trackColor = extended.gaugeTrack.copy(alpha = if (night) 0.85f else 0.72f)
+                    val glowColor = activeColor.copy(alpha = if (night) 0.28f else 0.0f)
+                    val peakGlowColor = peakColor.copy(alpha = if (night) 0.30f else 0.0f)
+                    val corner = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+                    val gap = 3.dp.toPx()
+                    val insetX = 2.dp.toPx()
+                    val segWidth = (size.width - insetX * 2f).coerceAtLeast(2f)
+                    val totalGaps = gap * (VERTICAL_METER_SEGMENT_COUNT - 1)
+                    val segHeight = ((size.height - totalGaps) / VERTICAL_METER_SEGMENT_COUNT).coerceAtLeast(2f)
+                    val railStroke = 1.dp.toPx()
+
+                    onDrawBehind {
+                        drawLine(railColor, Offset(0f, 0f), Offset(0f, size.height), strokeWidth = railStroke)
+                        drawLine(railColor, Offset(size.width, 0f), Offset(size.width, size.height), strokeWidth = railStroke)
+
+                        for (idx in 0 until VERTICAL_METER_SEGMENT_COUNT) {
+                            val fromBottom = idx
+                            val topY = size.height - (fromBottom + 1) * segHeight - fromBottom * gap
+                            val lit = fromBottom < activeSegments
+                            val isTopPeak = fromBottom >= VERTICAL_METER_SEGMENT_COUNT - 2
+                            val segTopLeft = Offset(insetX, topY)
+                            val segSize = Size(segWidth, segHeight)
+
+                            if (lit) {
+                                val segColor = if (isTopPeak) peakColor else activeColor
+                                if (night) {
+                                    drawRoundRect(
+                                        color = if (isTopPeak) peakGlowColor else glowColor,
+                                        topLeft = Offset(insetX - 1.5.dp.toPx(), topY - 1.dp.toPx()),
+                                        size = Size(segWidth + 3.dp.toPx(), segHeight + 2.dp.toPx()),
+                                        cornerRadius = corner,
+                                    )
+                                }
+                                drawRoundRect(
+                                    color = segColor,
+                                    topLeft = segTopLeft,
+                                    size = segSize,
+                                    cornerRadius = corner,
+                                )
+                            } else {
+                                drawRoundRect(
+                                    color = trackColor,
+                                    topLeft = segTopLeft,
+                                    size = segSize,
+                                    cornerRadius = corner,
+                                )
+                            }
+                        }
+                    }
+                },
+        )
+        Text(
+            text = footerTag,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = if (compact) 7.5.sp else 8.5.sp,
+                lineHeight = if (compact) 10.sp else 11.sp,
+            ).withTabularNumerals(),
+            color = labelColor,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
 internal fun DrawScope.drawCockpitReticles(
     color: Color,
     accentColor: Color = color,
@@ -510,17 +793,21 @@ internal fun DrawScope.drawCockpitReticles(
     val armY = 14.dp.toPx()
     val ext = 6.dp.toPx()
     val bracketStroke = 1.75.dp.toPx()
-    val glowStroke = 4.dp.toPx()
+    val outerGlowStroke = 6.5.dp.toPx()
+    val innerGlowStroke = 3.5.dp.toPx()
     val hairline = CockpitSpacing.hairline.toPx()
     val pipSize = 2.5.dp.toPx()
-    val bracketGlow = accentColor.copy(alpha = 0.24f)
+    val outerGlow = accentColor.copy(alpha = 0.14f)
+    val innerGlow = accentColor.copy(alpha = 0.28f)
 
     fun bracket(corner: Offset, dirX: Float, dirY: Float) {
         val hEnd = corner + Offset(dirX * armX, 0f)
         val vEnd = corner + Offset(0f, dirY * armY)
         if (night) {
-            drawLine(bracketGlow, corner, hEnd, glowStroke, cap = StrokeCap.Square)
-            drawLine(bracketGlow, corner, vEnd, glowStroke, cap = StrokeCap.Square)
+            drawLine(outerGlow, corner, hEnd, outerGlowStroke, cap = StrokeCap.Square)
+            drawLine(outerGlow, corner, vEnd, outerGlowStroke, cap = StrokeCap.Square)
+            drawLine(innerGlow, corner, hEnd, innerGlowStroke, cap = StrokeCap.Square)
+            drawLine(innerGlow, corner, vEnd, innerGlowStroke, cap = StrokeCap.Square)
         }
         drawLine(accentColor, corner, hEnd, bracketStroke, cap = StrokeCap.Square)
         drawLine(accentColor, corner, vEnd, bracketStroke, cap = StrokeCap.Square)
@@ -530,7 +817,7 @@ internal fun DrawScope.drawCockpitReticles(
             x = corner.x + dirX * 4.dp.toPx() - pipSize / 2f,
             y = corner.y + dirY * 4.dp.toPx() - pipSize / 2f,
         )
-        drawRect(accentColor.copy(alpha = if (night) 0.72f else 0.55f), topLeft = pipOffset, size = Size(pipSize, pipSize))
+        drawRect(accentColor.copy(alpha = if (night) 0.78f else 0.55f), topLeft = pipOffset, size = Size(pipSize, pipSize))
     }
 
     bracket(Offset(inset, inset), 1f, 1f)

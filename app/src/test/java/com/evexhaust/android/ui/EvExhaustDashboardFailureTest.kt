@@ -74,14 +74,17 @@ class EvExhaustDashboardFailureTest {
         composeRule.onNodeWithTag(DashboardTestTags.NOTIFICATION_PERMISSION_BANNER).assertExists()
         composeRule.onNodeWithTag(DashboardTestTags.SAFETY_ROUTE_BANNER).assertExists()
         composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON).assertTextContains("주행 정지")
+        val stopBounds = composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("START_STOP_BUTTON: $stopBounds", stopBounds.height >= 56.dp && stopBounds.top >= 0.dp && stopBounds.bottom <= 640.dp)
+        assertTrue("START_STOP_BUTTON full width: $stopBounds", stopBounds.width >= 320.dp)
         listOf(
-            DashboardTestTags.START_STOP_BUTTON,
             DashboardTestTags.MUTE_BUTTON,
             DashboardTestTags.CHIME_BUTTON,
         ).forEach { tag ->
-            val bounds = composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
-            println("$tag height=${bounds.height} top=${bounds.top} bottom=${bounds.bottom}")
-            assertTrue("$tag: $bounds", bounds.height >= 56.dp && bounds.top >= 0.dp && bounds.bottom <= 640.dp)
+            val bounds = composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("$tag: $bounds", bounds.height >= 48.dp)
         }
     }
 
@@ -100,7 +103,7 @@ class EvExhaustDashboardFailureTest {
             }
         }
         val chime = composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON)
-        chime.assertIsEnabled()
+        chime.performScrollTo().assertIsEnabled()
         listOf(
             allowed.copy(telemetry = running.copy(isRunning = false)),
             allowed.copy(telemetry = running.copy(isUserMuted = true)),
@@ -110,11 +113,11 @@ class EvExhaustDashboardFailureTest {
             allowed.copy(telemetry = running.copy(sessionError = SessionError.GPS_PROVIDER_DISABLED)),
         ).forEach { blocked ->
             state = blocked
-            chime.assertIsNotEnabled().performClick()
+            chime.performScrollTo().assertIsNotEnabled().performClick()
             assertEquals("Unexpected chime for $blocked", 0, clicks)
         }
         state = allowed
-        chime.assertIsEnabled().performClick()
+        chime.performScrollTo().assertIsEnabled().performClick()
         assertEquals(1, clicks)
     }
 
@@ -164,11 +167,11 @@ class EvExhaustDashboardFailureTest {
         val chip = composeRule.onNodeWithTag(DashboardTestTags.ROUTE_STATUS_CHIP)
         val chime = composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON)
         chip.assertTextContains("실내 미리듣기(폰 스피커)")
-        chime.assertIsEnabled()
+        chime.performScrollTo().assertIsEnabled()
         state = state.copy(safetyState = SafetyAudioState(true, SafetyMuteReason.PHONE_CALL))
         chip.assertTextContains("출력 차단됨")
         composeRule.onNodeWithTag(DashboardTestTags.ROUTING_STATUS_TEXT).assertTextContains("출력 차단됨")
-        chime.assertIsNotEnabled().performClick()
+        chime.performScrollTo().assertIsNotEnabled().performClick()
         assertEquals(0, clicks)
     }
 
@@ -279,7 +282,8 @@ class EvExhaustDashboardFailureTest {
             .assertIsDisplayed()
             .assertTextContains("주행 정지")
         composeRule.onNodeWithTag(DashboardTestTags.MUTE_BUTTON)
+            .performScrollTo()
             .assertTextContains("음소거 해제")
-        composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON).assertIsNotEnabled()
+        composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON).performScrollTo().assertIsNotEnabled()
     }
 }

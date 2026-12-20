@@ -131,6 +131,9 @@ data class CockpitTelemetrySlice(
     val isPhoneSpeakerPreviewActive: Boolean = false,
     val routeStatusLabel: String = "",
     val isIdleEngineSoundAudible: Boolean = false,
+    val activeVolume: Float = 0.8f,
+    val activeVolumeMode: VolumeMode = VolumeMode.DAY,
+    val isMasterOutputEnabled: Boolean = false,
 )
 
 @Immutable
@@ -150,6 +153,8 @@ data class PresetAndTuningSlice(
     val accentPreset: CockpitAccentPreset = CockpitAccentPreset.NEON_GREEN,
     val accentCustomHex: String? = null,
     val idleEngineSoundEnabled: Boolean = false,
+    val isUserMuted: Boolean = false,
+    val isChimeEnabled: Boolean = false,
 )
 
 @Immutable
@@ -193,6 +198,9 @@ fun RiderDashboardUiState.toCockpitTelemetrySlice(): CockpitTelemetrySlice = Coc
             val sanitized = if (speed.isFinite()) speed.coerceAtLeast(0f) else 0f
             sanitized <= IDLE_MAX_SPEED_KMH
         },
+    activeVolume = activeVolume,
+    activeVolumeMode = activeVolumeMode,
+    isMasterOutputEnabled = telemetry.isMasterOutputEnabled,
 )
 
 fun RiderDashboardUiState.toRiderDockSlice(): RiderDockSlice = RiderDockSlice(
@@ -210,6 +218,8 @@ fun RiderDashboardUiState.toPresetAndTuningSlice(): PresetAndTuningSlice = Prese
     accentPreset = activeAccentPreset,
     accentCustomHex = activeAccentCustomHex,
     idleEngineSoundEnabled = isIdleEngineSoundEnabled,
+    isUserMuted = telemetry.isUserMuted,
+    isChimeEnabled = isChimeEnabled,
 )
 
 fun RiderDashboardUiState.toModeAndSimulatorSlice(): ModeAndSimulatorSlice = ModeAndSimulatorSlice(
@@ -314,6 +324,11 @@ object DashboardTestTags {
     const val ACCENT_COLOR_SELECTOR = "accent_color_selector"
     const val ACCENT_CUSTOM_HEX_FIELD = "accent_custom_hex_field"
     const val IDLE_ENGINE_SOUND_SWITCH = "idle_engine_sound_switch"
+    const val THROTTLE_VERTICAL_METER = "throttle_vertical_meter"
+    const val AUDIO_OUTPUT_VERTICAL_METER = "audio_output_vertical_meter"
+    const val VOLUME_MUTE_ROW = "volume_mute_row"
+    const val IDLE_ENGINE_ROW = "idle_engine_row"
+    const val VOLUME_PERCENT_TEXT = "volume_percent_text"
 
     fun presetCardTag(preset: ExhaustPreset): String = "preset_${preset.name}"
     fun taperChipTag(mode: HighSpeedTaperMode): String = "taper_${mode.name}"
