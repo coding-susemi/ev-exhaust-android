@@ -260,4 +260,18 @@ class EvExhaustViewModelTest {
             viewModel.uiState.value.routingState.availableExternalOutputs.map { it.id },
         )
     }
+
+    @Test
+    fun onToggleAllowUsbHeadsetUpdatesUiStateAndRoutingController() = runBlocking {
+        val usbHeadset = createTestAudioDevice(45, AudioDeviceInfo.TYPE_USB_HEADSET, "USB-C AUX")
+        shadowOf(audioManager).setOutputDevices(listOf(usbHeadset))
+        val viewModel = EvExhaustViewModel(container = container)
+
+        assertFalse(viewModel.uiState.value.preferences.allowUsbHeadsetAsExternal)
+        assertTrue(viewModel.uiState.value.routingState.availableExternalOutputs.isEmpty())
+
+        viewModel.onToggleAllowUsbHeadset(true)
+        assertTrue(viewModel.uiState.value.preferences.allowUsbHeadsetAsExternal)
+        assertEquals(listOf(45), viewModel.uiState.value.routingState.availableExternalOutputs.map { it.id })
+    }
 }

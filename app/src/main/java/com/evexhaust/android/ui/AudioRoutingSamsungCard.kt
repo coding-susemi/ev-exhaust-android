@@ -97,6 +97,35 @@ fun AudioRoutingSamsungCard(
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "USB-C AUX 젠더 허용",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "DAC 젠더가 헤드셋으로 인식될 때만 켜기 · 기본 꺼짐",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                androidx.compose.material3.Switch(
+                    checked = state.preferences.allowUsbHeadsetAsExternal,
+                    onCheckedChange = actions.onToggleAllowUsbHeadset,
+                    modifier = Modifier.testTag(DashboardTestTags.USB_HEADSET_TOGGLE_SWITCH),
+                )
+            }
+
+            HorizontalDivider(
+                thickness = CockpitSpacing.hairline,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
             SamsungGuideSection(
                 expanded = state.samsungGuideExpanded,
                 onToggle = actions.onToggleSamsungGuide,

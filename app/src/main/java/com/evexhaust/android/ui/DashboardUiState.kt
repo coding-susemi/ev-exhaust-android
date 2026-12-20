@@ -103,6 +103,7 @@ data class DashboardActions(
     val onSimulatorTakeoffPulse: () -> Unit = {},
     val onSimulatorTunnelToggle: (Boolean) -> Unit = {},
     val onTogglePhoneSpeakerPreview: (Boolean) -> Unit = {},
+    val onToggleAllowUsbHeadset: (Boolean) -> Unit = {},
     val onSelectPreset: (ExhaustPreset) -> Unit = {},
     val onToggleVolumeMode: (VolumeMode) -> Unit = {},
     val onVolumeChange: (Float) -> Unit = {},
@@ -145,6 +146,7 @@ object DashboardTestTags {
     const val SIMULATOR_TAKEOFF_BUTTON = "simulator_takeoff_button"
     const val SIMULATOR_TUNNEL_BUTTON = "simulator_tunnel_button"
     const val PHONE_SPEAKER_PREVIEW_SWITCH = "phone_speaker_preview_switch"
+    const val USB_HEADSET_TOGGLE_SWITCH = "usb_headset_toggle_switch"
 
     const val VOLUME_MODE_DAY_BUTTON = "volume_mode_day_button"
     const val VOLUME_MODE_NIGHT_BUTTON = "volume_mode_night_button"
@@ -201,6 +203,7 @@ fun AudioOutputDevice.toDisplayLabel(): String {
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "BT A2DP"
         AudioDeviceInfo.TYPE_BLE_SPEAKER -> "BLE 스피커"
         AudioDeviceInfo.TYPE_USB_DEVICE -> "USB-C"
+        AudioDeviceInfo.TYPE_USB_HEADSET -> "USB-C AUX"
         AudioDeviceInfo.TYPE_AUX_LINE -> "AUX"
         else -> "외부 출력"
     }

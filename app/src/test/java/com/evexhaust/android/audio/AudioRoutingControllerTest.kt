@@ -158,4 +158,22 @@ class AudioRoutingControllerTest {
         controller.stop()
         assertEquals(0, fakeRouting.registeredListenerCount)
     }
+
+    @Test
+    fun usbHeadsetBlockedByDefaultAndAllowedWhenToggleEnabled() {
+        val usbHeadset = createTestAudioDevice(id = 44, type = AudioDeviceInfo.TYPE_USB_HEADSET, productName = "USB-C DAC")
+        shadowOf(audioManager).setOutputDevices(listOf(usbHeadset))
+
+        controller.start()
+        assertTrue(controller.state.value.availableExternalOutputs.isEmpty())
+        assertFalse(AudioRoutingController.isAllowedExternalType(AudioDeviceInfo.TYPE_USB_HEADSET))
+
+        controller.setAllowUsbHeadsetAsExternal(true)
+        assertEquals(listOf(44), controller.state.value.availableExternalOutputs.map { it.id })
+        assertTrue(AudioRoutingController.isAllowedExternalType(AudioDeviceInfo.TYPE_USB_HEADSET, allowUsbHeadset = true))
+
+        controller.setAllowUsbHeadsetAsExternal(false)
+        assertTrue(controller.state.value.availableExternalOutputs.isEmpty())
+        controller.stop()
+    }
 }

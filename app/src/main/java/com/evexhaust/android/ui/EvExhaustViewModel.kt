@@ -198,6 +198,12 @@ class EvExhaustViewModel(
 
     fun onTogglePhoneSpeakerPreview(allowed: Boolean) = container.setAllowPhoneSpeakerPreview(allowed)
 
+    fun onToggleAllowUsbHeadset(allowed: Boolean) {
+        updateAudioPreferences { copy(allowUsbHeadsetAsExternal = allowed) }
+        container.routingController.setAllowUsbHeadsetAsExternal(allowed)
+        viewModelScope.launch { container.preferencesRepository.setAllowUsbHeadsetAsExternal(allowed) }
+    }
+
     fun onSelectPreset(preset: ExhaustPreset) {
         updateAudioPreferences { copy(preset = preset) }
         viewModelScope.launch { container.preferencesRepository.setPreset(preset) }

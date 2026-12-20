@@ -130,4 +130,20 @@ class ExhaustPreferencesRepositoryTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun allowUsbHeadsetAsExternalDefaultsFalseAndRoundTrips() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val file = tempFolder.newFile("usb_headset_prefs.preferences_pb")
+            val store = PreferenceDataStoreFactory.create(scope = scope) { file }
+            val repository = ExhaustPreferencesRepository(store)
+
+            assertEquals(false, repository.preferences.first().allowUsbHeadsetAsExternal)
+            repository.setAllowUsbHeadsetAsExternal(true)
+            assertEquals(true, repository.preferences.first().allowUsbHeadsetAsExternal)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

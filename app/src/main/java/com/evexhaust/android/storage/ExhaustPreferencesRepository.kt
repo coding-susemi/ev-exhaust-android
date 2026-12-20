@@ -28,6 +28,7 @@ data class ExhaustPreferences(
     val highSpeedTaper: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
     val preferredDeviceKey: String? = null,
     val samsungGuideDismissed: Boolean = false,
+    val allowUsbHeadsetAsExternal: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_USER_VOLUME = 0.8f
@@ -89,6 +90,12 @@ class ExhaustPreferencesRepository(
         }
     }
 
+    suspend fun setAllowUsbHeadsetAsExternal(allowed: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ALLOW_USB_HEADSET_AS_EXTERNAL] = allowed
+        }
+    }
+
     private fun Preferences.toExhaustPreferences(): ExhaustPreferences {
         val preset = parseEnum(this[Keys.PRESET], ExhaustPreset.STREET_BIKE)
         val volumeMode = parseEnum(this[Keys.VOLUME_MODE], VolumeMode.DAY)
@@ -101,6 +108,7 @@ class ExhaustPreferencesRepository(
         val taper = parseEnum(this[Keys.HIGH_SPEED_TAPER], HighSpeedTaperMode.GENTLE_PLATEAU)
         val deviceKey = this[Keys.PREFERRED_DEVICE_KEY]?.trim()?.takeIf { it.isNotEmpty() }
         val dismissed = this[Keys.SAMSUNG_GUIDE_DISMISSED] ?: false
+        val allowUsbHeadset = this[Keys.ALLOW_USB_HEADSET_AS_EXTERNAL] ?: false
 
         return ExhaustPreferences(
             preset = preset,
@@ -109,6 +117,7 @@ class ExhaustPreferencesRepository(
             highSpeedTaper = taper,
             preferredDeviceKey = deviceKey,
             samsungGuideDismissed = dismissed,
+            allowUsbHeadsetAsExternal = allowUsbHeadset,
         )
     }
 
@@ -119,6 +128,7 @@ class ExhaustPreferencesRepository(
         val HIGH_SPEED_TAPER = stringPreferencesKey("high_speed_taper")
         val PREFERRED_DEVICE_KEY = stringPreferencesKey("preferred_device_key")
         val SAMSUNG_GUIDE_DISMISSED = booleanPreferencesKey("samsung_guide_dismissed")
+        val ALLOW_USB_HEADSET_AS_EXTERNAL = booleanPreferencesKey("allow_usb_headset_as_external")
     }
 
     companion object {
