@@ -3,8 +3,12 @@ package com.evexhaust.android.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -17,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import com.evexhaust.android.audio.SafetyMuteReason
 import com.evexhaust.android.service.ServiceErrorReason
 import com.evexhaust.android.service.ServiceLifecycleState
@@ -30,9 +35,9 @@ internal fun GpsPermissionDeniedBanner(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(DashboardTestTags.GPS_PERMISSION_BANNER),
-        shape = CockpitShapes.card,
-        color = MaterialTheme.colorScheme.errorContainer,
-        border = BorderStroke(CockpitSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+        shape = CockpitShapes.cutCard,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        border = BorderStroke(CockpitSpacing.hairline, LocalCockpitExtendedColors.current.cutCornerStroke),
     ) {
         Column(
             modifier = Modifier
@@ -43,43 +48,56 @@ internal fun GpsPermissionDeniedBanner(
             Text(
                 text = "GPS 위치 권한이 필요합니다",
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             Text(
                 text = "GPS 실주행은 정밀 위치 권한 없이 시작되지 않으며, 실내 시뮬레이터로 자동 전환되지 않습니다.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
             ) {
                 Button(
                     onClick = actions.onRequestGpsPermission,
                     modifier = Modifier
                         .weight(1f)
+                        .fillMaxHeight()
                         .heightIn(min = CockpitSpacing.controlTargetMin)
                         .testTag(DashboardTestTags.GPS_PERMISSION_REQUEST_BUTTON),
                     shape = CockpitShapes.control,
+                    contentPadding = PaddingValues(CockpitSpacing.sm),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
+                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onTertiary,
                     ),
                 ) {
-                    Text(text = "위치 권한 요청", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = "위치 권한 요청",
+                        style = MaterialTheme.typography.labelLarge,
+                        textAlign = TextAlign.Center,
+                    )
                 }
                 OutlinedButton(
                     onClick = actions.onSwitchToSimulatorFromBanner,
                     modifier = Modifier
                         .weight(1f)
+                        .fillMaxHeight()
                         .heightIn(min = CockpitSpacing.controlTargetMin)
                         .testTag(DashboardTestTags.BANNER_SWITCH_SIMULATOR_BUTTON),
                     shape = CockpitShapes.control,
+                    contentPadding = PaddingValues(CockpitSpacing.sm),
+                    border = BorderStroke(CockpitSpacing.hairline, MaterialTheme.colorScheme.onTertiaryContainer),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     ),
                 ) {
-                    Text(text = "실내 시뮬레이터", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = "실내 시뮬레이터",
+                        style = MaterialTheme.typography.labelLarge,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
         }
@@ -94,9 +112,9 @@ internal fun NotificationPermissionBanner(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(DashboardTestTags.NOTIFICATION_PERMISSION_BANNER),
-        shape = CockpitShapes.card,
+        shape = CockpitShapes.cutCard,
         color = MaterialTheme.colorScheme.tertiaryContainer,
-        border = BorderStroke(CockpitSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(CockpitSpacing.hairline, LocalCockpitExtendedColors.current.cutCornerStroke),
     ) {
         Column(
             modifier = Modifier
@@ -133,6 +151,8 @@ internal fun SafetyOrRouteBlockBanner(
     state: RiderDashboardUiState,
     actions: DashboardActions,
 ) {
+    val extended = LocalCockpitExtendedColors.current
+    val colors = MaterialTheme.colorScheme
     val (title, body) = when (state.effectiveSafetyMuteReason) {
         SafetyMuteReason.BT_DISCONNECTED -> Pair(
             "외부 스피커 연결 끊김 · 안전 음소거",
@@ -153,9 +173,9 @@ internal fun SafetyOrRouteBlockBanner(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(DashboardTestTags.SAFETY_ROUTE_BANNER),
-        shape = CockpitShapes.card,
-        color = MaterialTheme.colorScheme.errorContainer,
-        border = BorderStroke(CockpitSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+        shape = CockpitShapes.cutCard,
+        color = colors.errorContainer,
+        border = BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke),
     ) {
         Column(
             modifier = Modifier
@@ -166,12 +186,12 @@ internal fun SafetyOrRouteBlockBanner(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = colors.onErrorContainer,
             )
             Text(
                 text = body,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = colors.onErrorContainer,
             )
             Button(
                 onClick = actions.onRequestResume,
@@ -180,14 +200,16 @@ internal fun SafetyOrRouteBlockBanner(
                     .heightIn(min = CockpitSpacing.thumbTargetMin)
                     .testTag(DashboardTestTags.SAFETY_RESUME_BUTTON),
                 shape = CockpitShapes.control,
+                contentPadding = PaddingValues(CockpitSpacing.sm),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
+                    containerColor = extended.resumeContainer,
+                    contentColor = extended.resumeContent,
                 ),
             ) {
                 Text(
                     text = "다시 켜기(경로 재확인)",
                     style = MaterialTheme.typography.labelLarge,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
@@ -221,9 +243,9 @@ internal fun ServiceOrProviderErrorBanner(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(DashboardTestTags.SERVICE_ERROR_BANNER),
-        shape = CockpitShapes.card,
+        shape = CockpitShapes.cutCard,
         color = MaterialTheme.colorScheme.tertiaryContainer,
-        border = BorderStroke(CockpitSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(CockpitSpacing.hairline, LocalCockpitExtendedColors.current.cutCornerStroke),
     ) {
         Text(
             text = errorText,
