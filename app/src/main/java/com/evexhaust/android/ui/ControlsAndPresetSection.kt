@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -18,6 +19,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.evexhaust.android.session.RideMode
+
+@Composable
+fun ControlsAndPresetSetupSection(
+    presetSlice: PresetAndTuningSlice,
+    modeSlice: ModeAndSimulatorSlice,
+    actions: DashboardActions,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(CockpitSpacing.lg),
+    ) {
+        PresetAndVolumeCard(presetSlice, actions)
+        ModeAndSimulatorCard(modeSlice.selectedMode, actions) {
+            if (modeSlice.selectedMode == RideMode.SIMULATOR) {
+                HorizontalDivider(
+                    thickness = CockpitSpacing.hairline,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                SimulatorControlsBody(modeSlice, actions)
+            }
+        }
+    }
+}
 
 @Composable
 fun ControlsAndPresetSection(
@@ -109,7 +134,7 @@ private fun PrimaryActionDeck(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    disabledContentColor = CockpitColors.TextMuted,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
             ) {
                 Text(
@@ -126,11 +151,28 @@ private fun ModeAndSimulatorCard(
     state: RiderDashboardUiState,
     actions: DashboardActions,
 ) {
+    ModeAndSimulatorCard(state.selectedMode, actions) {
+        if (state.selectedMode == RideMode.SIMULATOR) {
+            HorizontalDivider(
+                thickness = CockpitSpacing.hairline,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+            SimulatorControlsBody(state = state, actions = actions)
+        }
+    }
+}
+
+@Composable
+private fun ModeAndSimulatorCard(
+    selectedMode: RideMode,
+    actions: DashboardActions,
+    simulatorContent: @Composable () -> Unit,
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = CockpitShapes.card,
+        shape = CockpitShapes.cutCard,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(CockpitSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(CockpitSpacing.hairline, LocalCockpitExtendedColors.current.cutCornerStroke),
     ) {
         Column(
             modifier = Modifier
@@ -145,32 +187,26 @@ private fun ModeAndSimulatorCard(
             )
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
             ) {
                 ModeOptionButton(
                     label = "GPS 실주행",
-                    selected = state.selectedMode == RideMode.GPS_RIDE,
+                    selected = selectedMode == RideMode.GPS_RIDE,
                     testTag = DashboardTestTags.MODE_GPS_BUTTON,
                     onClick = { actions.onSelectMode(RideMode.GPS_RIDE) },
                     modifier = Modifier.weight(1f),
                 )
                 ModeOptionButton(
                     label = "실내 시뮬레이터",
-                    selected = state.selectedMode == RideMode.SIMULATOR,
+                    selected = selectedMode == RideMode.SIMULATOR,
                     testTag = DashboardTestTags.MODE_SIMULATOR_BUTTON,
                     onClick = { actions.onSelectMode(RideMode.SIMULATOR) },
                     modifier = Modifier.weight(1f),
                 )
             }
 
-            if (state.selectedMode == RideMode.SIMULATOR) {
-                HorizontalDivider(
-                    thickness = CockpitSpacing.hairline,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-                SimulatorControlsBody(state = state, actions = actions)
-            }
+            simulatorContent()
         }
     }
 }
