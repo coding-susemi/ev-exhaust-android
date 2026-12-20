@@ -7,6 +7,7 @@ enum class ExhaustPreset {
     SF_ORBITAL_WARP,
     SF_MECHA_SERVO,
     SF_STEALTH_GLIDE,
+    SF_HEAVY_GLIDER,
 }
 
 enum class VolumeMode(val gainLinear: Float) {

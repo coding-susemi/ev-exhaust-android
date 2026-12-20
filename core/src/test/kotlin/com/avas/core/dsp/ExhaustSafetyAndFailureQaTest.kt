@@ -100,7 +100,7 @@ class ExhaustSafetyAndFailureQaTest {
     @Test
     fun failureQaSanitizesNonFiniteAndNegativeInputsAndPreventsClicksOnMidRampPresetSwitch() {
         val engine = ExhaustSynthEngine(SynthConfig(preset = ExhaustPreset.SF_EV_TURBINE))
-        val blocks = 120
+        val blocks = 160
         val audio = FloatArray(blocks * 480)
         val pcmBlock = ShortArray(480)
         val floatBlock = FloatArray(480)
@@ -153,12 +153,21 @@ class ExhaustSafetyAndFailureQaTest {
                     isExhaustMotionAudible = true,
                     masterOutputEnabled = true,
                 )
-                else -> SynthControlSnapshot(
+                b < 120 -> SynthControlSnapshot(
                     speedKmh = 65f,
                     throttleLoad = 0.8f,
                     decelOverrun = Float.POSITIVE_INFINITY,
                     userVolume = 1.0f,
                     preset = ExhaustPreset.SF_STEALTH_GLIDE,
+                    isExhaustMotionAudible = true,
+                    masterOutputEnabled = true,
+                )
+                else -> SynthControlSnapshot(
+                    speedKmh = 80f,
+                    throttleLoad = 1f,
+                    decelOverrun = 1f,
+                    userVolume = 1f,
+                    preset = ExhaustPreset.SF_HEAVY_GLIDER,
                     isExhaustMotionAudible = true,
                     masterOutputEnabled = true,
                 )

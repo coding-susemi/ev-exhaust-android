@@ -93,8 +93,9 @@ class SyntheticWavVerificationTest {
             println(summary)
         }
 
-        // A6: spectral centroid ordering at 15 km/h across the 6 SF presets
+        // A6: spectral centroid ordering at 15 km/h across all SF presets
         val orderedByCentroid = listOf(
+            ExhaustPreset.SF_HEAVY_GLIDER,
             ExhaustPreset.SF_STEALTH_GLIDE,
             ExhaustPreset.SF_HYPER_ION,
             ExhaustPreset.SF_ORBITAL_WARP,
@@ -102,6 +103,7 @@ class SyntheticWavVerificationTest {
             ExhaustPreset.SF_CYBER_PULSE,
             ExhaustPreset.SF_MECHA_SERVO,
         )
+        assertEquals(centroids15Kmh.keys, orderedByCentroid.toSet())
         for ((low, high) in orderedByCentroid.zipWithNext()) {
             val cLow = centroids15Kmh.getValue(low)
             val cHigh = centroids15Kmh.getValue(high)
@@ -122,6 +124,7 @@ class SyntheticWavVerificationTest {
                     40.0,
                     6000.0,
                 )
+                println("VERIFY_A6 $first/$second: logCosine=%.4f".format(similarity))
                 if (similarity > maxPairSimilarity) {
                     maxPairSimilarity = similarity
                     maxPairLabel = "$first/$second"
@@ -186,6 +189,20 @@ class SyntheticWavVerificationTest {
 
             println("VERIFY_A7 $preset: nightDropDb=%.2f taperDrop70Db=%.2f".format(nightDropDb, taperDropDb))
         }
+    }
+
+    @Test
+    fun heavyGliderSwellsUnderLoadAndOnOverrun() {
+        val sr = SampleScenario.SAMPLE_RATE_HZ
+        fun energy(load: Float, overrun: Float) =
+            renderVoiceRms(SfHeavyGliderVoice(sr), 20f, load, overrun, 0.5, 2.0)
+
+        val cruise = energy(0f, 0f)
+        val loaded = energy(0.75f, 0f)
+        val decel = energy(0f, 0.65f)
+        println("VERIFY_HEAVY: cruise=$cruise loaded=$loaded decel=$decel")
+        assertTrue("Heavy Glider load should increase RMS", loaded > cruise * 1.1f)
+        assertTrue("Heavy Glider overrun should increase RMS", decel > cruise * 1.1f)
     }
 
     @Test

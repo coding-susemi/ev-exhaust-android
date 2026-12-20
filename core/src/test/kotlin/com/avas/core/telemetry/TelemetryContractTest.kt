@@ -80,6 +80,7 @@ class TelemetryContractTest {
                 ExhaustPreset.SF_ORBITAL_WARP,
                 ExhaustPreset.SF_MECHA_SERVO,
                 ExhaustPreset.SF_STEALTH_GLIDE,
+                ExhaustPreset.SF_HEAVY_GLIDER,
             ),
             ExhaustPreset.entries,
         )

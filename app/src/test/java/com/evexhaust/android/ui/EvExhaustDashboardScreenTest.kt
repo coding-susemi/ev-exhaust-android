@@ -156,6 +156,13 @@ class EvExhaustDashboardScreenTest {
             .performClick()
         assertEquals(ExhaustPreset.SF_MECHA_SERVO, selectedPreset)
 
+        composeRule.onNodeWithTag(DashboardTestTags.presetCardTag(ExhaustPreset.SF_HEAVY_GLIDER))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("헤비 글라이더")
+            .performClick()
+        assertEquals(ExhaustPreset.SF_HEAVY_GLIDER, selectedPreset)
+
         composeRule.onNodeWithTag(DashboardTestTags.VOLUME_MODE_NIGHT_BUTTON)
             .performScrollTo()
             .assertTextContains("야간(-5dB)")
@@ -185,10 +192,10 @@ class EvExhaustDashboardScreenTest {
     }
 
     @Test
-    fun allSixSfPresetsExposeDistinctKoreanLabelsAndCaptions() {
+    fun allSevenSfPresetsExposeDistinctKoreanLabelsAndCaptions() {
         val titles = ExhaustPreset.entries.map { it.toKoreanTitle() }
         val captions = ExhaustPreset.entries.map { it.toKoreanCaption() }
-        assertEquals(6, ExhaustPreset.entries.size)
+        assertEquals(7, ExhaustPreset.entries.size)
         assertEquals(titles.size, titles.distinct().size)
         assertEquals(captions.size, captions.distinct().size)
         assertTrue(titles.all { it.isNotBlank() })

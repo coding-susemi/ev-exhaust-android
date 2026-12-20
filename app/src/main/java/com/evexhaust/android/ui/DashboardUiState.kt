@@ -179,6 +179,7 @@ fun ExhaustPreset.toKoreanTitle(): String = when (this) {
     ExhaustPreset.SF_ORBITAL_WARP -> "오비탈 워프"
     ExhaustPreset.SF_MECHA_SERVO -> "메카 서보 드라이브"
     ExhaustPreset.SF_STEALTH_GLIDE -> "스텔스 글라이드"
+    ExhaustPreset.SF_HEAVY_GLIDER -> "헤비 글라이더"
 }
 
 fun ExhaustPreset.toKoreanCaption(): String = when (this) {
@@ -188,6 +189,7 @@ fun ExhaustPreset.toKoreanCaption(): String = when (this) {
     ExhaustPreset.SF_ORBITAL_WARP -> "포르만트 공진 밴드패스 스윕 · 저역 코어 험 · 고속 쉬머"
     ExhaustPreset.SF_MECHA_SERVO -> "서보-스텝 하모닉 · 토크 부스트 휘슬 · 댐퍼 릴리즈"
     ExhaustPreset.SF_STEALTH_GLIDE -> "저자극 딥 앰비언트 서브 · 부드러운 기류 공진"
+    ExhaustPreset.SF_HEAVY_GLIDER -> "세 겹의 묵직한 저음 · 감속할 때 밀려오는 기류"
 }
 
 fun HighSpeedTaperMode.toKoreanLabel(): String = when (this) {

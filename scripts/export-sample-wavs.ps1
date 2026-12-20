@@ -15,7 +15,8 @@ $ExpectedFiles = @(
     'sf_cyber_pulse.wav',
     'sf_orbital_warp.wav',
     'sf_mecha_servo.wav',
-    'sf_stealth_glide.wav'
+    'sf_stealth_glide.wav',
+    'sf_heavy_glider.wav'
 )
 
 $ExpectedHeaderBytes = 44

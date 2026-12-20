@@ -37,6 +37,7 @@ object SampleScenario {
             ExhaustPreset.SF_ORBITAL_WARP -> "sf_orbital_warp.wav"
             ExhaustPreset.SF_MECHA_SERVO -> "sf_mecha_servo.wav"
             ExhaustPreset.SF_STEALTH_GLIDE -> "sf_stealth_glide.wav"
+            ExhaustPreset.SF_HEAVY_GLIDER -> "sf_heavy_glider.wav"
         }
 
     fun renderPreset35s(preset: ExhaustPreset): ScenarioRenderResult {

@@ -1,7 +1,7 @@
 # EV Exhaust Android (AVAS Virtual Exhaust MVP)
 
 전기 자전거·전동 스쿠터·소형 EV 라이더를 위한 오프라인 실시간 가상 배기음(AVAS) Android 앱입니다.  
-GPS+IMU 속도 추정과 순수 Kotlin DSP 합성 엔진(`:core`)을 결합해 6종 SF/EV 프리셋 배기음과 보행자 양해 알림(`"띠-링"`)을 외부 블루투스/유선 스피커로 출력합니다.
+GPS+IMU 속도 추정과 순수 Kotlin DSP 합성 엔진(`:core`)을 결합해 7종 SF/EV 프리셋 배기음과 보행자 양해 알림(`"띠-링"`)을 외부 블루투스/유선 스피커로 출력합니다.
 
 ## 빌드 상태 분류: 설치 가능한 시험판 (Installable Test Build)
 
@@ -28,7 +28,7 @@ GPS+IMU 속도 추정과 순수 Kotlin DSP 합성 엔진(`:core`)을 결합해 6
 # 2. 순수 Kotlin DSP·속도 융합 코어 테스트
 .\gradlew.bat --no-daemon -PcoreOnly=true :core:test --rerun-tasks
 
-# 3. 35초 샘플 WAV 6종 렌더링 + 크기(3,360,044B)/RIFF 헤더 검증
+# 3. 35초 샘플 WAV 7종 렌더링 + 크기(3,360,044B)/RIFF 헤더 검증
 .\scripts\export-sample-wavs.ps1
 
 # 4. Android 앱 단위 테스트(Robolectric) 및 디버그 APK 빌드
@@ -52,6 +52,9 @@ GPS+IMU 속도 추정과 순수 Kotlin DSP 합성 엔진(`:core`)을 결합해 6
 | 오비탈 워프 WAV | `dist/sample-wavs/sf_orbital_warp.wav` | 35초, 48kHz, Mono, 16-bit PCM, `3,360,044` bytes |
 | 메카 서보 드라이브 WAV | `dist/sample-wavs/sf_mecha_servo.wav` | 35초, 48kHz, Mono, 16-bit PCM, `3,360,044` bytes |
 | 스텔스 글라이드 WAV | `dist/sample-wavs/sf_stealth_glide.wav` | 35초, 48kHz, Mono, 16-bit PCM, `3,360,044` bytes |
+| 헤비 글라이더 WAV | `dist/sample-wavs/sf_heavy_glider.wav` | 35초, 48kHz, Mono, 16-bit PCM, `3,360,044` bytes |
+
+`헤비 글라이더`는 `스텔스 글라이드`의 차분한 활공감에 29.5 Hz 기반의 세 겹 저음과 중저역 공진을 더합니다. 두 WAV의 7~10초 가속 구간과 17.5~20.5초 감속 구간에서 저음과 기류가 부풀어 오르는 차이를 비교할 수 있습니다.
 
 ## 오프라인·권한 및 안전 계약 요약
 
@@ -67,7 +70,7 @@ GPS+IMU 속도 추정과 순수 Kotlin DSP 합성 엔진(`:core`)을 결합해 6
 
 ### 정차 상태 실기기 공존 점검 체크리스트 (폰 + 휴대용 BT 스피커 + 통화/내비/미디어)
 
-1. **실내 시뮬레이터 6종 SF 프리셋 점검**: `실내 시뮬레이터` 모드에서 6개 SF/EV 프리셋(기본 `SF EV 터빈`), 속도 슬라이더(최대 80 km/h, 60 km/h 부근에서 피크 체감), 주간/야간(-5dB), `양해 알림("띠-링")` 출력 확인.
+1. **실내 시뮬레이터 7종 SF 프리셋 점검**: `실내 시뮬레이터` 모드에서 7개 SF/EV 프리셋(기본 `SF EV 터빈`), 속도 슬라이더(최대 80 km/h, 60 km/h 부근에서 피크 체감), 주간/야간(-5dB), `양해 알림("띠-링")` 출력 확인.
 2. **GPS 실주행 정차 무음 및 출발 반응 점검**: 외부 스피커 연결 전 무음 차단 확인, 연결 후 정차 무음 유지 및 저속 이동 출발 반응 확인.
 3. **BT 스피커 전원 차단 안전 음소거 & 수동 재개 점검**: BT 스피커 전원을 껐을 때 폰 내장 스피커로 음이 새지 않고 즉시 음소거되며, 재연결 후 **다시 켜기(경로 재확인)** 버튼을 누르기 전까지 무음이 유지되는지 확인.
 4. **전화 / VoIP 통화 음소거 & 통화 종료 후 무음 유지 점검**: 통화 착·발신 시 즉시 음소거되고, 통화 종료 후 일반 모드 복귀 시 자동 재개되지 않는지 확인.

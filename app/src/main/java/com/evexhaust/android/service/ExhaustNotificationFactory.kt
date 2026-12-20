@@ -139,6 +139,7 @@ class ExhaustNotificationFactory(
         ExhaustPreset.SF_ORBITAL_WARP -> "Orbital Warp"
         ExhaustPreset.SF_MECHA_SERVO -> "Mecha Servo Drive"
         ExhaustPreset.SF_STEALTH_GLIDE -> "Stealth Glide"
+        ExhaustPreset.SF_HEAVY_GLIDER -> "Heavy Glider"
     }
 
     private fun formatRoute(state: RouteVerificationState): String = when (state) {

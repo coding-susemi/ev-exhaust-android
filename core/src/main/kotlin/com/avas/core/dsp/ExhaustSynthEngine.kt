@@ -17,6 +17,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     private val sfOrbitalWarpVoice = SfOrbitalWarpVoice(sampleRateHz)
     private val sfMechaServoVoice = SfMechaServoVoice(sampleRateHz)
     private val sfStealthGlideVoice = SfStealthGlideVoice(sampleRateHz)
+    private val sfHeavyGliderVoice = SfHeavyGliderVoice(sampleRateHz)
     private val chimeVoice = PedestrianChimeVoice(sampleRateHz)
 
     private val speedGainSmoother = OnePoleSmoother(SPEED_GAIN_TAU_SEC, sampleRateHz, 0f)
@@ -53,6 +54,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     private var sfOrbitalWarpWeight: Double = if (config.preset == ExhaustPreset.SF_ORBITAL_WARP) 1.0 else 0.0
     private var sfMechaServoWeight: Double = if (config.preset == ExhaustPreset.SF_MECHA_SERVO) 1.0 else 0.0
     private var sfStealthGlideWeight: Double = if (config.preset == ExhaustPreset.SF_STEALTH_GLIDE) 1.0 else 0.0
+    private var sfHeavyGliderWeight: Double = if (config.preset == ExhaustPreset.SF_HEAVY_GLIDER) 1.0 else 0.0
 
     @Volatile
     private var latestRpm: Float = 0f
@@ -120,6 +122,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         sfOrbitalWarpVoice.reset()
         sfMechaServoVoice.reset()
         sfStealthGlideVoice.reset()
+        sfHeavyGliderVoice.reset()
         chimeVoice.reset()
         speedGainSmoother.reset(0f)
         masterGainSmoother.reset(AvasControlCurves.initialMasterGain(config))
@@ -135,6 +138,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         sfOrbitalWarpWeight = if (preset == ExhaustPreset.SF_ORBITAL_WARP) 1.0 else 0.0
         sfMechaServoWeight = if (preset == ExhaustPreset.SF_MECHA_SERVO) 1.0 else 0.0
         sfStealthGlideWeight = if (preset == ExhaustPreset.SF_STEALTH_GLIDE) 1.0 else 0.0
+        sfHeavyGliderWeight = if (preset == ExhaustPreset.SF_HEAVY_GLIDER) 1.0 else 0.0
         latestRpm = 0f
         latestGear = 1
     }
@@ -198,6 +202,10 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             blended += sfStealthGlideVoice.renderSample(speed, load, overrun) * sfStealthGlideWeight
             weightSum += sfStealthGlideWeight
         }
+        if (sfHeavyGliderWeight > 0.0) {
+            blended += sfHeavyGliderVoice.renderSample(speed, load, overrun) * sfHeavyGliderWeight
+            weightSum += sfHeavyGliderWeight
+        }
         if (weightSum <= 0.0) return 0f
         return flushSubnormal((blended / weightSum).toFloat())
     }
@@ -209,6 +217,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         sfOrbitalWarpWeight = slewWeight(sfOrbitalWarpWeight, if (targetPreset == ExhaustPreset.SF_ORBITAL_WARP) 1.0 else 0.0)
         sfMechaServoWeight = slewWeight(sfMechaServoWeight, if (targetPreset == ExhaustPreset.SF_MECHA_SERVO) 1.0 else 0.0)
         sfStealthGlideWeight = slewWeight(sfStealthGlideWeight, if (targetPreset == ExhaustPreset.SF_STEALTH_GLIDE) 1.0 else 0.0)
+        sfHeavyGliderWeight = slewWeight(sfHeavyGliderWeight, if (targetPreset == ExhaustPreset.SF_HEAVY_GLIDER) 1.0 else 0.0)
     }
 
     private fun slewWeight(current: Double, target: Double): Double =
@@ -261,6 +270,10 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             ExhaustPreset.SF_STEALTH_GLIDE -> {
                 latestRpm = sfStealthGlideVoice.currentRpm
                 latestGear = sfStealthGlideVoice.currentGear
+            }
+            ExhaustPreset.SF_HEAVY_GLIDER -> {
+                latestRpm = sfHeavyGliderVoice.currentRpm
+                latestGear = sfHeavyGliderVoice.currentGear
             }
         }
     }
