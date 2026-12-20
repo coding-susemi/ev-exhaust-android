@@ -1,0 +1,824 @@
+{
+  "revision": "7be9835b24f281339578e7774f8782361bf908a1",
+  "route": "com.evexhaust.android/.MainActivity",
+  "avd": "vlc_api35_x86_64",
+  "api": 35,
+  "apkSha256": "43d9eccb8eb9242b2134286e3b2ac4ff980ac68e4c3857acdc380dfec7af99fb",
+  "data": "Packaged APK; API 35 read-only cold boot, install -r without grants. Steps cumulative in capture order; repeated scroll gestures condensed.",
+  "capture": "adb -s emulator-5554 exec-out screencap -p; PNG signature, IHDR, PIL decode and direct inspection",
+  "reference": "mockups/selection.md + docs/cockpit-design-tokens.md; amended concept, not same-size raster target",
+  "verdict": "PASS",
+  "captures": [
+    {
+      "bytes": 89905,
+      "sha256": "fa6ad5c4a4f6f2385e0086bd8e596308a87c0c9722e55dfdae618e3a50220832",
+      "pixels": "720x1280",
+      "theme": "Night",
+      "state": "GPS idle",
+      "file": "screenshots/01-360x640-night-idle.png",
+      "timestamp": "2026-12-20T15:49:15.006Z",
+      "density": 320,
+      "font": "1.0",
+      "rotation": 0,
+      "steps": [
+        "install -r; no grants",
+        "720x1280@320 font=1 rotation=0 relaunch",
+        "theme_mode_NIGHT_OLED",
+        "scroll down",
+        "idle_engine_sound_switch",
+        "accent_swatch_NEON_GREEN",
+        "720x1280@320 font=1 rotation=0 relaunch"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 91694,
+      "sha256": "9137731197d1126c7b1d58d99d037760b5832d5787e512525c8f6f3eaa5fb12a",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "GPS idle",
+      "file": "screenshots/02-360x640-day-idle.png",
+      "timestamp": "2026-12-20T15:49:17.410Z",
+      "density": 320,
+      "font": "1.0",
+      "rotation": 0,
+      "steps": [
+        "theme_mode_DAY_HIGH_CONTRAST"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 107847,
+      "sha256": "eaa7f17cd5c4d4ea191b66a527b7b0cd47eb26d85eff6af7328c83391c3e7a40",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "Stacked GPS and notification banners",
+      "file": "screenshots/03-360x640-f130-stacked-banners.png",
+      "timestamp": "2026-12-20T15:49:24.404Z",
+      "density": 320,
+      "font": "1.3",
+      "rotation": 0,
+      "steps": [
+        "720x1280@320 font=1.3 rotation=0 relaunch",
+        "start_stop_button"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 99016,
+      "sha256": "c3f8127578594ed433c836daea1d27f16fdaae02602de6f4d3f1b9ec0cf65560",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "Lower stacked banners; notification paragraph",
+      "file": "screenshots/03b-360x640-f130-stacked-banners-lower.png",
+      "timestamp": "2026-12-20T15:49:27.299Z",
+      "density": 320,
+      "font": "1.3",
+      "rotation": 0,
+      "steps": [
+        "scroll down"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 112149,
+      "sha256": "27a69ef94f50ad6a9e857fffa2cdee2715bf71994b50a25d6c1034b5bd7b0816",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "Simulator preview OFF, route blocked",
+      "file": "screenshots/04-360x640-f130-safety-blocked.png",
+      "timestamp": "2026-12-20T15:50:01.141Z",
+      "density": 320,
+      "font": "1.3",
+      "rotation": 0,
+      "steps": [
+        "scroll down",
+        "mode_simulator_button",
+        "scroll down",
+        "start_stop_button",
+        "scroll top via body",
+        "scroll down"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 102574,
+      "sha256": "7d168890af3fed24989471cfddadf3d1735c045f5eaa9d5b397583cc69c72cdb",
+      "pixels": "720x1280",
+      "theme": "Night",
+      "state": "Simulator preview ON 60 km/h",
+      "file": "screenshots/05-360x640-night-sim-60peak.png",
+      "timestamp": "2026-12-20T15:50:53.947Z",
+      "density": 320,
+      "font": "1.0",
+      "rotation": 0,
+      "steps": [
+        "start_stop_button",
+        "scroll top via body",
+        "theme_mode_NIGHT_OLED",
+        "720x1280@320 font=1 rotation=0 relaunch",
+        "scroll down",
+        "mode_simulator_button",
+        "scroll down",
+        "phone_speaker_preview_switch",
+        "start_stop_button",
+        "60",
+        "scroll top via body",
+        "scroll down"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 105506,
+      "sha256": "cba5027f16c113ac58c52ddb29fe5fd80511563f61465e84f507aaeb485dab01",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "Simulator preview ON 80 km/h cap",
+      "file": "screenshots/06-360x640-day-sim-80cap.png",
+      "timestamp": "2026-12-20T15:52:03.869Z",
+      "density": 320,
+      "font": "1.0",
+      "rotation": 0,
+      "steps": [
+        "scroll top via body",
+        "theme_mode_DAY_HIGH_CONTRAST",
+        "scroll down",
+        "80",
+        "scroll top via body",
+        "scroll down"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 94652,
+      "sha256": "23c5054d11b1bf0880cd433d01371b7b6d2d77fcde875d4315a96f4961fbc433",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "Enlarged presets rows 1–2",
+      "file": "screenshots/07-360x640-f130-presets-all7.png",
+      "timestamp": "2026-12-20T15:52:20.648Z",
+      "density": 320,
+      "font": "1.3",
+      "rotation": 0,
+      "steps": [
+        "start_stop_button",
+        "720x1280@320 font=1.3 rotation=0 relaunch",
+        "scroll down"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 72282,
+      "sha256": "9af1aaba5ee2f05ff5b3b8d6e595cb12786217624965b0996c90b9adbdc7ed7d",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "Enlarged presets rows 3–4",
+      "file": "screenshots/07b-360x640-f130-presets-lower.png",
+      "timestamp": "2026-12-20T15:52:25.509Z",
+      "density": 320,
+      "font": "1.3",
+      "rotation": 0,
+      "steps": [
+        "scroll down"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 142926,
+      "sha256": "1034b5a146039d25ba1648ee18eb3ace57de5555c6c0e5694df5ee11fa6c7c8e",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "Samsung expanded steps 1–3",
+      "file": "screenshots/08-360x640-f130-routing-samsung.png",
+      "timestamp": "2026-12-20T15:53:06.635Z",
+      "density": 320,
+      "font": "1.3",
+      "rotation": 0,
+      "steps": [
+        "scroll down",
+        "samsung_guide_toggle",
+        "scroll down"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 126923,
+      "sha256": "e56cc015595fecaf08f85296801faa38402c27e333958bedc37fbbb5e83c2adb",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "Output chip and USB switch",
+      "file": "screenshots/08b-360x640-f130-routing-usb.png",
+      "timestamp": "2026-12-20T15:53:09.465Z",
+      "density": 320,
+      "font": "1.3",
+      "rotation": 0,
+      "steps": [
+        "scroll up"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 99643,
+      "sha256": "e6fce140f22519a80f951ab378fa4b0db78ba77ec128411c41b1beef757aff40",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "Stacked GPS and simulator labels, routing summary",
+      "file": "screenshots/08c-360x640-f130-routing-status.png",
+      "timestamp": "2026-12-20T15:53:12.332Z",
+      "density": 320,
+      "font": "1.3",
+      "rotation": 0,
+      "steps": [
+        "scroll up"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 98348,
+      "sha256": "77934d3a9e852996c475a0dfe51e9b56f1cb83bd87235f2ae1452378daa4471d",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "All seven titles at 1.0; last description below fold",
+      "file": "screenshots/07c-360x640-f100-presets-all7.png",
+      "timestamp": "2026-12-20T15:53:34.761Z",
+      "density": 320,
+      "font": "1.0",
+      "rotation": 0,
+      "steps": [
+        "720x1280@320 font=1 rotation=0 relaunch",
+        "scroll down",
+        "scroll up"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 217023,
+      "sha256": "1875dcaf7331b7ccbdc0a1500160734ba9838f6876ecd9a65b8ddf677f2db51b",
+      "pixels": "1080x2400",
+      "theme": "Night",
+      "state": "Running 60 km/h",
+      "file": "screenshots/09-412x915-night-running.png",
+      "timestamp": "2026-12-20T15:54:25.130Z",
+      "density": 420,
+      "font": "1.0",
+      "rotation": 0,
+      "steps": [
+        "scroll top via body",
+        "theme_mode_NIGHT_OLED",
+        "1080x2400@420 font=1 rotation=0 relaunch",
+        "scroll down",
+        "mode_simulator_button",
+        "scroll down",
+        "phone_speaker_preview_switch",
+        "start_stop_button",
+        "60",
+        "large body scroll top"
+      ],
+      "dock": {
+        "start_stop_button": [
+          32,
+          2001,
+          1048,
+          2148
+        ],
+        "mute_button": [
+          32,
+          2169,
+          474,
+          2316
+        ],
+        "chime_button": [
+          495,
+          2169,
+          1048,
+          2316
+        ]
+      }
+    },
+    {
+      "bytes": 85280,
+      "sha256": "e489a3c30c2b47b0bc90d06aee3a9e53a73dfd060616123bd6ed4ef2911af2dd",
+      "pixels": "1280x720",
+      "theme": "Night",
+      "state": "Landscape running single-row dock; full telemetry",
+      "file": "screenshots/10-640x360-landscape-dock.png",
+      "timestamp": "2026-12-20T15:55:39.793Z",
+      "density": 320,
+      "font": "1.0",
+      "rotation": 1,
+      "steps": [
+        "start_stop_button",
+        "720x1280@320 font=1 rotation=1 relaunch",
+        "start_stop_button",
+        "banner_switch_simulator_button",
+        "scroll down",
+        "phone_speaker_preview_switch",
+        "start_stop_button",
+        "scroll up",
+        "60",
+        "landscape scroll up",
+        "scroll down"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          544,
+          518,
+          656
+        ],
+        "mute_button": [
+          534,
+          544,
+          852,
+          656
+        ],
+        "chime_button": [
+          868,
+          544,
+          1256,
+          656
+        ]
+      }
+    },
+    {
+      "bytes": 103788,
+      "sha256": "bc74dd6d53b60bb820f3ce1b308fdb9c0d7cd72f70da3f2a3caa2bb08f086b7a",
+      "pixels": "720x1280",
+      "theme": "Night",
+      "state": "Blue at 60 km/h",
+      "file": "screenshots/11-360x640-night-accent-blue.png",
+      "timestamp": "2026-12-20T15:56:26.351Z",
+      "density": 320,
+      "font": "1.0",
+      "rotation": 0,
+      "steps": [
+        "start_stop_button",
+        "720x1280@320 font=1 rotation=0 relaunch",
+        "scroll down",
+        "accent_swatch_CYBER_BLUE",
+        "scroll down",
+        "mode_simulator_button",
+        "scroll down",
+        "phone_speaker_preview_switch",
+        "start_stop_button",
+        "60",
+        "scroll top via body",
+        "scroll down"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 80411,
+      "sha256": "45c123b6455e04525fc269f244d6aef0b78c3fbcb16cf1882a1d7525e633a1d3",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "Orange selected, idle ON",
+      "file": "screenshots/12-360x640-day-accent-orange-idle.png",
+      "timestamp": "2026-12-20T15:56:57.282Z",
+      "density": 320,
+      "font": "1.0",
+      "rotation": 0,
+      "steps": [
+        "scroll top via body",
+        "theme_mode_DAY_HIGH_CONTRAST",
+        "scroll down",
+        "accent_custom_hex_field",
+        "clear prior custom value",
+        "dismiss IME",
+        "accent_swatch_AMBER_ORANGE",
+        "idle_engine_sound_switch"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 104932,
+      "sha256": "fb9de06274b96b2f2c7c64f1af78c3a03f7d677b9f49a270bd77d99a478c16c3",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "Orange at 60 km/h",
+      "file": "screenshots/12b-360x640-day-orange-gauge.png",
+      "timestamp": "2026-12-20T15:57:02.463Z",
+      "density": 320,
+      "font": "1.0",
+      "rotation": 0,
+      "steps": [
+        "scroll top via body",
+        "scroll down"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 80258,
+      "sha256": "5f9f17a95d3d2cb4347a16345e95e3a1ff645fcf9f091268581cae7b48cc5ac6",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "Unprefixed custom fallback",
+      "file": "screenshots/13-360x640-day-custom.png",
+      "timestamp": "2026-12-20T15:57:32.097Z",
+      "density": 320,
+      "font": "1.0",
+      "rotation": 0,
+      "steps": [
+        "scroll down",
+        "accent_custom_hex_field",
+        "input 8A36BD",
+        "dismiss IME"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    },
+    {
+      "bytes": 80342,
+      "sha256": "099a5ee023b9d5aadfca58ace3e83ce7c658fcaf42e23f8b60fd1fbb2e0d4cf2",
+      "pixels": "720x1280",
+      "theme": "Day",
+      "state": "Valid custom #8A36BD",
+      "file": "screenshots/13b-360x640-day-custom-valid.png",
+      "timestamp": "2026-12-20T15:57:38.683Z",
+      "density": 320,
+      "font": "1.0",
+      "rotation": 0,
+      "steps": [
+        "accent_custom_hex_field",
+        "prefix #",
+        "dismiss IME"
+      ],
+      "dock": {
+        "start_stop_button": [
+          24,
+          976,
+          696,
+          1088
+        ],
+        "mute_button": [
+          24,
+          1104,
+          316,
+          1216
+        ],
+        "chime_button": [
+          332,
+          1104,
+          696,
+          1216
+        ]
+      }
+    }
+  ],
+  "round": 4,
+  "worktreeFilesSHA256": {
+    "app/src/main/java/com/evexhaust/android/ui/AudioRoutingSamsungCard.kt": "f0e04ff8dc99886e68537264dae213cdaf3d829a765d051e83d3892cecbc126c",
+    "app/src/main/java/com/evexhaust/android/ui/ControlsAndPresetSection.kt": "8a3cefd6e15a7f0a50e0e48adc5e9296fb76face147e5566fd9e454e78fc02a1",
+    "app/src/main/java/com/evexhaust/android/ui/DashboardAlertBanners.kt": "eef7a251167c8d880f7e94b3b1e62043ffeee5a3c9c11db167d2b285a29e83cb",
+    "app/src/main/java/com/evexhaust/android/ui/EvExhaustDashboardScreen.kt": "1491836ca0b13b30ac3c9b23c2c2602ff3d7489e24bd6f9c044df3d1d9d84dc2",
+    "app/src/main/java/com/evexhaust/android/ui/PresetAndVolumeCard.kt": "3879c54c436aad326704de3e9832453614d9b7f693651041ae95ddce7d5d5469",
+    "app/src/main/java/com/evexhaust/android/ui/SimulatorControlsBody.kt": "dc28ebdf83157ca5aecd36318ef473f0b8e55b83380204c626e8edfeb119b5e5",
+    "app/src/test/java/com/evexhaust/android/ui/KoreanLineBreakTest.kt": "edad3c3effd75753bdd9a54f1f59cdfd07f48a8e6b602ed15387d9765faa09e3"
+  },
+  "apkBytes": 37236925,
+  "presetCoverage": "07 and 07b cover all four rows at 1.3x (1472 px). 07c shows all seven names at 1.0x in one frame. Complete 1.0x grid is 986 px vs 892 px visible; seventh description is below the fold.",
+  "bannerCoverage": "03 top GPS actions; 03b lower stacked-banner frame with notification body and action.",
+  "remediationRounds": [
+    1,
+    2,
+    3
+  ],
+  "oracles": {
+    "passA": {
+      "verdict": "PASS",
+      "blockers": [],
+      "report": "C:/Users/USER/orca/projects/ev-exhaust-android/.omo/evidence/ev-exhaust-uxui-redesign/visual-qa-pass-a.md",
+      "sha256": "863c2aab5fb6dd61668b87a9f30984427149ec6735dbf36df98501873705f9a7"
+    },
+    "passB": {
+      "verdict": "PASS",
+      "blockers": [],
+      "hashesMatch": "20/20",
+      "report": "C:/Users/USER/orca/projects/ev-exhaust-android/.omo/evidence/ev-exhaust-uxui-redesign/visual-qa-pass-b.md",
+      "sha256": "9eb3b0bba0a20fc89f2fb8d756f1d94ce4f9438674b84e9359099243c4c74288"
+    }
+  },
+  "remediationRoundsNote": "Three remediation rounds (1-3); manifest round 4 is the final recapture set. remediationRounds lists [1,2,3]."
+}
