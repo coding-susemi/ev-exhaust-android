@@ -291,6 +291,20 @@ fun CockpitTelemetryGauge(
     telemetryState: State<CockpitTelemetrySlice>,
     modifier: Modifier = Modifier,
 ) {
+    val motionState = rememberCockpitMotionState(telemetryState)
+    CockpitTelemetryGauge(
+        telemetryState = telemetryState,
+        motionState = motionState,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun CockpitTelemetryGauge(
+    telemetryState: State<CockpitTelemetrySlice>,
+    motionState: CockpitMotionState,
+    modifier: Modifier = Modifier,
+) {
     val extended = LocalCockpitExtendedColors.current
     val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -442,6 +456,36 @@ fun CockpitTelemetryGauge(
                     strokeWidthPx = 0f,
                     blurRadiusPx = 10.dp.toPx(),
                     style = Paint.Style.FILL,
+                )
+                val ceremonyPulseBloomPaint = createNeonBloomPaint(
+                    color = lerp(extended.accent, Color.White, 0.35f).copy(alpha = if (night) 0.90f else 0.45f),
+                    strokeWidthPx = 4.5.dp.toPx(),
+                    blurRadiusPx = 12.dp.toPx(),
+                    style = Paint.Style.STROKE,
+                )
+                val scannerBeamBloomPaint = createNeonBloomPaint(
+                    color = lerp(gyroSecondary, extended.accent, 0.45f).copy(alpha = if (night) 0.72f else 0.32f),
+                    strokeWidthPx = 2.6.dp.toPx(),
+                    blurRadiusPx = 6.dp.toPx(),
+                    style = Paint.Style.STROKE,
+                    cap = Paint.Cap.ROUND,
+                )
+                val scannerGrooveStroke = Stroke(
+                    width = ((BEZEL_INNER_GYRO_OUTER_RATIO - BEZEL_INNER_GYRO_INNER_RATIO) * bezelHalf * 0.72f).coerceAtLeast(3.dp.toPx()),
+                    cap = StrokeCap.Butt,
+                )
+                val scannerMidRadius = bezelHalf * BEZEL_INNER_GYRO_MID_RATIO
+                val scannerTopLeft = Offset(center.x - scannerMidRadius, center.y - scannerMidRadius)
+                val scannerSize = Size(scannerMidRadius * 2f, scannerMidRadius * 2f)
+                val scannerTrailBrush = Brush.sweepGradient(
+                    colorStops = arrayOf(
+                        0.00f to Color.Transparent,
+                        0.09f to gyroSecondary.copy(alpha = if (night) 0.16f else 0.10f),
+                        0.15f to lerp(gyroSecondary, extended.accent, 0.50f).copy(alpha = if (night) 0.38f else 0.22f),
+                        0.165f to Color.Transparent,
+                        1.00f to Color.Transparent,
+                    ),
+                    center = center,
                 )
 
                 val dayDialFaceBrush = Brush.radialGradient(
@@ -643,22 +687,37 @@ fun CockpitTelemetryGauge(
                 onDrawBehind {
                     val slice = telemetryState.value
                     val isEngineOn = slice.isActiveOrStarting
-                    val progress = if (isEngineOn) cockpitPeakFeelProgress(slice.speedKmh) else 0f
+                    val reducedMotion = motionState.reducedMotion
+                    val ceremonySample = if (reducedMotion) null else motionState.currentCeremonySample()
+                    val progress = if (reducedMotion) {
+                        if (isEngineOn) cockpitPeakFeelProgress(slice.speedKmh) else 0f
+                    } else {
+                        motionState.springProgress
+                    }.coerceIn(0f, 1f)
                     val sweep = GAUGE_SWEEP_ANGLE * progress
                     val armedOrAudible = isEngineOn && (progress > 0f || slice.isIdleEngineSoundAudible || slice.isRunning)
+                    val standbyPulse = if (reducedMotion) 0.5f else motionState.standbyPulse
+                    val glowStrength = if (reducedMotion) {
+                        if (!isEngineOn) 0f else if (progress >= 0.45f) 1f else 0.55f
+                    } else {
+                        motionState.springGlow
+                    }
 
                     if (bezelDiameter > 0f) {
                         val hubBrush = when {
-                            !isEngineOn -> hubBrushOff
-                            progress >= 0.45f -> hubBrushHigh
+                            !isEngineOn && ceremonySample == null -> hubBrushOff
+                            glowStrength >= 0.72f || progress >= 0.45f -> hubBrushHigh
                             else -> hubBrushArmed
                         }
                         drawCircle(brush = hubBrush, radius = ambientGlowRadius, center = center)
 
                         drawIntoCanvas { canvas ->
                             val haloPaint = when {
-                                !isEngineOn -> outerHaloStandbyPaint
-                                progress >= 0.45f -> outerHaloHighPaint
+                                !isEngineOn && ceremonySample == null -> {
+                                    outerHaloStandbyPaint.alpha = ((if (night) 0.18f + 0.22f * standbyPulse else 0.08f + 0.08f * standbyPulse) * 255f).roundToInt()
+                                    outerHaloStandbyPaint
+                                }
+                                glowStrength >= 0.72f || progress >= 0.45f -> outerHaloHighPaint
                                 else -> outerHaloOnPaint
                             }
                             canvas.nativeCanvas.drawArc(outerRimRectF, 0f, 360f, false, haloPaint)
@@ -668,16 +727,24 @@ fun CockpitTelemetryGauge(
                     drawLayer(staticBezelLayer)
 
                     if (bezelDiameter > 0f) {
-                        val gyroRot = if (isEngineOn) gyroCounterRotationDeg(slice.speedKmh, slice.currentRpm) else 0f
+                        val gyroRot = if (reducedMotion) {
+                            if (isEngineOn) gyroCounterRotationDeg(slice.speedKmh, slice.currentRpm) else 0f
+                        } else {
+                            motionState.gyroAngleDeg
+                        }
                         rotate(degrees = -gyroRot, pivot = center) {
                             drawIntoCanvas { canvas ->
-                                if (night && isEngineOn) {
+                                if (night && (isEngineOn || ceremonySample != null)) {
                                     for (arcStart in floatArrayOf(20f, 140f, 260f)) {
                                         canvas.nativeCanvas.drawArc(gyroOrbitRectF, arcStart, 64f, false, gyroBloomPaint)
                                     }
                                 }
                             }
-                            val orbitDrawColor = if (isEngineOn) gyroOrbitColor else gyroOrbitColor.copy(alpha = if (night) 0.34f else 0.30f)
+                            val orbitDrawColor = if (isEngineOn || ceremonySample != null) {
+                                gyroOrbitColor
+                            } else {
+                                gyroOrbitColor.copy(alpha = if (night) 0.26f + 0.16f * standbyPulse else 0.30f)
+                            }
                             for (arcStart in floatArrayOf(20f, 140f, 260f)) {
                                 drawArc(orbitDrawColor, arcStart, 64f, false, gyroOrbitTopLeft, gyroOrbitSize, style = gyroOrbitStroke)
                             }
@@ -692,12 +759,44 @@ fun CockpitTelemetryGauge(
                             }
                         }
 
-                        val vaneRotation = if (isEngineOn) turbineVaneRotationOffsetDeg(slice.speedKmh, slice.currentRpm) else 0f
-                        val baseVaneColor = if (armedOrAudible) vaneInactiveArmed else vaneInactiveStopped
+                        if (!reducedMotion && (isEngineOn || ceremonySample != null)) {
+                            val scannerAngle = motionState.scannerAngleDeg
+                            rotate(degrees = scannerAngle, pivot = center) {
+                                drawArc(
+                                    brush = scannerTrailBrush,
+                                    startAngle = 0f,
+                                    sweepAngle = 56f,
+                                    useCenter = false,
+                                    topLeft = scannerTopLeft,
+                                    size = scannerSize,
+                                    style = scannerGrooveStroke,
+                                )
+                                val leadUnit = radialUnit(56f)
+                                val beamIn = center + leadUnit * (bezelHalf * BEZEL_INNER_GYRO_INNER_RATIO)
+                                val beamOut = center + leadUnit * (bezelHalf * BEZEL_INNER_GYRO_OUTER_RATIO)
+                                drawIntoCanvas { canvas ->
+                                    canvas.nativeCanvas.drawLine(beamIn.x, beamIn.y, beamOut.x, beamOut.y, scannerBeamBloomPaint)
+                                }
+                                drawLine(
+                                    color = lerp(gyroSecondary, Color.White, 0.35f).copy(alpha = if (night) 0.82f else 0.52f),
+                                    start = beamIn,
+                                    end = beamOut,
+                                    strokeWidth = 1.4.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+                        }
+
+                        val vaneRotation = if (reducedMotion) {
+                            if (isEngineOn) turbineVaneRotationOffsetDeg(slice.speedKmh, slice.currentRpm) else 0f
+                        } else {
+                            (motionState.gyroAngleDeg * 0.35f) % TURBINE_VANE_STEP_DEG
+                        }
+                        val baseVaneColor = if (armedOrAudible || ceremonySample != null) vaneInactiveArmed else vaneInactiveStopped
                         for (i in 0 until TURBINE_VANE_COUNT) {
                             val angleDeg = i * TURBINE_VANE_STEP_DEG + vaneRotation
                             val (outerPt, innerPt) = turbineVaneEndpoints(center, radius, angleDeg)
-                            val highlighted = isEngineOn && turbineVaneIsHighlighted(angleDeg, progress)
+                            val highlighted = (isEngineOn || ceremonySample != null) && turbineVaneIsHighlighted(angleDeg, progress)
                             if (highlighted) {
                                 if (night) {
                                     drawLine(vaneActiveGlow, outerPt, innerPt, strokeWidth = vaneGlowWidth, cap = StrokeCap.Round)
@@ -709,6 +808,8 @@ fun CockpitTelemetryGauge(
                         }
 
                         if (!isEngineOn) {
+                            val standbyGlowAlpha = if (night) 0.20f + 0.28f * standbyPulse else 0.10f + 0.10f * standbyPulse
+                            innerCavityStandbyBloom.alpha = (standbyGlowAlpha * 255f).roundToInt().coerceIn(0, 255)
                             drawIntoCanvas { canvas ->
                                 canvas.nativeCanvas.drawCircle(
                                     center.x,
@@ -718,10 +819,27 @@ fun CockpitTelemetryGauge(
                                 )
                             }
                             drawCircle(
-                                color = lerp(gyroSecondary, extended.accent, 0.45f).copy(alpha = if (night) 0.46f else 0.38f),
+                                color = lerp(gyroSecondary, extended.accent, 0.45f).copy(
+                                    alpha = if (night) 0.34f + 0.30f * standbyPulse else 0.36f,
+                                ),
                                 radius = innerCavityRadius,
                                 center = center,
                                 style = Stroke(width = 1.25.dp.toPx()),
+                            )
+                        }
+
+                        if (ceremonySample != null && ceremonySample.pulseAlpha > 0.01f) {
+                            val waveRadius = bezelHalf * ceremonySample.pulseRadiusRatio
+                            val waveAlpha = ceremonySample.pulseAlpha * (if (night) 0.92f else 0.55f)
+                            ceremonyPulseBloomPaint.alpha = (waveAlpha * 255f).roundToInt().coerceIn(0, 255)
+                            drawIntoCanvas { canvas ->
+                                canvas.nativeCanvas.drawCircle(center.x, center.y, waveRadius, ceremonyPulseBloomPaint)
+                            }
+                            drawCircle(
+                                color = lerp(extended.accent, Color.White, 0.40f).copy(alpha = waveAlpha),
+                                radius = waveRadius,
+                                center = center,
+                                style = Stroke(width = 2.dp.toPx()),
                             )
                         }
 
@@ -840,6 +958,9 @@ internal fun VerticalMicroMeter(
     semanticDescription: String,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    levelProvider: () -> Float = { level },
+    peakLevelProvider: () -> Float = { 0f },
+    showPeakHoldCap: Boolean = false,
 ) {
     val extended = LocalCockpitExtendedColors.current
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -882,6 +1003,8 @@ internal fun VerticalMicroMeter(
                     val totalGaps = gap * (VERTICAL_METER_SEGMENT_COUNT - 1)
                     val segHeight = ((size.height - totalGaps) / VERTICAL_METER_SEGMENT_COUNT).coerceAtLeast(2f)
                     val railStroke = 1.dp.toPx()
+                    val peakCapHeight = (segHeight * 0.42f).coerceIn(2.dp.toPx(), segHeight)
+                    val peakCapColor = if (night) lerp(peakColor, Color.White, 0.55f) else peakColor
 
                     val segBloomPaint = createNeonBloomPaint(
                         color = activeColor.copy(alpha = if (night) 0.65f else 0.20f),
@@ -895,15 +1018,24 @@ internal fun VerticalMicroMeter(
                         blurRadiusPx = 5.5.dp.toPx(),
                         style = Paint.Style.FILL,
                     )
+                    val peakCapBloomPaint = createNeonBloomPaint(
+                        color = peakCapColor.copy(alpha = if (night) 0.88f else 0.30f),
+                        strokeWidthPx = 0f,
+                        blurRadiusPx = 6.dp.toPx(),
+                        style = Paint.Style.FILL,
+                    )
 
                     onDrawBehind {
                         drawLine(railColor, Offset(0f, 0f), Offset(0f, size.height), strokeWidth = railStroke)
                         drawLine(railColor, Offset(size.width, 0f), Offset(size.width, size.height), strokeWidth = railStroke)
 
+                        val liveSegments = activeVerticalMeterSegments(levelProvider())
+                        val peakCapIdx = if (showPeakHoldCap) vuPeakCapSegmentIndex(peakLevelProvider()) else null
+
                         for (idx in 0 until VERTICAL_METER_SEGMENT_COUNT) {
                             val fromBottom = idx
                             val topY = size.height - (fromBottom + 1) * segHeight - fromBottom * gap
-                            val lit = fromBottom < activeSegments
+                            val lit = fromBottom < liveSegments
                             val isTopPeak = fromBottom >= VERTICAL_METER_SEGMENT_COUNT - 2
                             val segTopLeft = Offset(insetX, topY)
                             val segSize = Size(segWidth, segHeight)
@@ -934,6 +1066,28 @@ internal fun VerticalMicroMeter(
                                     color = trackColor,
                                     topLeft = segTopLeft,
                                     size = segSize,
+                                    cornerRadius = corner,
+                                )
+                            }
+
+                            if (peakCapIdx != null && fromBottom == peakCapIdx) {
+                                if (night) {
+                                    drawIntoCanvas { canvas ->
+                                        canvas.nativeCanvas.drawRoundRect(
+                                            insetX,
+                                            topY,
+                                            insetX + segWidth,
+                                            topY + peakCapHeight,
+                                            cornerPx,
+                                            cornerPx,
+                                            peakCapBloomPaint,
+                                        )
+                                    }
+                                }
+                                drawRoundRect(
+                                    color = peakCapColor,
+                                    topLeft = Offset(insetX, topY),
+                                    size = Size(segWidth, peakCapHeight),
                                     cornerRadius = corner,
                                 )
                             }

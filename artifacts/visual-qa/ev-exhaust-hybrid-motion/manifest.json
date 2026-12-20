@@ -1,0 +1,835 @@
+{
+  "avd": "vlc_api35_x86_64",
+  "api": 35,
+  "serial": "emulator-5572",
+  "apk_path": "C:\\Users\\USER\\orca\\projects\\ev-exhaust-android\\app\\build\\outputs\\apk\\debug\\app-debug.apk",
+  "apk_bytes": 38662529,
+  "apk_sha256": "83a30a7314d687646d3bdb902dcaff8387384964b488dc80a6c9322986aad479",
+  "live_motion_verification": {
+    "animator_duration_scale": 1.0,
+    "standby_breathe_diff_px": 7964,
+    "driving_orbital_diff_px": 34080,
+    "startup_ceremony_capture": {
+      "file": "07-live-motion-startup-ceremony.png",
+      "path": "C:\\Users\\USER\\orca\\projects\\ev-exhaust-android\\artifacts\\visual-qa\\ev-exhaust-hybrid-motion\\07-live-motion-startup-ceremony.png",
+      "bytes": 2326587,
+      "sha256": "20886bb52c14e83046b83fe05b62ab40112c9d16d948876f403ce533cc9c1ed4"
+    },
+    "driving_orbital_capture": {
+      "file": "08-live-motion-driving-orbital.png",
+      "path": "C:\\Users\\USER\\orca\\projects\\ev-exhaust-android\\artifacts\\visual-qa\\ev-exhaust-hybrid-motion\\08-live-motion-driving-orbital.png",
+      "bytes": 2333350,
+      "sha256": "bb353b29333417dafb9ea42d56107edb6b202dd9958f2637529b966f5b394710"
+    }
+  },
+  "reduced_motion_verification": {
+    "animator_duration_scale": 0.0,
+    "static_frame_diff_px": 0
+  },
+  "tap_gauge_center_toggled_off_verified": true,
+  "captures": [
+    {
+      "file": "01-night-engine-off-standby.png",
+      "path": "C:\\Users\\USER\\orca\\projects\\ev-exhaust-android\\artifacts\\visual-qa\\ev-exhaust-hybrid-motion\\01-night-engine-off-standby.png",
+      "pixels": "1080x2400",
+      "bytes": 2320323,
+      "sha256": "4100e2aaf330e45d7966794ccd5c40ef0a86daa58e0f286a0e2714f73d710f1f",
+      "scenario": "Night OLED Engine OFF Standby (Reduced-Motion Deterministic)",
+      "theme": "NIGHT_OLED",
+      "accent": "NEON_GREEN",
+      "font_scale": 1.0,
+      "speed_text": null,
+      "speed_inside_gauge": false,
+      "motion_text": "정지 음소거",
+      "rpm_text": "0 RPM",
+      "gear_text": "G1",
+      "ignition_text": "대기 중 · OFF | 시동 ON | 터치하여 시작",
+      "mute_text": "음소거",
+      "volume_pct_text": "80%",
+      "out_meter_text": "OUT | 0%",
+      "bottom_dock_absent": true,
+      "visible_tags_first_screen": [
+        "active_preset_badge",
+        "audio_output_vertical_meter",
+        "chime_button",
+        "cockpit_gauge_canvas",
+        "content",
+        "dashboard_scroll_container",
+        "gear_readout",
+        "idle_engine_row",
+        "idle_engine_sound_switch",
+        "ignition_status_pill",
+        "motion_state_pill",
+        "mute_button",
+        "preset_SF_CYBER_PULSE",
+        "preset_SF_EV_TURBINE",
+        "preset_SF_HEAVY_GLIDER",
+        "preset_SF_HYPER_ION",
+        "preset_SF_MECHA_SERVO",
+        "preset_SF_ORBITAL_WARP",
+        "preset_SF_STEALTH_GLIDE",
+        "route_status_chip",
+        "rpm_readout",
+        "start_stop_button",
+        "telemetry_hero_card",
+        "throttle_vertical_meter",
+        "volume_mute_row",
+        "volume_percent_text",
+        "volume_slider"
+      ],
+      "bounds": {
+        "gauge": [
+          180,
+          365,
+          900,
+          911
+        ],
+        "ignition": [
+          267,
+          365,
+          813,
+          911
+        ],
+        "speed": null,
+        "stop_hint": null,
+        "standby_pill": [
+          444,
+          512,
+          637,
+          552
+        ],
+        "thr": [
+          64,
+          373,
+          169,
+          903
+        ],
+        "out": [
+          911,
+          373,
+          1016,
+          903
+        ],
+        "vol_row": [
+          32,
+          1856,
+          1048,
+          2014
+        ],
+        "mute": [
+          64,
+          1872,
+          264,
+          1998
+        ],
+        "slider": [
+          270,
+          1877,
+          900,
+          1993
+        ],
+        "pct": [
+          906,
+          1912,
+          1016,
+          1959
+        ],
+        "idle_row": [
+          32,
+          2035,
+          1048,
+          2193
+        ],
+        "idle_sw": [
+          879,
+          2051,
+          1016,
+          2177
+        ],
+        "dock": null
+      },
+      "overlaps": [],
+      "pixel_telemetry": {
+        "neon_green_px": 51528,
+        "day_green_px": 75215,
+        "amber_px": 4064,
+        "cyan_gyro_px": 160,
+        "thr_meter_lit_px": 0,
+        "out_meter_lit_px": 0,
+        "bottom_dock_red_px": 0
+      }
+    },
+    {
+      "file": "02-night-driving-neon-green.png",
+      "path": "C:\\Users\\USER\\orca\\projects\\ev-exhaust-android\\artifacts\\visual-qa\\ev-exhaust-hybrid-motion\\02-night-driving-neon-green.png",
+      "pixels": "1080x2400",
+      "bytes": 2333300,
+      "sha256": "224b658f886528377acd7595de9b7ef077d277aa41c03615c7ba109cb9bafdf5",
+      "scenario": "Night OLED Engine ON Driving 52.8 km/h Neon Green (Peak-Hold Cap + Bloom)",
+      "theme": "NIGHT_OLED",
+      "accent": "NEON_GREEN",
+      "font_scale": 1.0,
+      "speed_text": "52.8",
+      "speed_inside_gauge": true,
+      "motion_text": "주행 중",
+      "rpm_text": "2,494 RPM",
+      "gear_text": "G1",
+      "ignition_text": "터치 시 정지",
+      "mute_text": "음소거",
+      "volume_pct_text": "80%",
+      "out_meter_text": "OUT | 75%",
+      "bottom_dock_absent": true,
+      "visible_tags_first_screen": [
+        "active_preset_badge",
+        "audio_output_vertical_meter",
+        "chime_button",
+        "cockpit_gauge_canvas",
+        "content",
+        "dashboard_scroll_container",
+        "gear_readout",
+        "idle_engine_row",
+        "idle_engine_sound_switch",
+        "ignition_stop_hint_pill",
+        "motion_state_pill",
+        "mute_button",
+        "preset_SF_CYBER_PULSE",
+        "preset_SF_EV_TURBINE",
+        "preset_SF_HEAVY_GLIDER",
+        "preset_SF_HYPER_ION",
+        "preset_SF_MECHA_SERVO",
+        "preset_SF_ORBITAL_WARP",
+        "preset_SF_STEALTH_GLIDE",
+        "route_status_chip",
+        "rpm_readout",
+        "speed_readout",
+        "start_stop_button",
+        "telemetry_hero_card",
+        "throttle_vertical_meter",
+        "volume_mute_row",
+        "volume_percent_text",
+        "volume_slider"
+      ],
+      "bounds": {
+        "gauge": [
+          180,
+          365,
+          900,
+          911
+        ],
+        "ignition": [
+          267,
+          365,
+          813,
+          911
+        ],
+        "speed": [
+          442,
+          539,
+          638,
+          656
+        ],
+        "stop_hint": [
+          432,
+          826,
+          649,
+          877
+        ],
+        "standby_pill": null,
+        "thr": [
+          64,
+          373,
+          169,
+          903
+        ],
+        "out": [
+          911,
+          373,
+          1016,
+          903
+        ],
+        "vol_row": [
+          32,
+          1856,
+          1048,
+          2014
+        ],
+        "mute": [
+          64,
+          1872,
+          264,
+          1998
+        ],
+        "slider": [
+          270,
+          1877,
+          900,
+          1993
+        ],
+        "pct": [
+          906,
+          1912,
+          1016,
+          1959
+        ],
+        "idle_row": [
+          32,
+          2035,
+          1048,
+          2193
+        ],
+        "idle_sw": [
+          879,
+          2051,
+          1016,
+          2177
+        ],
+        "dock": null
+      },
+      "overlaps": [],
+      "pixel_telemetry": {
+        "neon_green_px": 87378,
+        "day_green_px": 121621,
+        "amber_px": 4072,
+        "cyan_gyro_px": 15014,
+        "thr_meter_lit_px": 10347,
+        "out_meter_lit_px": 13589,
+        "bottom_dock_red_px": 0
+      }
+    },
+    {
+      "file": "03-night-idle-0kmh.png",
+      "path": "C:\\Users\\USER\\orca\\projects\\ev-exhaust-android\\artifacts\\visual-qa\\ev-exhaust-hybrid-motion\\03-night-idle-0kmh.png",
+      "pixels": "1080x2400",
+      "bytes": 2317849,
+      "sha256": "7f1a4661d623d0484793000a8446f0012f06727d541affbabe07d9ac2b43360e",
+      "scenario": "Night OLED Engine ON Stationary 0.0 km/h Idle ON",
+      "theme": "NIGHT_OLED",
+      "accent": "NEON_GREEN",
+      "font_scale": 1.0,
+      "speed_text": "0.0",
+      "speed_inside_gauge": true,
+      "motion_text": "정차 아이들",
+      "rpm_text": "580 RPM",
+      "gear_text": "G1",
+      "ignition_text": "터치 시 정지",
+      "mute_text": "음소거",
+      "volume_pct_text": "80%",
+      "out_meter_text": "OUT | 36%",
+      "bottom_dock_absent": true,
+      "visible_tags_first_screen": [
+        "active_preset_badge",
+        "audio_output_vertical_meter",
+        "chime_button",
+        "cockpit_gauge_canvas",
+        "content",
+        "dashboard_scroll_container",
+        "gear_readout",
+        "idle_engine_row",
+        "idle_engine_sound_switch",
+        "ignition_stop_hint_pill",
+        "motion_state_pill",
+        "mute_button",
+        "preset_SF_CYBER_PULSE",
+        "preset_SF_EV_TURBINE",
+        "preset_SF_HEAVY_GLIDER",
+        "preset_SF_HYPER_ION",
+        "preset_SF_MECHA_SERVO",
+        "preset_SF_ORBITAL_WARP",
+        "preset_SF_STEALTH_GLIDE",
+        "route_status_chip",
+        "rpm_readout",
+        "speed_readout",
+        "start_stop_button",
+        "telemetry_hero_card",
+        "throttle_vertical_meter",
+        "volume_mute_row",
+        "volume_percent_text",
+        "volume_slider"
+      ],
+      "bounds": {
+        "gauge": [
+          180,
+          365,
+          900,
+          911
+        ],
+        "ignition": [
+          267,
+          365,
+          813,
+          911
+        ],
+        "speed": [
+          470,
+          539,
+          611,
+          656
+        ],
+        "stop_hint": [
+          432,
+          826,
+          649,
+          877
+        ],
+        "standby_pill": null,
+        "thr": [
+          64,
+          373,
+          169,
+          903
+        ],
+        "out": [
+          911,
+          373,
+          1016,
+          903
+        ],
+        "vol_row": [
+          32,
+          1856,
+          1048,
+          2014
+        ],
+        "mute": [
+          64,
+          1872,
+          264,
+          1998
+        ],
+        "slider": [
+          270,
+          1877,
+          900,
+          1993
+        ],
+        "pct": [
+          906,
+          1912,
+          1016,
+          1959
+        ],
+        "idle_row": [
+          32,
+          2035,
+          1048,
+          2193
+        ],
+        "idle_sw": [
+          879,
+          2051,
+          1016,
+          2177
+        ],
+        "dock": null
+      },
+      "overlaps": [],
+      "pixel_telemetry": {
+        "neon_green_px": 67351,
+        "day_green_px": 87091,
+        "amber_px": 4067,
+        "cyan_gyro_px": 8747,
+        "thr_meter_lit_px": 2030,
+        "out_meter_lit_px": 6927,
+        "bottom_dock_red_px": 0
+      }
+    },
+    {
+      "file": "04-night-driving-amber-orange.png",
+      "path": "C:\\Users\\USER\\orca\\projects\\ev-exhaust-android\\artifacts\\visual-qa\\ev-exhaust-hybrid-motion\\04-night-driving-amber-orange.png",
+      "pixels": "1080x2400",
+      "bytes": 2334729,
+      "sha256": "9ef910f02ab8692c1c60cf064fbbed2c4d3532b2020a0e52d4058c5c83ebc0b7",
+      "scenario": "Night OLED Engine ON Driving 52.8 km/h Amber Orange",
+      "theme": "NIGHT_OLED",
+      "accent": "AMBER_ORANGE",
+      "font_scale": 1.0,
+      "speed_text": "52.8",
+      "speed_inside_gauge": true,
+      "motion_text": "주행 중",
+      "rpm_text": "2,494 RPM",
+      "gear_text": "G1",
+      "ignition_text": "터치 시 정지",
+      "mute_text": "음소거",
+      "volume_pct_text": "80%",
+      "out_meter_text": "OUT | 75%",
+      "bottom_dock_absent": true,
+      "visible_tags_first_screen": [
+        "active_preset_badge",
+        "audio_output_vertical_meter",
+        "chime_button",
+        "cockpit_gauge_canvas",
+        "content",
+        "dashboard_scroll_container",
+        "gear_readout",
+        "idle_engine_row",
+        "idle_engine_sound_switch",
+        "ignition_stop_hint_pill",
+        "motion_state_pill",
+        "mute_button",
+        "preset_SF_CYBER_PULSE",
+        "preset_SF_EV_TURBINE",
+        "preset_SF_HEAVY_GLIDER",
+        "preset_SF_HYPER_ION",
+        "preset_SF_MECHA_SERVO",
+        "preset_SF_ORBITAL_WARP",
+        "preset_SF_STEALTH_GLIDE",
+        "route_status_chip",
+        "rpm_readout",
+        "speed_readout",
+        "start_stop_button",
+        "telemetry_hero_card",
+        "throttle_vertical_meter",
+        "volume_mute_row",
+        "volume_percent_text",
+        "volume_slider"
+      ],
+      "bounds": {
+        "gauge": [
+          180,
+          365,
+          900,
+          911
+        ],
+        "ignition": [
+          267,
+          365,
+          813,
+          911
+        ],
+        "speed": [
+          442,
+          539,
+          638,
+          656
+        ],
+        "stop_hint": [
+          432,
+          826,
+          649,
+          877
+        ],
+        "standby_pill": null,
+        "thr": [
+          64,
+          373,
+          169,
+          903
+        ],
+        "out": [
+          911,
+          373,
+          1016,
+          903
+        ],
+        "vol_row": [
+          32,
+          1856,
+          1048,
+          2014
+        ],
+        "mute": [
+          64,
+          1872,
+          264,
+          1998
+        ],
+        "slider": [
+          270,
+          1877,
+          900,
+          1993
+        ],
+        "pct": [
+          906,
+          1912,
+          1016,
+          1959
+        ],
+        "idle_row": [
+          32,
+          2035,
+          1048,
+          2193
+        ],
+        "idle_sw": [
+          879,
+          2051,
+          1016,
+          2177
+        ],
+        "dock": null
+      },
+      "overlaps": [],
+      "pixel_telemetry": {
+        "neon_green_px": 2957,
+        "day_green_px": 199,
+        "amber_px": 71041,
+        "cyan_gyro_px": 14873,
+        "thr_meter_lit_px": 10386,
+        "out_meter_lit_px": 13546,
+        "bottom_dock_red_px": 0
+      }
+    },
+    {
+      "file": "05-day-high-contrast.png",
+      "path": "C:\\Users\\USER\\orca\\projects\\ev-exhaust-android\\artifacts\\visual-qa\\ev-exhaust-hybrid-motion\\05-day-high-contrast.png",
+      "pixels": "1080x2400",
+      "bytes": 1063406,
+      "sha256": "1b5b037b5de92e879853372685a6a782fb5f0c8b0b5b8f2ab2f93371475404b8",
+      "scenario": "Day High Contrast Engine ON Driving",
+      "theme": "DAY_HIGH_CONTRAST",
+      "accent": "NEON_GREEN",
+      "font_scale": 1.0,
+      "speed_text": "52.8",
+      "speed_inside_gauge": true,
+      "motion_text": "주행 중",
+      "rpm_text": "2,494 RPM",
+      "gear_text": "G1",
+      "ignition_text": "터치 시 정지",
+      "mute_text": "음소거",
+      "volume_pct_text": "80%",
+      "out_meter_text": "OUT | 75%",
+      "bottom_dock_absent": true,
+      "visible_tags_first_screen": [
+        "active_preset_badge",
+        "audio_output_vertical_meter",
+        "chime_button",
+        "cockpit_gauge_canvas",
+        "content",
+        "dashboard_scroll_container",
+        "gear_readout",
+        "idle_engine_row",
+        "idle_engine_sound_switch",
+        "ignition_stop_hint_pill",
+        "motion_state_pill",
+        "mute_button",
+        "preset_SF_CYBER_PULSE",
+        "preset_SF_EV_TURBINE",
+        "preset_SF_HEAVY_GLIDER",
+        "preset_SF_HYPER_ION",
+        "preset_SF_MECHA_SERVO",
+        "preset_SF_ORBITAL_WARP",
+        "preset_SF_STEALTH_GLIDE",
+        "route_status_chip",
+        "rpm_readout",
+        "speed_readout",
+        "start_stop_button",
+        "telemetry_hero_card",
+        "throttle_vertical_meter",
+        "volume_mute_row",
+        "volume_percent_text",
+        "volume_slider"
+      ],
+      "bounds": {
+        "gauge": [
+          180,
+          365,
+          900,
+          911
+        ],
+        "ignition": [
+          267,
+          365,
+          813,
+          911
+        ],
+        "speed": [
+          442,
+          539,
+          638,
+          656
+        ],
+        "stop_hint": [
+          432,
+          826,
+          649,
+          877
+        ],
+        "standby_pill": null,
+        "thr": [
+          64,
+          373,
+          169,
+          903
+        ],
+        "out": [
+          911,
+          373,
+          1016,
+          903
+        ],
+        "vol_row": [
+          32,
+          1856,
+          1048,
+          2014
+        ],
+        "mute": [
+          64,
+          1872,
+          264,
+          1998
+        ],
+        "slider": [
+          270,
+          1877,
+          900,
+          1993
+        ],
+        "pct": [
+          906,
+          1912,
+          1016,
+          1959
+        ],
+        "idle_row": [
+          32,
+          2035,
+          1048,
+          2193
+        ],
+        "idle_sw": [
+          879,
+          2051,
+          1016,
+          2177
+        ],
+        "dock": null
+      },
+      "overlaps": [],
+      "pixel_telemetry": {
+        "neon_green_px": 0,
+        "day_green_px": 170677,
+        "amber_px": 0,
+        "cyan_gyro_px": 55,
+        "thr_meter_lit_px": 1099,
+        "out_meter_lit_px": 12895,
+        "bottom_dock_red_px": 0
+      }
+    },
+    {
+      "file": "06-night-muted-and-f130.png",
+      "path": "C:\\Users\\USER\\orca\\projects\\ev-exhaust-android\\artifacts\\visual-qa\\ev-exhaust-hybrid-motion\\06-night-muted-and-f130.png",
+      "pixels": "1080x2400",
+      "bytes": 2338052,
+      "sha256": "a3fc64cc838fc1a27bb00c3e2103b0e51aec555ba0841484178f7832118f90f6",
+      "scenario": "Night OLED Engine ON Muted (OUT=0 + MUTE) at 1.3x Font Scale",
+      "theme": "NIGHT_OLED",
+      "accent": "NEON_GREEN",
+      "font_scale": 1.3,
+      "speed_text": "52.8",
+      "speed_inside_gauge": true,
+      "motion_text": "주행 중",
+      "rpm_text": "2,494 RPM",
+      "gear_text": "G1",
+      "ignition_text": "터치 시 정지",
+      "mute_text": "음소거 해제",
+      "volume_pct_text": "80%",
+      "out_meter_text": "OUT | MUTE",
+      "bottom_dock_absent": true,
+      "visible_tags_first_screen": [
+        "active_preset_badge",
+        "audio_output_vertical_meter",
+        "cockpit_gauge_canvas",
+        "content",
+        "dashboard_scroll_container",
+        "gear_readout",
+        "ignition_stop_hint_pill",
+        "motion_state_pill",
+        "mute_button",
+        "preset_SF_CYBER_PULSE",
+        "preset_SF_EV_TURBINE",
+        "preset_SF_HEAVY_GLIDER",
+        "preset_SF_HYPER_ION",
+        "preset_SF_MECHA_SERVO",
+        "preset_SF_ORBITAL_WARP",
+        "preset_SF_STEALTH_GLIDE",
+        "route_status_chip",
+        "rpm_readout",
+        "speed_readout",
+        "start_stop_button",
+        "telemetry_hero_card",
+        "throttle_vertical_meter",
+        "volume_mute_row",
+        "volume_percent_text",
+        "volume_slider"
+      ],
+      "bounds": {
+        "gauge": [
+          180,
+          397,
+          900,
+          885
+        ],
+        "ignition": [
+          296,
+          397,
+          784,
+          885
+        ],
+        "speed": [
+          444,
+          536,
+          636,
+          652
+        ],
+        "stop_hint": [
+          410,
+          789,
+          670,
+          851
+        ],
+        "standby_pill": null,
+        "thr": [
+          64,
+          397,
+          169,
+          885
+        ],
+        "out": [
+          911,
+          397,
+          1016,
+          885
+        ],
+        "vol_row": [
+          32,
+          2123,
+          1048,
+          2274
+        ],
+        "mute": [
+          64,
+          2139,
+          387,
+          2265
+        ],
+        "slider": [
+          393,
+          2144,
+          900,
+          2260
+        ],
+        "pct": [
+          906,
+          2173,
+          1016,
+          2232
+        ],
+        "idle_row": null,
+        "idle_sw": null,
+        "dock": null
+      },
+      "overlaps": [],
+      "pixel_telemetry": {
+        "neon_green_px": 68193,
+        "day_green_px": 94322,
+        "amber_px": 14183,
+        "cyan_gyro_px": 1934,
+        "thr_meter_lit_px": 9205,
+        "out_meter_lit_px": 0,
+        "bottom_dock_red_px": 0
+      }
+    }
+  ]
+}

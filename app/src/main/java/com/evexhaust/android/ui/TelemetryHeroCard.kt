@@ -3,7 +3,6 @@ package com.evexhaust.android.ui
 import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
@@ -148,6 +150,7 @@ private fun GyroHudWithFlankingMeters(
     onToggleIgnition: () -> Unit,
 ) {
     val slice = telemetryState.value
+    val motionState = rememberCockpitMotionState(telemetryState)
     val extended = LocalCockpitExtendedColors.current
     val gyroSecondary = resolveGyroSecondaryColor(extended.accent, night)
     val throttleLevel = computeThrottleMeterLevel(
@@ -167,7 +170,8 @@ private fun GyroHudWithFlankingMeters(
     )
     val throttlePct = (throttleLevel * 100f).roundToInt()
     val audioPct = (audioLevel * 100f).roundToInt()
-    val audioFooter = if (slice.isUserMuted || slice.isSafetyMuted) "MUTE" else "$audioPct%"
+    val isAudioMuted = slice.isUserMuted || slice.isSafetyMuted
+    val audioFooter = if (isAudioMuted) "MUTE" else "$audioPct%"
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -185,6 +189,9 @@ private fun GyroHudWithFlankingMeters(
             testTag = DashboardTestTags.THROTTLE_VERTICAL_METER,
             semanticDescription = "스로틀 RPM 출력 $throttlePct%",
             compact = compact,
+            levelProvider = { if (motionState.reducedMotion) throttleLevel else motionState.throttleSpringLevel },
+            peakLevelProvider = { if (motionState.reducedMotion) throttleLevel else motionState.throttlePeakLevel },
+            showPeakHoldCap = slice.isRunning,
         )
         Box(
             modifier = Modifier.weight(1f),
@@ -192,6 +199,7 @@ private fun GyroHudWithFlankingMeters(
         ) {
             CockpitTelemetryGauge(
                 telemetryState = telemetryState,
+                motionState = motionState,
                 modifier = Modifier.height(gaugeHeight),
             )
             GaugeIgnitionDialOverlay(
@@ -199,6 +207,7 @@ private fun GyroHudWithFlankingMeters(
                 compact = compact,
                 night = night,
                 gaugeSize = gaugeHeight,
+                standbyPulseProvider = { if (motionState.reducedMotion) 0.5f else motionState.standbyPulse },
                 onToggleIgnition = onToggleIgnition,
             )
             if (slice.isActiveOrStarting) {
@@ -222,6 +231,17 @@ private fun GyroHudWithFlankingMeters(
             testTag = DashboardTestTags.AUDIO_OUTPUT_VERTICAL_METER,
             semanticDescription = "오디오 출력 레벨 $audioFooter",
             compact = compact,
+            levelProvider = { if (motionState.reducedMotion) audioLevel else motionState.audioSpringLevel },
+            peakLevelProvider = {
+                if (isAudioMuted || !slice.isRunning) {
+                    0f
+                } else if (motionState.reducedMotion) {
+                    audioLevel
+                } else {
+                    motionState.audioPeakLevel
+                }
+            },
+            showPeakHoldCap = slice.isRunning && !isAudioMuted,
         )
     }
 }
@@ -232,6 +252,7 @@ private fun GaugeIgnitionDialOverlay(
     compact: Boolean,
     night: Boolean,
     gaugeSize: Dp,
+    standbyPulseProvider: () -> Float,
     onToggleIgnition: () -> Unit,
 ) {
     val extended = LocalCockpitExtendedColors.current
@@ -300,6 +321,7 @@ private fun GaugeIgnitionDialOverlay(
                 IgnitionPowerGlyph(
                     tint = extended.accent,
                     glow = night,
+                    pulseProvider = standbyPulseProvider,
                     modifier = Modifier.size(if (compact) 24.dp else 30.dp),
                 )
 
@@ -384,47 +406,65 @@ private fun IgnitionPowerGlyph(
     tint: Color,
     glow: Boolean,
     modifier: Modifier = Modifier,
+    pulseProvider: () -> Float = { 0.5f },
 ) {
-    Canvas(modifier = modifier) {
-        val strokePx = (size.minDimension * 0.125f).coerceAtLeast(1.4.dp.toPx())
-        val pad = strokePx * 1.4f
-        val arcRect = RectF(pad, pad, size.width - pad, size.height - pad)
-        val cx = size.width / 2f
-        val stemTop = pad * 0.45f
-        val stemBottom = size.height * 0.48f
-
-        if (glow) {
-            val bloomPaint = createNeonBloomPaint(
-                color = tint.copy(alpha = 0.78f),
-                strokeWidthPx = strokePx * 1.8f,
-                blurRadiusPx = (size.minDimension * 0.22f).coerceAtLeast(3.dp.toPx()),
-                style = Paint.Style.STROKE,
-                cap = Paint.Cap.ROUND,
-            )
-            drawIntoCanvas { canvas ->
-                canvas.nativeCanvas.drawArc(arcRect, -54f, 288f, false, bloomPaint)
-                canvas.nativeCanvas.drawLine(cx, stemTop, cx, stemBottom, bloomPaint)
+    Spacer(
+        modifier = modifier.drawWithCache {
+            val strokePx = (size.minDimension * 0.125f).coerceAtLeast(1.4.dp.toPx())
+            val pad = strokePx * 1.4f
+            val arcRect = RectF(pad, pad, size.width - pad, size.height - pad)
+            val arcTopLeft = Offset(pad, pad)
+            val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
+            val cx = size.width / 2f
+            val stemTop = pad * 0.45f
+            val stemBottom = size.height * 0.48f
+            val pivot = Offset(size.width / 2f, size.height / 2f)
+            val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+            val bloomPaint = if (glow) {
+                createNeonBloomPaint(
+                    color = tint,
+                    strokeWidthPx = strokePx * 1.85f,
+                    blurRadiusPx = (size.minDimension * 0.24f).coerceAtLeast(3.dp.toPx()),
+                    style = Paint.Style.STROKE,
+                    cap = Paint.Cap.ROUND,
+                )
+            } else {
+                null
             }
-        }
 
-        val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
-        drawArc(
-            color = tint,
-            startAngle = -54f,
-            sweepAngle = 288f,
-            useCenter = false,
-            topLeft = Offset(pad, pad),
-            size = Size(size.width - pad * 2f, size.height - pad * 2f),
-            style = stroke,
-        )
-        drawLine(
-            color = tint,
-            start = Offset(cx, stemTop),
-            end = Offset(cx, stemBottom),
-            strokeWidth = strokePx,
-            cap = StrokeCap.Round,
-        )
-    }
+            onDrawBehind {
+                val pulse = pulseProvider().coerceIn(0f, 1f)
+                val scaleFactor = 0.96f + 0.06f * pulse
+                scale(scaleFactor, pivot = pivot) {
+                    if (bloomPaint != null) {
+                        bloomPaint.alpha = ((0.46f + 0.48f * pulse) * 255f).roundToInt().coerceIn(0, 255)
+                        drawIntoCanvas { canvas ->
+                            canvas.nativeCanvas.drawArc(arcRect, -54f, 288f, false, bloomPaint)
+                            canvas.nativeCanvas.drawLine(cx, stemTop, cx, stemBottom, bloomPaint)
+                        }
+                    }
+
+                    val glyphColor = tint.copy(alpha = 0.82f + 0.18f * pulse)
+                    drawArc(
+                        color = glyphColor,
+                        startAngle = -54f,
+                        sweepAngle = 288f,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = stroke,
+                    )
+                    drawLine(
+                        color = glyphColor,
+                        start = Offset(cx, stemTop),
+                        end = Offset(cx, stemBottom),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        },
+    )
 }
 
 @Composable
