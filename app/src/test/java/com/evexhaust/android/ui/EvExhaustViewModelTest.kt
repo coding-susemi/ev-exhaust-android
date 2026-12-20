@@ -27,7 +27,6 @@ import com.evexhaust.android.session.AudioControlSettings
 import com.evexhaust.android.session.RideMode
 import com.evexhaust.android.session.RideUiTelemetry
 import com.evexhaust.android.storage.CockpitAccentPreset
-import com.evexhaust.android.storage.CockpitThemeMode
 import com.evexhaust.android.storage.ExhaustPreferencesRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -382,21 +381,21 @@ class EvExhaustViewModelTest {
     }
 
     @Test
-    fun cockpitThemeModePersistsAndLeavesVolumeModeUnchanged() = runBlocking {
+    fun neonGreenDefaultAndAccentChangesLeaveVolumeModeUnchanged() = runBlocking {
         val viewModel = EvExhaustViewModel(container = container)
+        assertEquals(CockpitAccentPreset.NEON_GREEN, viewModel.uiState.value.activeAccentPreset)
+        assertEquals(CockpitAccentPreset.NEON_GREEN, viewModel.slowShellState.value.activeAccentPreset)
         viewModel.onToggleVolumeMode(VolumeMode.NIGHT)
         assertEquals(VolumeMode.NIGHT, viewModel.uiState.value.activeVolumeMode)
 
-        viewModel.onSelectCockpitThemeMode(CockpitThemeMode.SYSTEM)
-        assertEquals(CockpitThemeMode.SYSTEM, viewModel.uiState.value.activeCockpitThemeMode)
-
-        viewModel.onSelectCockpitThemeMode(CockpitThemeMode.DAY_HIGH_CONTRAST)
-        assertEquals(CockpitThemeMode.DAY_HIGH_CONTRAST, viewModel.uiState.value.activeCockpitThemeMode)
+        viewModel.onSelectAccentPreset(CockpitAccentPreset.AMBER_ORANGE)
+        assertEquals(CockpitAccentPreset.AMBER_ORANGE, viewModel.uiState.value.activeAccentPreset)
+        assertEquals(CockpitAccentPreset.AMBER_ORANGE, viewModel.slowShellState.value.activeAccentPreset)
         assertEquals(VolumeMode.NIGHT, viewModel.uiState.value.activeVolumeMode)
         assertEquals(VolumeMode.NIGHT, container.rideSessionCoordinator.telemetry.value.audioSettings.volumeMode)
 
         val stored = preferencesRepository.preferences.first()
-        assertEquals(CockpitThemeMode.DAY_HIGH_CONTRAST, stored.cockpitThemeMode)
+        assertEquals(CockpitAccentPreset.AMBER_ORANGE, stored.accentPreset)
         assertEquals(VolumeMode.NIGHT, stored.volumeMode)
     }
 
@@ -577,7 +576,7 @@ class EvExhaustViewModelTest {
                 assertEquals(slowBeforeToggle + 1, slowEmissions)
                 assertFalse(viewModel.slowShellState.value.simulatorPanelExpanded)
 
-                // Verify all remaining slice mappers & Korean theme short labels.
+                // Verify all remaining slice mappers.
                 val sampleState = viewModel.slowShellState.value.copy(
                     routingState = AudioRoutingState(
                         verificationState = RouteVerificationState.VERIFIED_EXTERNAL,
@@ -593,9 +592,6 @@ class EvExhaustViewModelTest {
                     allowPhoneSpeakerPreview = false,
                 )
                 assertEquals("외부 스피커 확인됨 · JBL Flip 6", externalRouteState.toAudioRoutingSlice().routeStatusSummary)
-                assertEquals("화면 야간", CockpitThemeMode.NIGHT_OLED.toKoreanShortLabel())
-                assertEquals("화면 고대비", CockpitThemeMode.DAY_HIGH_CONTRAST.toKoreanShortLabel())
-                assertEquals("자동", CockpitThemeMode.SYSTEM.toKoreanShortLabel())
             } finally {
                 uiJob.cancel()
                 slowJob.cancel()

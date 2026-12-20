@@ -46,7 +46,6 @@ class MainActivity : ComponentActivity() {
             val telemetryState = viewModel.telemetrySlice.collectAsStateWithLifecycle()
             val actions = remember(viewModel) { buildDashboardActions() }
             EvExhaustTheme(
-                themeMode = shellState.activeCockpitThemeMode,
                 accentPreset = shellState.activeAccentPreset,
                 accentCustomHex = shellState.activeAccentCustomHex,
             ) {
@@ -54,6 +53,7 @@ class MainActivity : ComponentActivity() {
                     state = shellState,
                     telemetryState = telemetryState,
                     actions = actions,
+                    showIntro = savedInstanceState == null,
                 )
             }
         }
@@ -100,7 +100,6 @@ class MainActivity : ComponentActivity() {
         onOpenSoundSettings = viewModel::onOpenSoundSettings,
         onToggleSamsungGuide = viewModel::onToggleSamsungGuide,
         onSwitchToSimulatorFromBanner = viewModel::onSwitchToSimulatorFromBanner,
-        onSelectCockpitThemeMode = viewModel::onSelectCockpitThemeMode,
         onSelectAccentPreset = viewModel::onSelectAccentPreset,
         onSelectAccentCustomHex = viewModel::onSelectAccentCustomHex,
         onToggleSimulatorPanel = viewModel::onToggleSimulatorPanel,

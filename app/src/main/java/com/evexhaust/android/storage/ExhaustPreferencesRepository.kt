@@ -22,12 +22,6 @@ private val Context.exhaustPreferencesDataStore: DataStore<Preferences> by prefe
     name = "exhaust_preferences",
 )
 
-enum class CockpitThemeMode {
-    NIGHT_OLED,
-    DAY_HIGH_CONTRAST,
-    SYSTEM,
-}
-
 enum class CockpitAccentPreset {
     NEON_GREEN,
     CYBER_BLUE,
@@ -44,13 +38,13 @@ data class ExhaustPreferences(
     val preferredDeviceKey: String? = null,
     val samsungGuideDismissed: Boolean = false,
     val allowUsbHeadsetAsExternal: Boolean = false,
-    val cockpitThemeMode: CockpitThemeMode = CockpitThemeMode.NIGHT_OLED,
-    val accentPreset: CockpitAccentPreset = CockpitAccentPreset.NEON_GREEN,
+    val accentPreset: CockpitAccentPreset = DEFAULT_ACCENT_PRESET,
     val accentCustomHex: String? = null,
     val idleEngineSoundEnabled: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_USER_VOLUME = 0.8f
+        val DEFAULT_ACCENT_PRESET = CockpitAccentPreset.NEON_GREEN
     }
 }
 
@@ -115,12 +109,6 @@ class ExhaustPreferencesRepository(
         }
     }
 
-    suspend fun setCockpitThemeMode(mode: CockpitThemeMode) {
-        dataStore.edit { prefs ->
-            prefs[Keys.COCKPIT_THEME_MODE] = mode.name
-        }
-    }
-
     suspend fun setAccentPreset(preset: CockpitAccentPreset) {
         dataStore.edit { prefs ->
             prefs[Keys.ACCENT_PRESET] = preset.name
@@ -157,8 +145,7 @@ class ExhaustPreferencesRepository(
         val deviceKey = this[Keys.PREFERRED_DEVICE_KEY]?.trim()?.takeIf { it.isNotEmpty() }
         val dismissed = this[Keys.SAMSUNG_GUIDE_DISMISSED] ?: false
         val allowUsbHeadset = this[Keys.ALLOW_USB_HEADSET_AS_EXTERNAL] ?: false
-        val cockpitThemeMode = parseEnum(this[Keys.COCKPIT_THEME_MODE], CockpitThemeMode.NIGHT_OLED)
-        val accentPreset = parseEnum(this[Keys.ACCENT_PRESET], CockpitAccentPreset.NEON_GREEN)
+        val accentPreset = parseEnum(this[Keys.ACCENT_PRESET], ExhaustPreferences.DEFAULT_ACCENT_PRESET)
         val accentCustomHex = sanitizeCustomHex(this[Keys.ACCENT_CUSTOM_HEX])
         val idleEngineSoundEnabled = this[Keys.IDLE_ENGINE_SOUND_ENABLED] ?: false
 
@@ -170,7 +157,6 @@ class ExhaustPreferencesRepository(
             preferredDeviceKey = deviceKey,
             samsungGuideDismissed = dismissed,
             allowUsbHeadsetAsExternal = allowUsbHeadset,
-            cockpitThemeMode = cockpitThemeMode,
             accentPreset = accentPreset,
             accentCustomHex = accentCustomHex,
             idleEngineSoundEnabled = idleEngineSoundEnabled,
@@ -185,7 +171,6 @@ class ExhaustPreferencesRepository(
         val PREFERRED_DEVICE_KEY = stringPreferencesKey("preferred_device_key")
         val SAMSUNG_GUIDE_DISMISSED = booleanPreferencesKey("samsung_guide_dismissed")
         val ALLOW_USB_HEADSET_AS_EXTERNAL = booleanPreferencesKey("allow_usb_headset_as_external")
-        val COCKPIT_THEME_MODE = stringPreferencesKey("cockpit_theme_mode")
         val ACCENT_PRESET = stringPreferencesKey("cockpit_accent_preset")
         val ACCENT_CUSTOM_HEX = stringPreferencesKey("cockpit_accent_custom_hex")
         val IDLE_ENGINE_SOUND_ENABLED = booleanPreferencesKey("idle_engine_sound_enabled")

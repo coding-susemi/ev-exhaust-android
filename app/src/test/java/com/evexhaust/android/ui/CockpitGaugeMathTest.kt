@@ -148,17 +148,14 @@ class CockpitGaugeMathTest {
         assertTrue("rot=$rot", rot >= 0f && rot < 360f)
         assertEquals(rot, gyroCounterRotationDeg(52f, 3800f), 1e-5f)
 
-        for (dark in listOf(true, false)) {
-            for (preset in CockpitAccentPreset.entries.filterNot { it == CockpitAccentPreset.CUSTOM }) {
-                val accent = resolveCockpitAccent(dark, preset, null).accent
-                val secondary = resolveGyroSecondaryColor(accent, dark)
-                assertNotEquals("$preset/$dark secondary must contrast accent", accent, secondary)
-                assertEquals(1f, secondary.alpha, 1e-4f)
-            }
+        for (preset in CockpitAccentPreset.entries) {
+            val accent = resolveCockpitAccent(preset, "#00FFCC").accent
+            val secondary = resolveGyroSecondaryColor(accent)
+            assertNotEquals("$preset secondary must contrast accent", accent, secondary)
+            assertEquals(1f, secondary.alpha, 1e-4f)
         }
-        val blueNight = resolveGyroSecondaryColor(Color(0xFF00E5FF), night = true)
-        val greenNight = resolveGyroSecondaryColor(Color(0xFFBAFF30), night = true)
-        assertNotEquals(blueNight, greenNight)
+        assertEquals(Color(0xFF3BF5C8), resolveGyroSecondaryColor(Color(0xFF00E5FF)))
+        assertEquals(Color(0xFF29D4FF), resolveGyroSecondaryColor(Color(0xFFBAFF30)))
     }
 
     @Test

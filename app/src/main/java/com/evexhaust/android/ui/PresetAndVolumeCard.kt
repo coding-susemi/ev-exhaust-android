@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,10 +18,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -34,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -41,10 +44,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -52,6 +57,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.LocaleList
@@ -65,9 +72,21 @@ import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.VolumeMode
 import com.evexhaust.android.R
 import com.evexhaust.android.storage.CockpitAccentPreset
-import com.evexhaust.android.storage.CockpitThemeMode
 import kotlin.math.roundToInt
 
+// The wide key's built-in status light occupies the outer tenth of the artwork.
+private const val MENU_KEY_CONTENT_FRACTION = 0.8f
+// Remap the key's copper highlights to lime without painting its transparent corners.
+private val illuminatedKey = ColorFilter.colorMatrix(
+    ColorMatrix(
+        floatArrayOf(
+            0.7f, 0f, 0.3f, 0f, 0f,
+            1f, 0f, 0f, 0f, 0f,
+            0f, 0f, 1f, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f,
+        ),
+    ),
+)
 private val koreanLocale = LocaleList("ko-KR")
 
 internal fun TextStyle.withKoreanPhraseWrap(): TextStyle = copy(
@@ -95,39 +114,143 @@ fun PresetAndVolumeCard(
     modifier: Modifier = Modifier,
 ) {
     LocalCockpitRecompositionObserver.current?.invoke("PresetAndVolumeCard")
-    Column(modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ExhaustPreset.entries.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    pair.forEach { preset ->
-                        val selected = presetSlice.activePreset == preset
-                        val wide = pair.size == 1
-                        val art = when {
-                            selected && wide -> R.drawable.cockpit_key_on_wide
-                            selected -> R.drawable.cockpit_key_on
-                            wide -> R.drawable.cockpit_metal_card_bg_wide
-                            else -> R.drawable.cockpit_metal_card_bg
-                        }
-                        Box(
-                            Modifier.weight(1f).height(60.dp)
-                                .semantics(mergeDescendants = true) {
-                                    this.selected = selected
-                                    contentDescription = preset.toKoreanTitle() + ", " + preset.toKoreanCaption()
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+    ) {
+        PresetSelector(presetSlice.activePreset, actions.onSelectPreset)
+        VolumeAndMuteRowCard(presetSlice, actions)
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun PresetSelector(active: ExhaustPreset, onSelect: (ExhaustPreset) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val selectorWidth = maxWidth
+        PresetKeycap(
+            preset = active,
+            modifier = Modifier
+                .testTag("preset_selector")
+                .semantics {
+                    contentDescription = "사운드 프리셋, ${active.toKoreanTitle()}"
+                    stateDescription = if (expanded) "펼쳐짐" else "접힘"
+                }
+                .clickable(role = Role.Button) { expanded = !expanded },
+            selector = true,
+            expanded = expanded,
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.width(selectorWidth),
+            shape = CockpitShapes.cutCard,
+            containerColor = colors.surface,
+            border = BorderStroke(CockpitSpacing.hairline, colors.outline),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CockpitSpacing.sm)
+                    .semantics { testTagsAsResourceId = true }
+                    .testTag("preset_menu")
+                    .selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+            ) {
+                ExhaustPreset.entries.forEach { preset ->
+                    val isActive = preset == active
+                    PresetKeycap(
+                        preset = preset,
+                        modifier = Modifier
+                            .testTag(DashboardTestTags.presetCardTag(preset))
+                            .semantics {
+                                contentDescription = "${preset.toKoreanTitle()}, ${preset.toKoreanCaption()}"
+                            }
+                            .selectable(selected = isActive, role = Role.RadioButton) {
+                                if (expanded) {
+                                    expanded = false
+                                    onSelect(preset)
                                 }
-                                .clickable(role = Role.RadioButton) { actions.onSelectPreset(preset) }
-                                .testTag(DashboardTestTags.presetCardTag(preset)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Image(painterResource(art), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
-                            KeyLabel(preset.toKoreanTitle(), Modifier.padding(horizontal = 23.dp))
-                        }
+                            },
+                        selected = isActive,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PresetKeycap(
+    preset: ExhaustPreset,
+    modifier: Modifier = Modifier,
+    selector: Boolean = false,
+    expanded: Boolean = false,
+    selected: Boolean = false,
+) {
+    val led = CockpitNightOledColorScheme.primary
+    val colors = MaterialTheme.colorScheme
+    val tag = when (preset) {
+        ExhaustPreset.SF_EV_TURBINE -> "TURBINE"
+        ExhaustPreset.SF_HYPER_ION -> "ION"
+        ExhaustPreset.SF_CYBER_PULSE -> "PULSE"
+        ExhaustPreset.SF_ORBITAL_WARP -> "WARP"
+        ExhaustPreset.SF_MECHA_SERVO -> "SERVO"
+        ExhaustPreset.SF_STEALTH_GLIDE -> "GLIDE"
+        ExhaustPreset.SF_HEAVY_GLIDER -> "HEAVY"
+    }
+    Box(
+        modifier.fillMaxWidth().height(CockpitSpacing.thumbTargetMin),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painterResource(if (selected) R.drawable.cockpit_key_on_wide else R.drawable.cockpit_metal_card_bg_wide),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.FillBounds,
+            colorFilter = if (selected) illuminatedKey else null,
+        )
+        Row(
+            modifier = if (selector) {
+                Modifier.fillMaxWidth().padding(horizontal = CockpitSpacing.xl)
+            } else {
+                Modifier.fillMaxWidth(MENU_KEY_CONTENT_FRACTION)
+            },
+            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (selector) {
+                Box(Modifier.size(CockpitSpacing.lg).background(colors.primaryContainer, CircleShape)
+                    .padding(CockpitSpacing.xs).background(led, CircleShape))
+            }
+            Text(
+                text = preset.toKoreanTitle(),
+                modifier = Modifier.weight(1f),
+                color = colors.onSurface,
+                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
+                autoSize = TextAutoSize.StepBased(11.sp, 16.sp),
+                maxLines = 1,
+            )
+            Text(
+                text = tag,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selector || selected) led else colors.onSurfaceVariant,
+                maxLines = 1,
+            )
+            if (selector) {
+                Canvas(Modifier.size(CockpitSpacing.lg, CockpitSpacing.sm)) {
+                    rotate(if (expanded) 180f else 0f) {
+                        drawPath(Path().apply {
+                            lineTo(size.width, 0f)
+                            lineTo(center.x, size.height)
+                            close()
+                        }, led)
                     }
                 }
             }
         }
-        VolumeAndMuteRowCard(presetSlice, actions)
-        IdleEngineSoundRowCard(presetSlice, actions)
     }
 }
 
@@ -141,14 +264,38 @@ private fun KeyLabel(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Indicator(on: Boolean) {
-    val light = if (on) Color(0xFFFF802B) else Color(0xFF588598)
-    Box(
-        Modifier.size(32.dp, 18.dp).background(light.copy(alpha = 0.12f), CircleShape)
-            .border(1.dp, light, CircleShape).padding(3.dp),
-        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Box(Modifier.size(12.dp).background(light, CircleShape))
+private fun SpeakerIcon(muted: Boolean) {
+    val ink = if (muted) MaterialTheme.colorScheme.error else CockpitNightOledColorScheme.primary
+    Canvas(Modifier.size(CockpitSpacing.xl)) {
+        val unit = size.minDimension / 24f
+        fun point(x: Float, y: Float) = Offset(x * unit, y * unit)
+        val speaker = Path().apply {
+            moveTo(unit, 8 * unit)
+            lineTo(6 * unit, 8 * unit)
+            lineTo(12 * unit, 3 * unit)
+            lineTo(12 * unit, 21 * unit)
+            lineTo(6 * unit, 16 * unit)
+            lineTo(unit, 16 * unit)
+            close()
+        }
+        drawPath(speaker, ink)
+        if (muted) {
+            drawLine(ink, point(16f, 9f), point(22f, 15f), 2 * unit, StrokeCap.Round)
+            drawLine(ink, point(16f, 15f), point(22f, 9f), 2 * unit, StrokeCap.Round)
+        } else {
+            val waves = Stroke(width = 2 * unit, cap = StrokeCap.Round)
+            for (radius in listOf(6f, 10f)) {
+                drawArc(
+                    color = ink,
+                    startAngle = -48f,
+                    sweepAngle = 96f,
+                    useCenter = false,
+                    topLeft = point(12 - radius, 12 - radius),
+                    size = Size(2 * radius * unit, 2 * radius * unit),
+                    style = waves,
+                )
+            }
+        }
     }
 }
 
@@ -159,34 +306,32 @@ internal fun VolumeAndMuteRowCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val night = colors.background.luminance() < 0.5f
     val volume = presetSlice.activeVolume.coerceIn(0f, 1f)
     val muted = presetSlice.isUserMuted
-    val rail = if (night) Color(0xFF648A9D) else Color(0xFF354D60)
-    val fill = if (muted) rail else resolveGyroSecondaryColor(LocalCockpitExtendedColors.current.accent, night)
-    val pointer = if (night) Color(0xFFFF8329) else Color(0xFFA84300)
+    val rail = colors.outline
+    val fill = if (muted) colors.onSurfaceVariant else resolveGyroSecondaryColor(LocalCockpitExtendedColors.current.accent)
+    val pointer = colors.tertiary
     Row(
-        modifier.fillMaxWidth().testTag(DashboardTestTags.VOLUME_MUTE_ROW),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        modifier.fillMaxWidth().height(CockpitSpacing.thumbTargetMin).testTag(DashboardTestTags.VOLUME_MUTE_ROW),
+        horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.width(114.dp).height(56.dp).testTag(DashboardTestTags.MUTE_BUTTON)
+            Modifier.size(CockpitSpacing.thumbTargetMin)
+                .testTag(DashboardTestTags.MUTE_BUTTON)
+                .semantics { contentDescription = if (muted) "음소거 해제" else "음소거" }
                 .clickable(role = Role.Button, onClick = actions.onToggleMute),
             contentAlignment = Alignment.Center,
         ) {
             Image(painterResource(R.drawable.cockpit_mute), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
-            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Indicator(muted)
-                KeyLabel(if (muted) "음소거 해제" else "음소거")
-            }
+            SpeakerIcon(muted)
         }
-        Box(Modifier.weight(1f).height(56.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             val sliderState = remember { SliderState(value = volume) }
             sliderState.value = volume
             Slider(
                 state = sliderState, onValueChange = actions.onVolumeChange,
-                modifier = Modifier.fillMaxWidth().height(48.dp).semantics { contentDescription = "출력 볼륨" }
+                modifier = Modifier.fillMaxWidth().height(CockpitSpacing.controlTargetMin).semantics { contentDescription = "출력 볼륨" }
                     .testTag(DashboardTestTags.VOLUME_SLIDER),
                 thumb = {
                     Canvas(Modifier.size(9.dp, 24.dp)) {
@@ -214,41 +359,55 @@ internal fun VolumeAndMuteRowCard(
                     }
                 },
             )
-            Text("AUDIO VOLUME", Modifier.align(Alignment.BottomCenter), color = colors.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall, autoSize = TextAutoSize.StepBased(7.sp, 10.sp), maxLines = 1)
         }
-        Text("${(volume * 100f).roundToInt()}%", Modifier.width(44.dp).testTag(DashboardTestTags.VOLUME_PERCENT_TEXT),
-            style = MaterialTheme.typography.labelLarge.withTabularNumerals(), color = colors.onSurface,
-            autoSize = TextAutoSize.StepBased(9.sp, 15.sp), textAlign = TextAlign.Center, maxLines = 1)
+        Text(
+            text = "${(volume * 100f).roundToInt()}%",
+            modifier = Modifier.width(CockpitSpacing.thumbTargetMin).testTag(DashboardTestTags.VOLUME_PERCENT_TEXT),
+            style = MaterialTheme.typography.labelLarge.withTabularNumerals(),
+            color = colors.onSurface,
+            autoSize = TextAutoSize.StepBased(11.sp, 15.sp),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
     }
 }
 
 @Composable
-internal fun IdleEngineSoundRowCard(
-    presetSlice: PresetAndTuningSlice,
+internal fun ChimeButton(
+    slice: PresetAndTuningSlice,
     actions: DashboardActions,
     modifier: Modifier = Modifier,
 ) {
-    val enabled = presetSlice.idleEngineSoundEnabled
-    Box(modifier.fillMaxWidth().height(56.dp).testTag(DashboardTestTags.IDLE_ENGINE_ROW)) {
-        Image(painterResource(R.drawable.cockpit_idle_wide), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
-        Row(
-            Modifier.matchParentSize().testTag(DashboardTestTags.IDLE_ENGINE_SOUND_SWITCH)
-                .semantics { contentDescription = "정차 아이들 엔진음" }
-                .toggleable(enabled, role = Role.Switch, onValueChange = actions.onToggleIdleEngineSound),
-            horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Indicator(enabled)
-            KeyLabel(if (enabled) "정차 아이들 ON" else "정차 아이들 OFF")
-        }
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(CockpitSpacing.thumbTargetMin)
+            .testTag(DashboardTestTags.CHIME_BUTTON)
+            .clickable(enabled = slice.isChimeEnabled, role = Role.Button, onClick = actions.onTriggerChime),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.cockpit_metal_card_bg),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.FillBounds,
+            alpha = if (slice.isChimeEnabled) 1f else 0.45f,
+        )
+        Text(
+            text = "양해 알림(\"띠-링\")",
+            modifier = Modifier.padding(horizontal = CockpitSpacing.md),
+            style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
+            color = if (slice.isChimeEnabled) colors.onSurface else colors.onSurfaceVariant,
+            autoSize = TextAutoSize.StepBased(11.sp, 15.sp),
+            maxLines = 1,
+        )
     }
 }
 
 @Composable
 internal fun SecondaryAudioAndStyleCard(
     presetSlice: PresetAndTuningSlice,
-    activeCockpitThemeMode: CockpitThemeMode,
     actions: DashboardActions,
     modifier: Modifier = Modifier,
 ) {
@@ -268,54 +427,11 @@ internal fun SecondaryAudioAndStyleCard(
                 .padding(CockpitSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
         ) {
-            Box(
-                Modifier.fillMaxWidth().height(56.dp).testTag(DashboardTestTags.CHIME_BUTTON)
-                    .clickable(enabled = presetSlice.isChimeEnabled, role = Role.Button, onClick = actions.onTriggerChime),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(painterResource(R.drawable.cockpit_metal_card_bg_wide), null, Modifier.matchParentSize(),
-                    contentScale = ContentScale.FillBounds, alpha = if (presetSlice.isChimeEnabled) 1f else 0.45f)
-                Text(
-                    text = "양해 알림(\"띠-링\")",
-                    style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
-                    color = if (presetSlice.isChimeEnabled) Color.White else colors.onSurfaceVariant,
-                )
-            }
+            AccentColorSelector(presetSlice = presetSlice, actions = actions)
 
             HorizontalDivider(thickness = CockpitSpacing.hairline, color = colors.outlineVariant)
 
             AudioTuningOptions(presetSlice = presetSlice, actions = actions)
-
-            HorizontalDivider(thickness = CockpitSpacing.hairline, color = colors.outlineVariant)
-
-            Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm)) {
-                Text(
-                    text = "화면 테마",
-                    style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
-                    color = colors.onSurface,
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectableGroup()
-                        .testTag(DashboardTestTags.THEME_MODE_SELECTOR),
-                    horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-                ) {
-                    CockpitThemeMode.entries.forEach { mode ->
-                        ModeOptionButton(
-                            label = mode.toKoreanShortLabel(),
-                            selected = activeCockpitThemeMode == mode,
-                            testTag = DashboardTestTags.themeModeButtonTag(mode),
-                            onClick = { actions.onSelectCockpitThemeMode(mode) },
-                            modifier = Modifier.weight(if (mode == CockpitThemeMode.SYSTEM) 0.55f else 1f),
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(thickness = CockpitSpacing.hairline, color = colors.outlineVariant)
-
-            AccentColorSelector(presetSlice = presetSlice, actions = actions)
         }
     }
 }
@@ -328,11 +444,6 @@ private fun AudioTuningOptions(
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm)) {
         Text("오디오 조정", style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(), color = colors.onSurface)
-        Text(
-            text = "주간·야간은 음량만 바꾸며 화면 테마와는 별개입니다.",
-            style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
-            color = colors.onSurfaceVariant,
-        )
         Row(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
@@ -376,7 +487,6 @@ private fun AccentColorSelector(
     actions: DashboardActions,
 ) {
     val colors = MaterialTheme.colorScheme
-    val darkTheme = colors.background.luminance() < 0.5f
     val custom = CockpitAccentPreset.CUSTOM
     Column(
         modifier = Modifier.fillMaxWidth().testTag(DashboardTestTags.ACCENT_COLOR_SELECTOR).selectableGroup(),
@@ -384,7 +494,7 @@ private fun AccentColorSelector(
     ) {
         Text("강조 컬러", style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(), color = colors.onSurface)
         Text(
-            text = "주행 정지 버튼과 60 km/h 피크 표시의 색은 바뀌지 않습니다.",
+            text = "정지 안내와 60 km/h 피크 표시의 색은 바뀌지 않습니다.",
             style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
             color = colors.onSurfaceVariant,
         )
@@ -395,7 +505,7 @@ private fun AccentColorSelector(
             CockpitAccentPreset.entries.filterNot { it == custom }.forEach { preset ->
                 AccentSwatch(
                     preset = preset,
-                    accent = resolveCockpitAccent(darkTheme, preset, null),
+                    accent = resolveCockpitAccent(preset, null),
                     isSelected = presetSlice.accentPreset == preset,
                     onClick = { actions.onSelectAccentPreset(preset) },
                     modifier = Modifier.weight(1f),
@@ -409,7 +519,7 @@ private fun AccentColorSelector(
         ) {
             AccentSwatch(
                 preset = custom,
-                accent = resolveCockpitAccent(darkTheme, custom, presetSlice.accentCustomHex),
+                accent = resolveCockpitAccent(custom, presetSlice.accentCustomHex),
                 isSelected = presetSlice.accentPreset == custom,
                 onClick = { actions.onSelectAccentPreset(custom) },
             )

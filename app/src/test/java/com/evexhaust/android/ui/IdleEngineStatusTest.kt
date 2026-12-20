@@ -71,7 +71,7 @@ class IdleEnginePillTest {
     fun motionPillOnlyReplacesStoppedMutedWhenIdleIsAudible() {
         val telemetry = mutableStateOf(idleSlice())
         composeRule.setContent {
-            EvExhaustTheme { TelemetryHeroCard(telemetry) }
+            EvExhaustTheme { TelemetryStatus(telemetry, simulator = false) {} }
         }
         val pill = composeRule.onNodeWithTag(DashboardTestTags.MOTION_STATE_PILL)
         pill.assertTextEquals("정차 아이들")

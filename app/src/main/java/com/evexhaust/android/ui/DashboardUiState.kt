@@ -18,7 +18,6 @@ import com.evexhaust.android.session.RideMode
 import com.evexhaust.android.session.RideUiTelemetry
 import com.evexhaust.android.session.SessionError
 import com.evexhaust.android.storage.CockpitAccentPreset
-import com.evexhaust.android.storage.CockpitThemeMode
 import com.evexhaust.android.storage.ExhaustPreferences
 
 internal val LocalCockpitRecompositionObserver = staticCompositionLocalOf<((String) -> Unit)?> { null }
@@ -102,9 +101,6 @@ data class RiderDashboardUiState(
     val activeHighSpeedTaper: HighSpeedTaperMode
         get() = preferences.highSpeedTaper
 
-    val activeCockpitThemeMode: CockpitThemeMode
-        get() = preferences.cockpitThemeMode
-
     val activeAccentPreset: CockpitAccentPreset
         get() = preferences.accentPreset
 
@@ -151,7 +147,7 @@ data class PresetAndTuningSlice(
     val activeVolumeMode: VolumeMode = VolumeMode.DAY,
     val activeVolume: Float = 0.8f,
     val activeHighSpeedTaper: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
-    val accentPreset: CockpitAccentPreset = CockpitAccentPreset.NEON_GREEN,
+    val accentPreset: CockpitAccentPreset = ExhaustPreferences.DEFAULT_ACCENT_PRESET,
     val accentCustomHex: String? = null,
     val idleEngineSoundEnabled: Boolean = false,
     val isUserMuted: Boolean = false,
@@ -269,7 +265,6 @@ data class DashboardActions(
     val onOpenSoundSettings: () -> Unit = {},
     val onToggleSamsungGuide: () -> Unit = {},
     val onSwitchToSimulatorFromBanner: () -> Unit = {},
-    val onSelectCockpitThemeMode: (CockpitThemeMode) -> Unit = {},
     val onSelectAccentPreset: (CockpitAccentPreset) -> Unit = {},
     val onSelectAccentCustomHex: (String?) -> Unit = {},
     val onToggleSimulatorPanel: () -> Unit = {},
@@ -277,7 +272,8 @@ data class DashboardActions(
 )
 
 object DashboardTestTags {
-    const val SCROLL_CONTAINER = "dashboard_scroll_container"
+    const val SETTINGS_BUTTON = "settings_button"
+    const val CLOSE_SETTINGS = "close_settings"
     const val GPS_PERMISSION_BANNER = "gps_permission_banner"
     const val GPS_PERMISSION_REQUEST_BUTTON = "gps_permission_request_button"
     const val BANNER_SWITCH_SIMULATOR_BUTTON = "banner_switch_simulator_button"
@@ -318,7 +314,6 @@ object DashboardTestTags {
     const val SAMSUNG_GUIDE_CONTENT = "samsung_guide_content"
     const val OPEN_SOUND_SETTINGS_BUTTON = "open_sound_settings_button"
 
-    const val THEME_MODE_SELECTOR = "theme_mode_selector"
     const val COCKPIT_GAUGE_CANVAS = "cockpit_gauge_canvas"
     const val ACTIVE_PRESET_BADGE = "active_preset_badge"
     const val RIDER_ACTION_DOCK = "rider_action_dock"
@@ -337,14 +332,7 @@ object DashboardTestTags {
     fun presetCardTag(preset: ExhaustPreset): String = "preset_${preset.name}"
     fun taperChipTag(mode: HighSpeedTaperMode): String = "taper_${mode.name}"
     fun outputDeviceChipTag(deviceId: Int): String = "output_device_$deviceId"
-    fun themeModeButtonTag(mode: CockpitThemeMode): String = "theme_mode_${mode.name}"
     fun accentSwatchTag(preset: CockpitAccentPreset): String = "accent_swatch_${preset.name}"
-}
-
-fun CockpitThemeMode.toKoreanShortLabel(): String = when (this) {
-    CockpitThemeMode.NIGHT_OLED -> "화면 야간"
-    CockpitThemeMode.DAY_HIGH_CONTRAST -> "화면 고대비"
-    CockpitThemeMode.SYSTEM -> "자동"
 }
 
 fun MotionState.toKoreanLabel(): String = when (this) {

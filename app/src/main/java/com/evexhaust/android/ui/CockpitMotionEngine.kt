@@ -26,6 +26,7 @@ import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 
+internal const val COCKPIT_INTRO_DURATION_MS = 1_000
 internal const val IGNITION_STARTUP_DURATION_MS = 550
 internal const val IGNITION_SHUTDOWN_DURATION_MS = 350
 internal const val STANDBY_BREATHE_PERIOD_SEC = 2.6f
@@ -36,6 +37,24 @@ internal const val VU_PEAK_DECAY_PER_SEC = 0.55f
 internal const val MAX_MOTION_FRAME_DT_SEC = 0.05f
 
 internal val LocalCockpitReducedMotionOverride = staticCompositionLocalOf<Boolean?> { null }
+
+internal data class CockpitIntroSample(
+    val carbonAlpha: Float,
+    val bezelAlpha: Float,
+    val sweepFraction: Float,
+    val lockIn: Float,
+)
+
+internal fun evaluateCockpitIntro(fraction: Float): CockpitIntroSample {
+    val f = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 1f
+    fun phase(start: Float, end: Float) = ((f - start) / (end - start)).coerceIn(0f, 1f)
+    return CockpitIntroSample(
+        carbonAlpha = phase(0f, 0.14f),
+        bezelAlpha = phase(0.10f, 0.25f),
+        sweepFraction = phase(0.22f, 0.86f),
+        lockIn = phase(0.48f, 0.76f),
+    )
+}
 
 internal enum class IgnitionCeremonyPhase {
     NONE,

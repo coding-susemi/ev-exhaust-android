@@ -87,6 +87,7 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(DashboardTestTags.TELEMETRY_HERO_CARD).assertIsDisplayed()
+            composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
             composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
 
             composeRule.onNodeWithTag(DashboardTestTags.OPEN_SOUND_SETTINGS_BUTTON)
@@ -111,6 +112,7 @@ class MainActivityTest {
 
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             composeRule.waitForIdle()
+            composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
             composeRule.onNodeWithTag(DashboardTestTags.outputDeviceChipTag(41))
                 .performScrollTo()
                 .assertIsDisplayed()
@@ -133,7 +135,7 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
-                .performScrollTo()
+                .assertIsDisplayed()
                 .performClick()
             composeRule.waitForIdle()
 
@@ -147,11 +149,13 @@ class MainActivityTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(DashboardTestTags.GPS_PERMISSION_BANNER).assertDoesNotExist()
 
+            composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
             composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON)
                 .performScrollTo()
                 .performClick()
+            composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).performClick()
             composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
-                .performScrollTo()
+                .assertIsDisplayed()
                 .performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(DashboardTestTags.GPS_PERMISSION_BANNER)
@@ -174,6 +178,7 @@ class MainActivityTest {
 
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.waitForIdle()
+            composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
             composeRule.onNodeWithTag(DashboardTestTags.outputDeviceChipTag(45)).assertDoesNotExist()
 
             composeRule.onNodeWithTag(DashboardTestTags.USB_HEADSET_TOGGLE_SWITCH)

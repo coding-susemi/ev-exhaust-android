@@ -18,7 +18,6 @@ import com.evexhaust.android.session.RideMode
 import com.evexhaust.android.session.RideUiTelemetry
 import com.evexhaust.android.session.SessionError
 import com.evexhaust.android.storage.CockpitAccentPreset
-import com.evexhaust.android.storage.CockpitThemeMode
 import com.evexhaust.android.storage.ExhaustPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -327,11 +326,6 @@ class EvExhaustViewModel(
     fun onHighSpeedTaperChange(mode: HighSpeedTaperMode) {
         updateAudioPreferences { copy(highSpeedTaper = mode) }
         viewModelScope.launch { container.preferencesRepository.setHighSpeedTaper(mode) }
-    }
-
-    fun onSelectCockpitThemeMode(mode: CockpitThemeMode) {
-        latestPreferences.update { it.copy(cockpitThemeMode = mode) }
-        viewModelScope.launch { container.preferencesRepository.setCockpitThemeMode(mode) }
     }
 
     fun onSelectAccentPreset(preset: CockpitAccentPreset) {

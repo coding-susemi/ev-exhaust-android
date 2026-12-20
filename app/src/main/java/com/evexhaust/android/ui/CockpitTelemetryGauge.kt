@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
@@ -199,7 +198,7 @@ internal fun turbineVaneEndpoints(
     return outer to inner
 }
 
-internal fun resolveGyroSecondaryColor(accent: Color, night: Boolean): Color {
+internal fun resolveGyroSecondaryColor(accent: Color): Color {
     val maxC = max(accent.red, max(accent.green, accent.blue))
     val minC = min(accent.red, min(accent.green, accent.blue))
     val delta = maxC - minC
@@ -211,11 +210,7 @@ internal fun resolveGyroSecondaryColor(accent: Color, night: Boolean): Color {
     }.let { if (it < 0f) it + 360f else it }
 
     val isCyanLike = hue in 165f..225f
-    return if (night) {
-        if (isCyanLike) Color(0xFF3BF5C8) else Color(0xFF29D4FF)
-    } else {
-        if (isCyanLike) Color(0xFF006B58) else Color(0xFF006A86)
-    }
+    return if (isCyanLike) Color(0xFF3BF5C8) else Color(0xFF29D4FF)
 }
 
 internal fun computeThrottleMeterLevel(
@@ -300,9 +295,8 @@ internal fun CockpitTelemetryGauge(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalCockpitExtendedColors.current
-    val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val accent = colors.bezelAccent
-    val cyan = resolveGyroSecondaryColor(accent, night = true)
+    val cyan = resolveGyroSecondaryColor(accent)
     val bezel = painterResource(R.drawable.cockpit_gauge_bezel)
     Spacer(
         modifier = modifier
@@ -350,10 +344,8 @@ internal fun CockpitTelemetryGauge(
                     val sweep = GAUGE_SWEEP_ANGLE * progress
                     drawLayer(rim)
                     if (sweep > 0f) {
-                        if (night) {
-                            glow.alpha = (105 * if (reduced) 1f else motionState.springGlow).roundToInt()
-                            drawIntoCanvas { it.nativeCanvas.drawArc(arcRect, GAUGE_START_ANGLE, sweep, false, glow) }
-                        }
+                        glow.alpha = (105 * if (reduced) 1f else motionState.springGlow).roundToInt()
+                        drawIntoCanvas { it.nativeCanvas.drawArc(arcRect, GAUGE_START_ANGLE, sweep, false, glow) }
                         // Same 30 degree breaks as the exposed copper track, with a short first and last cell.
                         for (i in 0..9) {
                             val from = max(0f, i * 30f - 14.4f)
@@ -400,7 +392,6 @@ internal fun VerticalMicroMeter(
     level: Float,
     activeColor: Color,
     peakColor: Color,
-    night: Boolean,
     meterHeight: Dp,
     testTag: String,
     semanticDescription: String,
@@ -411,7 +402,7 @@ internal fun VerticalMicroMeter(
     showPeakHoldCap: Boolean = false,
 ) {
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val rail = if (night) Color(0xFF547485) else Color(0xFF394F5B)
+    val rail = Color(0xFF547485)
     val left = headerTag == "THROTTLE"
     val count = 32
     val height = meterHeight * 0.425f
@@ -425,7 +416,7 @@ internal fun VerticalMicroMeter(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(footerTag, style = caption.withTabularNumerals(), color = if (night && level > 0f) activeColor else labelColor,
+        Text(footerTag, style = caption.withTabularNumerals(), color = if (level > 0f) activeColor else labelColor,
             maxLines = 1, autoSize = TextAutoSize.StepBased(6.sp, 8.sp))
         Spacer(
             Modifier.width(width).height(height).drawWithCache {
@@ -436,14 +427,14 @@ internal fun VerticalMicroMeter(
                 val cell = Size(size.width - 2 * inset, step * 0.7f)
                 val side = if (left) 1f else -1f
                 val x = if (left) size.width + inset else -inset
-                val track = if (night) Color(0xFF101C27) else Color(0xFFE4EBF0)
+                val track = Color(0xFF101C27)
                 val glow = createNeonBloomPaint(activeColor, cell.width, 3.dp.toPx())
                 onDrawBehind {
                     drawRoundRect(track, cornerRadius = corner)
                     drawRoundRect(rail, cornerRadius = corner, style = frame)
                     val lit = activeVerticalMeterSegments(levelProvider(), count)
                     val peak = if (showPeakHoldCap) vuPeakCapSegmentIndex(peakLevelProvider(), count) else null
-                    if (night && lit > 0) drawIntoCanvas {
+                    if (lit > 0) drawIntoCanvas {
                         glow.alpha = 85
                         it.nativeCanvas.drawLine(center.x, size.height - step, center.x, size.height - step * lit, glow)
                     }

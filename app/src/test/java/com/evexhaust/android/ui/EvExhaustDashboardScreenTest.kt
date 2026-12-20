@@ -33,7 +33,7 @@ import com.evexhaust.android.audio.AudioRoutingState
 import com.evexhaust.android.audio.RouteVerificationState
 import com.evexhaust.android.session.RideMode
 import com.evexhaust.android.session.RideUiTelemetry
-import com.evexhaust.android.storage.CockpitThemeMode
+import com.evexhaust.android.storage.CockpitAccentPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -80,7 +80,7 @@ class EvExhaustDashboardScreenTest {
         var tunnelToggled: Boolean? = null
         var selectedPreset: ExhaustPreset? = null
         var selectedVolumeMode: VolumeMode? = null
-        var selectedTheme: CockpitThemeMode? = null
+        var selectedAccent: CockpitAccentPreset? = null
         var selectedTaper: HighSpeedTaperMode? = null
         var chimeCount = 0
         var soundSettingsCount = 0
@@ -111,9 +111,9 @@ class EvExhaustDashboardScreenTest {
                             selectedVolumeMode = vm
                             state = state.copy(preferences = state.preferences.copy(volumeMode = vm))
                         },
-                        onSelectCockpitThemeMode = { mode ->
-                            selectedTheme = mode
-                            state = state.copy(preferences = state.preferences.copy(cockpitThemeMode = mode))
+                        onSelectAccentPreset = { accent ->
+                            selectedAccent = accent
+                            state = state.copy(preferences = state.preferences.copy(accentPreset = accent))
                         },
                         onHighSpeedTaperChange = { taper ->
                             selectedTaper = taper
@@ -134,13 +134,17 @@ class EvExhaustDashboardScreenTest {
         composeRule.onNodeWithTag(DashboardTestTags.MOTION_STATE_PILL)
             .assertTextContains("정지 음소거")
         composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON)
-            .performScrollTo()
+            .assertIsDisplayed()
             .assertIsEnabled()
             .assertTextContains("양해 알림(\"띠-링\")")
             .performClick()
         assertEquals(1, chimeCount)
 
         // Switch to Simulator -> preview switch appears OFF by default; move slider & tap controls.
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertIsSelected()
+        composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON)
             .performScrollTo()
             .assertTextContains("실내 시뮬레이터")
@@ -167,12 +171,15 @@ class EvExhaustDashboardScreenTest {
         assertEquals(true, tunnelToggled)
 
         // Select Mecha Servo Drive preset, Night (-5dB) volume mode, and Standard taper.
+        composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).performClick()
+        composeRule.onNodeWithTag("preset_selector").performClick()
         composeRule.onNodeWithTag(DashboardTestTags.presetCardTag(ExhaustPreset.SF_MECHA_SERVO))
             .performScrollTo()
             .assertTextContains("메카 서보 드라이브")
             .performClick()
         assertEquals(ExhaustPreset.SF_MECHA_SERVO, selectedPreset)
 
+        composeRule.onNodeWithTag("preset_selector").assertTextContains("메카 서보 드라이브").performClick()
         composeRule.onNodeWithTag(DashboardTestTags.presetCardTag(ExhaustPreset.SF_HEAVY_GLIDER))
             .performScrollTo()
             .assertIsDisplayed()
@@ -180,24 +187,25 @@ class EvExhaustDashboardScreenTest {
             .performClick()
         assertEquals(ExhaustPreset.SF_HEAVY_GLIDER, selectedPreset)
 
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
         composeRule.onNodeWithTag(DashboardTestTags.VOLUME_MODE_NIGHT_BUTTON)
             .performScrollTo()
             .assertTextContains("야간(-5dB)")
             .performClick()
         assertEquals(VolumeMode.NIGHT, selectedVolumeMode)
 
-        CockpitThemeMode.entries.forEach { mode ->
-            val button = composeRule.onNodeWithTag(DashboardTestTags.themeModeButtonTag(mode))
-                .assert(hasAnyAncestor(hasTestTag(DashboardTestTags.THEME_MODE_SELECTOR)))
+        composeRule.onNodeWithTag("theme_mode_selector").assertDoesNotExist()
+        CockpitAccentPreset.entries.forEach { accent ->
+            val button = composeRule.onNodeWithTag(DashboardTestTags.accentSwatchTag(accent))
+                .assert(hasAnyAncestor(hasTestTag(DashboardTestTags.ACCENT_COLOR_SELECTOR)))
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
-                .assertTextContains(mode.toKoreanShortLabel())
             assertTrue(button.getUnclippedBoundsInRoot().height >= 48.dp)
         }
-        composeRule.onNodeWithTag(DashboardTestTags.themeModeButtonTag(CockpitThemeMode.SYSTEM))
+        composeRule.onNodeWithTag(DashboardTestTags.accentSwatchTag(CockpitAccentPreset.CYBER_BLUE))
             .performScrollTo()
             .performClick()
             .assertIsSelected()
-        assertEquals(CockpitThemeMode.SYSTEM, selectedTheme)
+        assertEquals(CockpitAccentPreset.CYBER_BLUE, selectedAccent)
         assertEquals(VolumeMode.NIGHT, state.activeVolumeMode)
         composeRule.onNodeWithTag(DashboardTestTags.VOLUME_MODE_NIGHT_BUTTON).assertIsSelected()
 
@@ -224,7 +232,7 @@ class EvExhaustDashboardScreenTest {
     }
 
     @Test
-    fun sevenPresetsUsePairedRowsAndFullWidthFinalCardAndDispatchInOrder() {
+    fun sevenPresetsUseFullWidthMenuKeysAndCloseAfterEverySelection() {
         var state by mutableStateOf(RiderDashboardUiState())
         val selected = mutableListOf<ExhaustPreset>()
         composeRule.setContent {
@@ -239,26 +247,29 @@ class EvExhaustDashboardScreenTest {
             }
         }
         fun card(preset: ExhaustPreset) = composeRule.onNodeWithTag(DashboardTestTags.presetCardTag(preset))
+        val selector = composeRule.onNodeWithTag("preset_selector")
+        composeRule.onNodeWithTag("preset_menu").assertDoesNotExist()
+        selector.assertIsDisplayed().performClick()
         val bounds = ExhaustPreset.entries.map { preset ->
-            val rect = card(preset).assertTextContains(preset.toKoreanTitle()).getUnclippedBoundsInRoot()
+            val rect = card(preset).assertTextContains(preset.toKoreanTitle())
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .getUnclippedBoundsInRoot()
             assertTrue("$preset: $rect", rect.height >= 56.dp)
             rect
         }
-        val rows = bounds.chunked(2)
-        assertEquals(4, rows.size)
-        rows.dropLast(1).forEach { (left, right) ->
-            assertEquals(left.top, right.top)
-            assertEquals(left.height, right.height)
-            assertTrue(left.right < right.left)
+        assertEquals(7, bounds.size)
+        bounds.zipWithNext().forEach { (above, below) ->
+            assertEquals(above.left, below.left)
+            assertEquals(above.right, below.right)
+            assertTrue(above.bottom < below.top)
         }
-        rows.zipWithNext().forEach { (above, below) -> assertTrue(above.first().bottom < below.first().top) }
-        val glider = rows.last().single()
-        assertEquals(bounds[0].left, glider.left)
-        assertEquals(bounds[1].right, glider.right)
-
-        val sequence = listOf(ExhaustPreset.SF_EV_TURBINE, ExhaustPreset.SF_HYPER_ION, ExhaustPreset.SF_CYBER_PULSE)
-        card(sequence.last()).performScrollTo()
-        sequence.forEach { card(it).performClick() }
+        val sequence = ExhaustPreset.entries
+        sequence.forEach {
+            card(it).performScrollTo().assertIsDisplayed().performClick()
+            composeRule.onNodeWithTag("preset_menu").assertDoesNotExist()
+            selector.assertTextContains(it.toKoreanTitle()).performClick()
+            card(it).assertIsSelected()
+        }
         assertEquals(sequence, selected)
         card(sequence.last()).assertIsSelected()
     }

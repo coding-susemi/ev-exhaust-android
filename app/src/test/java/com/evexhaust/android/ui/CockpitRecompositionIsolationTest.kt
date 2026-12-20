@@ -24,7 +24,7 @@ class CockpitRecompositionIsolationTest {
     @Test
     fun telemetryAt50HzUpdatesSpeedWithoutRecomposingSetupOrDock() {
         val counts = mutableMapOf<String, Int>()
-        val observed = listOf("PresetAndVolumeCard", "AudioRoutingSamsungCard")
+        val observed = listOf("PresetAndVolumeCard", "GaugeControls")
         val shell = RiderDashboardUiState(telemetry = RideUiTelemetry(isRunning = true))
         val telemetryState = mutableStateOf(CockpitTelemetrySlice(isRunning = true))
         composeRule.setContent {
@@ -41,6 +41,7 @@ class CockpitRecompositionIsolationTest {
         speed.assertTextContains("0.0")
         composeRule.runOnIdle {
             assertTrue("Missing observer: $counts", counts.keys.containsAll(observed))
+            assertTrue("Settings must be closed", "AudioRoutingSamsungCard" !in counts)
             counts.clear()
         }
 
@@ -61,7 +62,7 @@ class CockpitRecompositionIsolationTest {
         composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).assertExists()
         composeRule.onNodeWithTag(DashboardTestTags.RIDER_ACTION_DOCK).assertDoesNotExist()
         composeRule.runOnIdle {
-            observed.forEach { tag ->
+            (observed + "AudioRoutingSamsungCard").forEach { tag ->
                 val count = counts[tag] ?: 0
                 println("$tag post-initial recompositions=$count")
                 assertTrue("$tag recomposed $count times", count <= 1)

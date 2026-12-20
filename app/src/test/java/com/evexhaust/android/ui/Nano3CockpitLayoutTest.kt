@@ -22,7 +22,8 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -52,7 +53,7 @@ class Nano3CockpitLayoutTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun twoBottomControlRowsAndTapGaugeIgnitionAreAlignedAndActionable() {
+    fun clusterIdleAndInlineVolumeAreAlignedAndActionableWithoutScrolling() {
         var state by mutableStateOf(
             RiderDashboardUiState(
                 telemetry = RideUiTelemetry(isRunning = false, isUserMuted = false),
@@ -147,6 +148,9 @@ class Nano3CockpitLayoutTest {
         val idleRowNode = composeRule.onNodeWithTag(DashboardTestTags.IDLE_ENGINE_ROW)
         val idleSwitchNode = composeRule.onNodeWithTag(DashboardTestTags.IDLE_ENGINE_SOUND_SWITCH)
             .assert(hasAnyAncestor(hasTestTag(DashboardTestTags.IDLE_ENGINE_ROW)))
+            .assert(hasAnyAncestor(hasTestTag(DashboardTestTags.TELEMETRY_HERO_CARD)))
+            .assertContentDescriptionEquals("정차 아이들")
+            .assertIsOff()
         val idleRowBounds = idleRowNode.getUnclippedBoundsInRoot()
         val idleSwitchBounds = idleSwitchNode.getUnclippedBoundsInRoot()
 
@@ -156,14 +160,18 @@ class Nano3CockpitLayoutTest {
         assertTrue("Mute and slider must share 1 row: $muteBounds vs $sliderBounds", abs(muteCenterY - sliderCenterY) <= 10f)
         assertTrue("Percent and slider must share 1 row: $pctBounds vs $sliderBounds", abs(pctCenterY - sliderCenterY) <= 10f)
         assertTrue("Horizontal order mute -> slider -> pct", muteBounds.right <= sliderBounds.left + 2.dp && sliderBounds.right <= pctBounds.left + 2.dp)
-        assertTrue("Idle row sits below volume row: $idleRowBounds vs $volRowBounds", idleRowBounds.top >= volRowBounds.bottom - 1.dp)
+        val preset = composeRule.onNodeWithTag("preset_selector").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Idle is below gauge", idleRowBounds.top >= ignitionBounds.bottom)
+        assertTrue("Selector is between cluster and volume", idleRowBounds.bottom <= preset.top && preset.bottom <= volRowBounds.top)
+        assertTrue("Idle target", idleSwitchBounds.height >= 48.dp && idleSwitchBounds.width >= 48.dp)
+        assertTrue("Mute target", muteBounds.height >= 48.dp && muteBounds.width >= 48.dp)
         assertTrue("Idle switch inside idle row", idleSwitchBounds.top >= idleRowBounds.top && idleSwitchBounds.bottom <= idleRowBounds.bottom)
 
-        muteNode.performScrollTo().performClick()
+        muteNode.assertIsDisplayed().assertContentDescriptionEquals("음소거").performClick()
         assertEquals(1, muteClicks)
-        muteNode.assertTextContains("음소거 해제")
+        muteNode.assertContentDescriptionEquals("음소거 해제")
 
-        idleSwitchNode.performScrollTo().performClick()
+        idleSwitchNode.assertIsDisplayed().performClick().assertIsOn()
         assertEquals(true, idleToggled)
     }
 
@@ -199,7 +207,9 @@ class Nano3CockpitLayoutTest {
         assertTrue("Slider remains usable width at 1.3x: $sliderBounds", sliderBounds.width >= 90.dp)
         assertTrue("Mute right <= slider left at 1.3x", muteBounds.right <= sliderBounds.left + 2.dp)
         assertTrue("Slider right <= pct left at 1.3x", sliderBounds.right <= pctBounds.left + 2.dp)
-        assertTrue("Volume and idle rows do not overlap at 1.3x", idleRowBounds.top >= volRowBounds.bottom - 1.dp)
+        assertTrue("Volume and idle rows do not overlap at 1.3x", idleRowBounds.bottom <= volRowBounds.top)
+        assertTrue("All controls visible at 1.3x", volRowBounds.bottom <= 640.dp)
+        composeRule.onNodeWithTag(DashboardTestTags.IDLE_ENGINE_SOUND_SWITCH).assertIsDisplayed().assertIsOn()
 
         val gaugeBounds = composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).getUnclippedBoundsInRoot()
         val speedBounds = composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT).getUnclippedBoundsInRoot()

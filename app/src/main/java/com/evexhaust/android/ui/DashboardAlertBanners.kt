@@ -117,7 +117,7 @@ internal fun NotificationPermissionBanner(
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             Text(
-                text = "알림 권한이 없어도 앱 내 '주행 정지' 버튼으로 언제든 주행음을 멈출 수 있습니다.",
+                text = "알림 권한이 없어도 계기판을 터치하면 언제든 주행음을 멈출 수 있습니다.",
                 style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(),
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )

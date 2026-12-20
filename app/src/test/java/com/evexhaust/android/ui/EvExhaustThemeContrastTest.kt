@@ -87,82 +87,48 @@ class EvExhaustThemeContrastTest {
     }
 
     @Test
-    fun nightOledAndDayHighContrastPalettesPassAllWcagThresholds() {
+    fun oledDefaultsToNeonGreenAndPassesAllWcagThresholds() {
+        assertEquals(Color.Black, resolveCockpitColorScheme().background)
+        assertEquals(Color(0xFFBAFF30), resolveCockpitColorScheme().primary)
+        assertEquals(Color(0xFFBAFF30), resolveCockpitExtendedColors().bezelAccent)
         verifyBasePaletteContrast(
             label = "NIGHT_OLED",
             scheme = CockpitNightOledColorScheme,
             ext = CockpitNightOledExtendedColors,
         )
-        verifyBasePaletteContrast(
-            label = "DAY_HIGH_CONTRAST",
-            scheme = CockpitDayHighContrastColorScheme,
-            ext = CockpitDayHighContrastExtendedColors,
-        )
     }
 
     @Test
-    fun allBuiltInAccentPresetsPassContrastAndKeepStopAndPeak60Immutable() {
-        val builtIns = listOf(
-            CockpitAccentPreset.NEON_GREEN,
-            CockpitAccentPreset.CYBER_BLUE,
-            CockpitAccentPreset.AMBER_ORANGE,
-            CockpitAccentPreset.CRIMSON_RED,
-        )
+    fun allAccentPresetsPassContrastAndKeepStopAndPeak60Immutable() {
+        val baseExt = CockpitNightOledExtendedColors
+        for (preset in CockpitAccentPreset.entries) {
+            val scheme = resolveCockpitColorScheme(preset, "#FF00AA")
+            val ext = resolveCockpitExtendedColors(preset, "#FF00AA")
+            val tag = "OLED/$preset"
 
-        for (darkTheme in listOf(true, false)) {
-            val baseScheme = if (darkTheme) CockpitNightOledColorScheme else CockpitDayHighContrastColorScheme
-            val baseExt = if (darkTheme) CockpitNightOledExtendedColors else CockpitDayHighContrastExtendedColors
-            val themeLabel = if (darkTheme) "NIGHT_OLED" else "DAY_HIGH_CONTRAST"
-
-            for (preset in builtIns) {
-                val scheme = resolveCockpitColorScheme(darkTheme = darkTheme, accentPreset = preset)
-                val ext = resolveCockpitExtendedColors(darkTheme = darkTheme, accentPreset = preset)
-                val tag = "$themeLabel/$preset"
-
-                assertEquals("$tag scheme.primary matches ext.accent", ext.accent, scheme.primary)
-                assertContrast("$tag accent/background", ext.accent, baseScheme.background, 3.0)
-                assertContrast("$tag accent/surfaceContainerHigh", ext.accent, baseScheme.surfaceContainerHigh, 3.0)
-                assertContrast("$tag speed arc/dark bezel track", ext.bezelAccent, Color(0xFF211614), 3.0)
-                assertContrast("$tag onAccent/accent", ext.onAccent, ext.accent, 4.5)
-                assertContrast("$tag onAccentContainer/accentContainer", scheme.onPrimaryContainer, scheme.primaryContainer, 4.5)
-
-                // Accent must never mutate Stop fill, Resume fill, or 60 km/h peak marker
-                assertEquals("$tag stopContainer immutable", baseExt.stopContainer, ext.stopContainer)
-                assertEquals("$tag gaugePeak60 immutable", baseExt.gaugePeak60, ext.gaugePeak60)
-                assertEquals("$tag resumeContainer immutable", baseExt.resumeContainer, ext.resumeContainer)
-                assertNotEquals("$tag resumeContainer != error", scheme.error, ext.resumeContainer)
-            }
+            verifyBasePaletteContrast(tag, scheme, ext)
+            assertEquals("$tag background", Color.Black, scheme.background)
+            assertEquals("$tag scheme.primary matches ext.accent", ext.accent, scheme.primary)
+            assertEquals("$tag bezel matches accent", ext.accent, ext.bezelAccent)
+            assertContrast("$tag speed arc/dark bezel track", ext.bezelAccent, Color(0xFF211614), 3.0)
+            assertContrast("$tag onAccent/accent", ext.onAccent, ext.accent, 4.5)
+            assertEquals("$tag stopContainer immutable", baseExt.stopContainer, ext.stopContainer)
+            assertEquals("$tag gaugePeak60 immutable", baseExt.gaugePeak60, ext.gaugePeak60)
+            assertEquals("$tag resumeContainer immutable", baseExt.resumeContainer, ext.resumeContainer)
         }
     }
 
     @Test
     fun customAccentHandlesInvalidLowContrastAndValidHexDeterministically() {
-        val nightNeon = resolveCockpitAccent(darkTheme = true, preset = CockpitAccentPreset.NEON_GREEN, customHex = null)
-        val dayNeon = resolveCockpitAccent(darkTheme = false, preset = CockpitAccentPreset.NEON_GREEN, customHex = null)
-
-        // Invalid custom hex falls back to NEON_GREEN
-        assertEquals(nightNeon, resolveCockpitAccent(true, CockpitAccentPreset.CUSTOM, null))
-        assertEquals(nightNeon, resolveCockpitAccent(true, CockpitAccentPreset.CUSTOM, "bad-hex"))
-        assertEquals(dayNeon, resolveCockpitAccent(false, CockpitAccentPreset.CUSTOM, "#12345"))
-
-        // Low-contrast custom hex normalizes to passing contrast or falls back to NEON_GREEN
-        val nightLow = resolveCockpitAccent(true, CockpitAccentPreset.CUSTOM, "#111111")
-        assertContrast("NIGHT custom #111111 vs bg", nightLow.accent, CockpitNightOledColorScheme.background, 3.0)
-        assertContrast("NIGHT custom #111111 vs surfHigh", nightLow.accent, CockpitNightOledColorScheme.surfaceContainerHigh, 3.0)
-        assertContrast("NIGHT custom #111111 onAccent", nightLow.onAccent, nightLow.accent, 4.5)
-        assertContrast("NIGHT custom #111111 onAccentContainer", nightLow.onAccentContainer, nightLow.accentContainer, 4.5)
-
-        val dayLow = resolveCockpitAccent(false, CockpitAccentPreset.CUSTOM, "#FFFF00")
-        assertContrast("DAY custom #FFFF00 vs bg", dayLow.accent, CockpitDayHighContrastColorScheme.background, 3.0)
-        assertContrast("DAY custom #FFFF00 vs surfHigh", dayLow.accent, CockpitDayHighContrastColorScheme.surfaceContainerHigh, 3.0)
-        assertContrast("DAY custom #FFFF00 onAccent", dayLow.onAccent, dayLow.accent, 4.5)
-        assertContrast("DAY custom #FFFF00 onAccentContainer", dayLow.onAccentContainer, dayLow.accentContainer, 4.5)
-
-        // Regular custom hex (#FF00AA) resolves and passes all thresholds on both themes
-        for (darkTheme in listOf(true, false)) {
-            val baseScheme = if (darkTheme) CockpitNightOledColorScheme else CockpitDayHighContrastColorScheme
-            val resolved = resolveCockpitAccent(darkTheme, CockpitAccentPreset.CUSTOM, "#FF00AA")
-            val tag = if (darkTheme) "NIGHT #FF00AA" else "DAY #FF00AA"
+        val neon = resolveCockpitAccent(CockpitAccentPreset.NEON_GREEN, null)
+        for (invalid in listOf(null, "bad-hex", "#12345")) {
+            assertEquals(neon, resolveCockpitAccent(CockpitAccentPreset.CUSTOM, invalid))
+        }
+        assertEquals(Color(0xFFFF00AA), resolveCockpitAccent(CockpitAccentPreset.CUSTOM, "#FF00AA").accent)
+        val baseScheme = CockpitNightOledColorScheme
+        for (hex in listOf("#000000", "#111111", "#FFFF00", "#FF00AA")) {
+            val resolved = resolveCockpitAccent(CockpitAccentPreset.CUSTOM, hex)
+            val tag = "OLED custom $hex"
             assertContrast("$tag vs bg", resolved.accent, baseScheme.background, 3.0)
             assertContrast("$tag vs surfHigh", resolved.accent, baseScheme.surfaceContainerHigh, 3.0)
             assertContrast("$tag onAccent", resolved.onAccent, resolved.accent, 4.5)

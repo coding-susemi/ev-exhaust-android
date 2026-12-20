@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.evexhaust.android.session.RideMode
-import com.evexhaust.android.storage.CockpitThemeMode
 
 @Composable
 internal fun AdaptiveActionPair(
@@ -47,31 +46,17 @@ internal fun AdaptiveActionPair(
 }
 
 @Composable
-fun ControlsAndPresetSetupSection(
-    presetSlice: PresetAndTuningSlice,
+internal fun ModeAndSimulatorSection(
     modeSlice: ModeAndSimulatorSlice,
-    activeCockpitThemeMode: CockpitThemeMode = CockpitThemeMode.NIGHT_OLED,
     actions: DashboardActions,
-    modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
-    ) {
-        PresetAndVolumeCard(presetSlice, actions)
-        SecondaryAudioAndStyleCard(
-            presetSlice = presetSlice,
-            activeCockpitThemeMode = activeCockpitThemeMode,
-            actions = actions,
-        )
-        ModeAndSimulatorCard(modeSlice.selectedMode, actions) {
-            if (modeSlice.selectedMode == RideMode.SIMULATOR) {
-                HorizontalDivider(
-                    thickness = CockpitSpacing.hairline,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-                SimulatorControlsBody(modeSlice, actions)
-            }
+    ModeAndSimulatorCard(modeSlice.selectedMode, actions) {
+        if (modeSlice.selectedMode == RideMode.SIMULATOR) {
+            HorizontalDivider(
+                thickness = CockpitSpacing.hairline,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+            SimulatorControlsBody(modeSlice, actions)
         }
     }
 }
@@ -96,7 +81,7 @@ private fun ModeAndSimulatorCard(
         ) {
             Text(
                 text = "주행 모드",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
                 color = MaterialTheme.colorScheme.onSurface,
             )
 

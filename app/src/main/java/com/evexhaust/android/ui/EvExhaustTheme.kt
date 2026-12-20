@@ -3,7 +3,6 @@ package com.evexhaust.android.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -11,7 +10,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -28,7 +26,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowInsetsControllerCompat
 import com.evexhaust.android.storage.CockpitAccentPreset
-import com.evexhaust.android.storage.CockpitThemeMode
+import com.evexhaust.android.storage.ExhaustPreferences
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -139,35 +137,6 @@ val CockpitNightOledColorScheme: ColorScheme = darkColorScheme(
     onErrorContainer = Color(0xFFFFDAD6),
 )
 
-val CockpitDayHighContrastColorScheme: ColorScheme = lightColorScheme(
-    primary = Color(0xFF006239),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFC8F2DC),
-    onPrimaryContainer = Color(0xFF002111),
-    secondary = Color(0xFF006278),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFCBEBF5),
-    onSecondaryContainer = Color(0xFF001F28),
-    tertiary = Color(0xFF995500),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFFE0B8),
-    onTertiaryContainer = Color(0xFF2E1700),
-    background = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF101921),
-    surface = Color(0xFFF6F9FC),
-    onSurface = Color(0xFF101921),
-    surfaceVariant = Color(0xFFEDF2F6),
-    onSurfaceVariant = Color(0xFF304254),
-    surfaceContainerHigh = Color(0xFFEDF2F6),
-    surfaceContainerHighest = Color(0xFFE1E9F0),
-    outline = Color(0xFF56687A),
-    outlineVariant = Color(0xFF97AABB),
-    error = Color(0xFFBA1A1A),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
-)
-
 val CockpitNightOledExtendedColors = CockpitExtendedColors(
     gaugeTrack = Color(0xFF222C36),
     gaugePeak60 = Color(0xFFFEB300),
@@ -185,23 +154,6 @@ val CockpitNightOledExtendedColors = CockpitExtendedColors(
     onStop = Color(0xFFFFFFFF),
 )
 
-val CockpitDayHighContrastExtendedColors = CockpitExtendedColors(
-    gaugeTrack = Color(0xFFCBD6E2),
-    gaugePeak60 = Color(0xFF995500),
-    gaugeThrottle = Color(0xFF007343),
-    gaugeDecel = Color(0xFF005A8D),
-    resumeContainer = Color(0xFF005C4B),
-    resumeContent = Color(0xFFFFFFFF),
-    hudGrid = Color(0xFFDCE5EE),
-    hudReticle = Color(0xFF6E8296),
-    cutCornerStroke = Color(0xFF56687A),
-    accent = Color(0xFF006239),
-    onAccent = Color(0xFFFFFFFF),
-    accentContainer = Color(0xFFC8F2DC),
-    stopContainer = Color(0xFFC61A1F),
-    onStop = Color(0xFFFFFFFF),
-)
-
 val LocalCockpitExtendedColors = staticCompositionLocalOf<CockpitExtendedColors> {
     CockpitNightOledExtendedColors
 }
@@ -213,120 +165,67 @@ private const val MIN_ACCENT_UI_CONTRAST = 3.0
 private const val CUSTOM_LIGHTNESS_STEP = 0.02f
 private const val CUSTOM_LIGHTNESS_MAX_STEPS = 30
 
+private val neonGreenAccent = ResolvedCockpitAccent(
+    accent = CockpitNightOledColorScheme.primary,
+    onAccent = CockpitNightOledColorScheme.onPrimary,
+    accentContainer = CockpitNightOledColorScheme.primaryContainer,
+    onAccentContainer = CockpitNightOledColorScheme.onPrimaryContainer,
+)
+
 internal fun resolveCockpitAccent(
-    darkTheme: Boolean,
     preset: CockpitAccentPreset,
     customHex: String?,
 ): ResolvedCockpitAccent = when (preset) {
-    CockpitAccentPreset.NEON_GREEN -> neonGreenAccent(darkTheme)
-    CockpitAccentPreset.CYBER_BLUE -> if (darkTheme) {
-        ResolvedCockpitAccent(
-            accent = Color(0xFF00E5FF),
-            onAccent = Color(0xFF002026),
-            accentContainer = Color(0xFF003640),
-            onAccentContainer = Color(0xFF9CF0FF),
-        )
-    } else {
-        ResolvedCockpitAccent(
-            accent = Color(0xFF006278),
-            onAccent = Color(0xFFFFFFFF),
-            accentContainer = Color(0xFFCBEBF5),
-            onAccentContainer = Color(0xFF001F28),
-        )
-    }
-
-    CockpitAccentPreset.AMBER_ORANGE -> if (darkTheme) {
-        ResolvedCockpitAccent(
-            accent = Color(0xFFFF9222),
-            onAccent = Color(0xFF261200),
-            accentContainer = Color(0xFF3E2000),
-            onAccentContainer = Color(0xFFFFDCBA),
-        )
-    } else {
-        ResolvedCockpitAccent(
-            accent = Color(0xFFA65200),
-            onAccent = Color(0xFFFFFFFF),
-            accentContainer = Color(0xFFFFE1C2),
-            onAccentContainer = Color(0xFF331700),
-        )
-    }
-
-    CockpitAccentPreset.CRIMSON_RED -> if (darkTheme) {
-        ResolvedCockpitAccent(
-            accent = Color(0xFFFF4D6D),
-            onAccent = Color(0xFF290009),
-            accentContainer = Color(0xFF470011),
-            onAccentContainer = Color(0xFFFFD6DE),
-        )
-    } else {
-        ResolvedCockpitAccent(
-            accent = Color(0xFFB3002D),
-            onAccent = Color(0xFFFFFFFF),
-            accentContainer = Color(0xFFFFD9DF),
-            onAccentContainer = Color(0xFF3D000D),
-        )
-    }
-
-    CockpitAccentPreset.CUSTOM -> resolveCustomAccent(darkTheme, customHex)
+    CockpitAccentPreset.NEON_GREEN -> neonGreenAccent
+    CockpitAccentPreset.CYBER_BLUE -> ResolvedCockpitAccent(
+        accent = Color(0xFF00E5FF),
+        onAccent = Color(0xFF002026),
+        accentContainer = Color(0xFF003640),
+        onAccentContainer = Color(0xFF9CF0FF),
+    )
+    CockpitAccentPreset.AMBER_ORANGE -> ResolvedCockpitAccent(
+        accent = Color(0xFFFF9222),
+        onAccent = Color(0xFF261200),
+        accentContainer = Color(0xFF3E2000),
+        onAccentContainer = Color(0xFFFFDCBA),
+    )
+    CockpitAccentPreset.CRIMSON_RED -> ResolvedCockpitAccent(
+        accent = Color(0xFFFF4D6D),
+        onAccent = Color(0xFF290009),
+        accentContainer = Color(0xFF470011),
+        onAccentContainer = Color(0xFFFFD6DE),
+    )
+    CockpitAccentPreset.CUSTOM -> resolveCustomAccent(customHex)
 }
 
-private fun neonGreenAccent(darkTheme: Boolean): ResolvedCockpitAccent = if (darkTheme) {
-    ResolvedCockpitAccent(
-        accent = Color(0xFFBAFF30),
-        onAccent = Color(0xFF0A1A00),
-        accentContainer = Color(0xFF1A3800),
-        onAccentContainer = Color(0xFFD6FF80),
-    )
-} else {
-    ResolvedCockpitAccent(
-        accent = Color(0xFF006239),
-        onAccent = Color(0xFFFFFFFF),
-        accentContainer = Color(0xFFC8F2DC),
-        onAccentContainer = Color(0xFF002111),
-    )
-}
-
-private fun resolveCustomAccent(darkTheme: Boolean, customHex: String?): ResolvedCockpitAccent {
-    val trimmed = customHex?.trim() ?: return neonGreenAccent(darkTheme)
+private fun resolveCustomAccent(customHex: String?): ResolvedCockpitAccent {
+    val trimmed = customHex?.trim() ?: return neonGreenAccent
     if (!CUSTOM_HEX_REGEX.matches(trimmed)) {
-        return neonGreenAccent(darkTheme)
+        return neonGreenAccent
     }
     val rgb = trimmed.substring(1).toLong(16)
     var candidate = Color(0xFF000000L or rgb)
 
-    val background = if (darkTheme) {
-        CockpitNightOledColorScheme.background
-    } else {
-        CockpitDayHighContrastColorScheme.background
-    }
-    val surfaceContainerHigh = if (darkTheme) {
-        CockpitNightOledColorScheme.surfaceContainerHigh
-    } else {
-        CockpitDayHighContrastColorScheme.surfaceContainerHigh
-    }
+    val background = CockpitNightOledColorScheme.background
+    val surfaceContainerHigh = CockpitNightOledColorScheme.surfaceContainerHigh
 
     if (!passesAccentContrast(candidate, background, surfaceContainerHigh)) {
         val hsl = rgbToHsl(candidate.red, candidate.green, candidate.blue)
-        val delta = if (darkTheme) CUSTOM_LIGHTNESS_STEP else -CUSTOM_LIGHTNESS_STEP
         var l = hsl[2]
         var normalized: Color? = null
         for (step in 1..CUSTOM_LIGHTNESS_MAX_STEPS) {
-            l = (l + delta).coerceIn(0.05f, 0.95f)
+            l = (l + CUSTOM_LIGHTNESS_STEP).coerceIn(0.05f, 0.95f)
             val adjusted = hslToColor(hsl[0], hsl[1], l)
             if (passesAccentContrast(adjusted, background, surfaceContainerHigh)) {
                 normalized = adjusted
                 break
             }
         }
-        candidate = normalized ?: return neonGreenAccent(darkTheme)
+        candidate = normalized ?: return neonGreenAccent
     }
 
     val onAccent = pickBestOnColor(candidate)
-    val accentContainer = if (darkTheme) {
-        candidate.copy(alpha = 0.18f).compositeOver(surfaceContainerHigh)
-    } else {
-        candidate.copy(alpha = 0.16f).compositeOver(background)
-    }
+    val accentContainer = candidate.copy(alpha = 0.18f).compositeOver(surfaceContainerHigh)
     val onAccentContainer = pickBestOnColor(accentContainer)
 
     return ResolvedCockpitAccent(
@@ -405,13 +304,11 @@ private fun hslToColor(h: Float, s: Float, l: Float): Color {
 }
 
 internal fun resolveCockpitColorScheme(
-    darkTheme: Boolean,
-    accentPreset: CockpitAccentPreset = CockpitAccentPreset.NEON_GREEN,
+    accentPreset: CockpitAccentPreset = ExhaustPreferences.DEFAULT_ACCENT_PRESET,
     accentCustomHex: String? = null,
 ): ColorScheme {
-    val base = if (darkTheme) CockpitNightOledColorScheme else CockpitDayHighContrastColorScheme
-    val resolvedAccent = resolveCockpitAccent(darkTheme, accentPreset, accentCustomHex)
-    return base.copy(
+    val resolvedAccent = resolveCockpitAccent(accentPreset, accentCustomHex)
+    return CockpitNightOledColorScheme.copy(
         primary = resolvedAccent.accent,
         onPrimary = resolvedAccent.onAccent,
         primaryContainer = resolvedAccent.accentContainer,
@@ -420,17 +317,15 @@ internal fun resolveCockpitColorScheme(
 }
 
 internal fun resolveCockpitExtendedColors(
-    darkTheme: Boolean,
-    accentPreset: CockpitAccentPreset = CockpitAccentPreset.NEON_GREEN,
+    accentPreset: CockpitAccentPreset = ExhaustPreferences.DEFAULT_ACCENT_PRESET,
     accentCustomHex: String? = null,
 ): CockpitExtendedColors {
-    val base = if (darkTheme) CockpitNightOledExtendedColors else CockpitDayHighContrastExtendedColors
-    val resolvedAccent = resolveCockpitAccent(darkTheme, accentPreset, accentCustomHex)
-    return base.copy(
+    val resolvedAccent = resolveCockpitAccent(accentPreset, accentCustomHex)
+    return CockpitNightOledExtendedColors.copy(
         accent = resolvedAccent.accent,
         onAccent = resolvedAccent.onAccent,
         accentContainer = resolvedAccent.accentContainer,
-        bezelAccent = if (darkTheme) resolvedAccent.accent else resolveCockpitAccent(true, accentPreset, accentCustomHex).accent,
+        bezelAccent = resolvedAccent.accent,
     )
 }
 
@@ -510,23 +405,15 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 @Composable
 fun EvExhaustTheme(
-    themeMode: CockpitThemeMode = CockpitThemeMode.NIGHT_OLED,
-    accentPreset: CockpitAccentPreset = CockpitAccentPreset.NEON_GREEN,
+    accentPreset: CockpitAccentPreset = ExhaustPreferences.DEFAULT_ACCENT_PRESET,
     accentCustomHex: String? = null,
     content: @Composable () -> Unit,
 ) {
-    val effectiveDark = when (themeMode) {
-        CockpitThemeMode.NIGHT_OLED -> true
-        CockpitThemeMode.DAY_HIGH_CONTRAST -> false
-        CockpitThemeMode.SYSTEM -> isSystemInDarkTheme()
-    }
     val colorScheme = resolveCockpitColorScheme(
-        darkTheme = effectiveDark,
         accentPreset = accentPreset,
         accentCustomHex = accentCustomHex,
     )
     val extendedColors = resolveCockpitExtendedColors(
-        darkTheme = effectiveDark,
         accentPreset = accentPreset,
         accentCustomHex = accentCustomHex,
     )
@@ -537,8 +424,8 @@ fun EvExhaustTheme(
             val window = view.context.findActivity()?.window
             if (window != null) {
                 WindowInsetsControllerCompat(window, view).apply {
-                    isAppearanceLightStatusBars = !effectiveDark
-                    isAppearanceLightNavigationBars = !effectiveDark
+                    isAppearanceLightStatusBars = false
+                    isAppearanceLightNavigationBars = false
                 }
             }
         }

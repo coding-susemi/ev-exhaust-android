@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.LineBreak
@@ -52,11 +53,12 @@ class KoreanLineBreakTest {
 
         with(DashboardTestTags) {
             assertStacked(GPS_PERMISSION_REQUEST_BUTTON, BANNER_SWITCH_SIMULATOR_BUTTON)
-            val body = "알림 권한이 없어도 앱 내 '주행 정지' 버튼으로 언제든 주행음을 멈출 수 있습니다."
+            compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
+            val body = "알림 권한이 없어도 계기판을 터치하면 언제든 주행음을 멈출 수 있습니다."
             val notification = layoutFor(NOTIFICATION_PERMISSION_BANNER, body)
             val lastLine = body.substring(notification.getLineStart(notification.lineCount - 1))
             assertTrue("Notification last line: $lastLine", lastLine.endsWith("있습니다."))
-            val accentBody = "주행 정지 버튼과 60 km/h 피크 표시의 색은 바뀌지 않습니다."
+            val accentBody = "정지 안내와 60 km/h 피크 표시의 색은 바뀌지 않습니다."
             val accent = layoutFor(ACCENT_COLOR_SELECTOR, accentBody)
             val accentLastLine = accentBody.substring(accent.getLineStart(accent.lineCount - 1))
             assertTrue("Accent last line: $accentLastLine", accentLastLine.endsWith("않습니다."))
@@ -65,6 +67,8 @@ class KoreanLineBreakTest {
             assertTrue(output.lineCount in 1..2)
             assertTrue(!output.isLineEllipsized(output.lineCount - 1))
             assertTrue(output.layoutInput.text.text.substring(output.getLineStart(output.lineCount - 1)) != "장)")
+            compose.onNodeWithTag(CLOSE_SETTINGS).performClick()
+            compose.onNodeWithTag("preset_selector").performClick()
             for (preset in listOf(ExhaustPreset.SF_HYPER_ION, ExhaustPreset.SF_STEALTH_GLIDE)) {
                 val title = preset.toKoreanTitle()
                 val layout = layoutFor(presetCardTag(preset), title)

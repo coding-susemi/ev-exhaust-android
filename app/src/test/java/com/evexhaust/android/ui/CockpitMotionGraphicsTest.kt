@@ -175,7 +175,7 @@ class CockpitMotionComposeTest {
     @Test
     fun motionGraphics60fpsClockAndIgnitionCeremonyDoNotRecomposeSetupOrRoutingCards() {
         val counts = mutableMapOf<String, Int>()
-        val observed = listOf("PresetAndVolumeCard", "AudioRoutingSamsungCard")
+        val observed = listOf("PresetAndVolumeCard", "GaugeControls")
         val shellState = mutableStateOf(RiderDashboardUiState(telemetry = RideUiTelemetry(isRunning = false)))
         val telemetryState = mutableStateOf(
             CockpitTelemetrySlice(
@@ -203,6 +203,7 @@ class CockpitMotionComposeTest {
         composeRule.mainClock.advanceTimeBy(32L, ignoreFrameDuration = true)
         composeRule.runOnIdle {
             assertTrue("Missing observer: $counts", counts.keys.containsAll(observed))
+            assertEquals(0, counts["AudioRoutingSamsungCard"] ?: 0)
             counts.clear()
         }
 
@@ -244,7 +245,7 @@ class CockpitMotionComposeTest {
         composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).assertExists()
 
         composeRule.runOnIdle {
-            observed.forEach { tag ->
+            (observed + "AudioRoutingSamsungCard").forEach { tag ->
                 val count = counts[tag] ?: 0
                 assertTrue("$tag recomposed $count times during 60fps GPU motion", count == 0)
             }
