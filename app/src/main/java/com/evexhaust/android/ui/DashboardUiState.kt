@@ -23,6 +23,8 @@ import com.evexhaust.android.storage.ExhaustPreferences
 
 internal val LocalCockpitRecompositionObserver = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
+private const val IDLE_MAX_SPEED_KMH = 2f
+
 data class RiderDashboardUiState(
     val selectedMode: RideMode = RideMode.GPS_RIDE,
     val telemetry: RideUiTelemetry = RideUiTelemetry(),
@@ -128,6 +130,7 @@ data class CockpitTelemetrySlice(
     val routeVerificationState: RouteVerificationState = RouteVerificationState.PROBING_SILENT,
     val isPhoneSpeakerPreviewActive: Boolean = false,
     val routeStatusLabel: String = "",
+    val isIdleEngineSoundAudible: Boolean = false,
 )
 
 @Immutable
@@ -183,6 +186,13 @@ fun RiderDashboardUiState.toCockpitTelemetrySlice(): CockpitTelemetrySlice = Coc
     routeVerificationState = routingState.verificationState,
     isPhoneSpeakerPreviewActive = selectedMode == RideMode.SIMULATOR && allowPhoneSpeakerPreview && !isSafetyMuted,
     routeStatusLabel = routeVerificationLabel(this),
+    isIdleEngineSoundAudible = isIdleEngineSoundEnabled &&
+        telemetry.isMasterOutputEnabled &&
+        !telemetry.motionTelemetry.isStale &&
+        telemetry.motionTelemetry.speedKmh.let { speed ->
+            val sanitized = if (speed.isFinite()) speed.coerceAtLeast(0f) else 0f
+            sanitized <= IDLE_MAX_SPEED_KMH
+        },
 )
 
 fun RiderDashboardUiState.toRiderDockSlice(): RiderDockSlice = RiderDockSlice(

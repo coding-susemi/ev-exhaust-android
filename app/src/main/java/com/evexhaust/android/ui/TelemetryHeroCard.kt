@@ -144,7 +144,11 @@ private fun TelemetryStatus(telemetryState: State<CockpitTelemetrySlice>) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs),
     ) {
-        MotionStatusPill(motionState = slice.motionState, isRunning = slice.isRunning)
+        MotionStatusPill(
+            motionState = slice.motionState,
+            isRunning = slice.isRunning,
+            isIdleEngineSoundAudible = slice.isIdleEngineSoundAudible,
+        )
         RouteStatusChip(
             label = slice.routeStatusLabel,
             verification = slice.routeVerificationState,
@@ -158,7 +162,9 @@ private fun TelemetryStatus(telemetryState: State<CockpitTelemetrySlice>) {
 private fun MotionStatusPill(
     motionState: MotionState,
     isRunning: Boolean,
+    isIdleEngineSoundAudible: Boolean,
 ) {
+    val showIdle = isIdleEngineSoundAudible && motionState == MotionState.STOPPED_MUTED
     val (containerColor, contentColor, dotColor) = when {
         !isRunning -> Triple(
             MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -170,7 +176,7 @@ private fun MotionStatusPill(
             MaterialTheme.colorScheme.onErrorContainer,
             MaterialTheme.colorScheme.error,
         )
-        motionState == MotionState.MOVING || motionState == MotionState.TAKEOFF_ANTICIPATION -> Triple(
+        showIdle || motionState == MotionState.MOVING || motionState == MotionState.TAKEOFF_ANTICIPATION -> Triple(
             MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.onPrimaryContainer,
             MaterialTheme.colorScheme.primary,
@@ -183,7 +189,7 @@ private fun MotionStatusPill(
     }
 
     StatusPill(
-        label = motionState.toKoreanLabel(),
+        label = if (showIdle) "정차 아이들" else motionState.toKoreanLabel(),
         containerColor = containerColor,
         contentColor = contentColor,
         dotColor = dotColor,
