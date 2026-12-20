@@ -42,15 +42,17 @@ class MainActivity : ComponentActivity() {
         syncPermissionState()
 
         setContent {
-            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val shellState by viewModel.slowShellState.collectAsStateWithLifecycle()
+            val telemetryState = viewModel.telemetrySlice.collectAsStateWithLifecycle()
             val actions = remember(viewModel) { buildDashboardActions() }
             EvExhaustTheme(
-                themeMode = uiState.activeCockpitThemeMode,
-                accentPreset = uiState.activeAccentPreset,
-                accentCustomHex = uiState.activeAccentCustomHex,
+                themeMode = shellState.activeCockpitThemeMode,
+                accentPreset = shellState.activeAccentPreset,
+                accentCustomHex = shellState.activeAccentCustomHex,
             ) {
                 EvExhaustDashboardScreen(
-                    state = uiState,
+                    state = shellState,
+                    telemetryState = telemetryState,
                     actions = actions,
                 )
             }
