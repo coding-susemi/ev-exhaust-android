@@ -46,6 +46,10 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(HighSpeedTaperMode.GENTLE_PLATEAU, loaded.highSpeedTaper)
             assertNull(loaded.preferredDeviceKey)
             assertFalse(loaded.samsungGuideDismissed)
+            assertEquals(CockpitThemeMode.NIGHT_OLED, loaded.cockpitThemeMode)
+            assertEquals(CockpitAccentPreset.NEON_GREEN, loaded.accentPreset)
+            assertNull(loaded.accentCustomHex)
+            assertFalse(loaded.idleEngineSoundEnabled)
         } finally {
             scope.cancel()
         }
@@ -66,6 +70,10 @@ class ExhaustPreferencesRepositoryTest {
             writerRepo.setHighSpeedTaper(HighSpeedTaperMode.STANDARD_TAPER)
             writerRepo.setPreferredDeviceKey("8:JBL Flip 6")
             writerRepo.setSamsungGuideDismissed(true)
+            writerRepo.setCockpitThemeMode(CockpitThemeMode.SYSTEM)
+            writerRepo.setAccentPreset(CockpitAccentPreset.CUSTOM)
+            writerRepo.setAccentCustomHex(" #ff00aa ")
+            writerRepo.setIdleEngineSound(true)
 
             val written = writerRepo.preferences.first()
             assertEquals(ExhaustPreset.SF_HYPER_ION, written.preset)
@@ -74,6 +82,10 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(HighSpeedTaperMode.STANDARD_TAPER, written.highSpeedTaper)
             assertEquals("8:JBL Flip 6", written.preferredDeviceKey)
             assertTrue(written.samsungGuideDismissed)
+            assertEquals(CockpitThemeMode.SYSTEM, written.cockpitThemeMode)
+            assertEquals(CockpitAccentPreset.CUSTOM, written.accentPreset)
+            assertEquals("#FF00AA", written.accentCustomHex)
+            assertTrue(written.idleEngineSoundEnabled)
         } finally {
             writerScope.cancel()
         }
@@ -90,6 +102,10 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(HighSpeedTaperMode.STANDARD_TAPER, reloaded.highSpeedTaper)
             assertEquals("8:JBL Flip 6", reloaded.preferredDeviceKey)
             assertTrue(reloaded.samsungGuideDismissed)
+            assertEquals(CockpitThemeMode.SYSTEM, reloaded.cockpitThemeMode)
+            assertEquals(CockpitAccentPreset.CUSTOM, reloaded.accentPreset)
+            assertEquals("#FF00AA", reloaded.accentCustomHex)
+            assertTrue(reloaded.idleEngineSoundEnabled)
         } finally {
             readerScope.cancel()
         }
@@ -121,11 +137,17 @@ class ExhaustPreferencesRepositoryTest {
                 raw[stringPreferencesKey("preset")] = "DEEP_V8"
                 raw[stringPreferencesKey("volume_mode")] = "UNKNOWN_VOLUME"
                 raw[stringPreferencesKey("high_speed_taper")] = "UNKNOWN_TAPER"
+                raw[stringPreferencesKey("cockpit_theme_mode")] = "INVALID_THEME"
+                raw[stringPreferencesKey("cockpit_accent_preset")] = "INVALID_ACCENT"
+                raw[stringPreferencesKey("cockpit_accent_custom_hex")] = "not-a-hex"
             }
             val legacy = repository.preferences.first()
             assertEquals(ExhaustPreset.SF_EV_TURBINE, legacy.preset)
             assertEquals(VolumeMode.DAY, legacy.volumeMode)
             assertEquals(HighSpeedTaperMode.GENTLE_PLATEAU, legacy.highSpeedTaper)
+            assertEquals(CockpitThemeMode.NIGHT_OLED, legacy.cockpitThemeMode)
+            assertEquals(CockpitAccentPreset.NEON_GREEN, legacy.accentPreset)
+            assertNull(legacy.accentCustomHex)
 
             store.edit { raw ->
                 raw[stringPreferencesKey("preset")] = "TURBO_POPCORN"
@@ -141,6 +163,57 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(HighSpeedTaperMode.GENTLE_PLATEAU, recovered.highSpeedTaper)
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun themeAccentAndIdleUpdatesDoNotModifyVolumeModeAndClearInvalidCustomHex() = runBlocking {
+        val file = File(tempFolder.newFolder("decoupled"), "prefs.preferences_pb")
+
+        val writerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val store = PreferenceDataStoreFactory.create(scope = writerScope) { file }
+            val repository = ExhaustPreferencesRepository(store)
+
+            repository.setVolumeMode(VolumeMode.NIGHT)
+            repository.setCockpitThemeMode(CockpitThemeMode.DAY_HIGH_CONTRAST)
+            repository.setAccentPreset(CockpitAccentPreset.CYBER_BLUE)
+            repository.setAccentCustomHex("#12ab34")
+            repository.setIdleEngineSound(true)
+
+            val updated = repository.preferences.first()
+            assertEquals(VolumeMode.NIGHT, updated.volumeMode)
+            assertEquals(CockpitThemeMode.DAY_HIGH_CONTRAST, updated.cockpitThemeMode)
+            assertEquals(CockpitAccentPreset.CYBER_BLUE, updated.accentPreset)
+            assertEquals("#12AB34", updated.accentCustomHex)
+            assertTrue(updated.idleEngineSoundEnabled)
+
+            // Invalid hex clears stored custom hex
+            repository.setAccentCustomHex("123456")
+            assertNull(repository.preferences.first().accentCustomHex)
+
+            // Valid hex then null removes key cleanly
+            repository.setAccentCustomHex("#abcdef")
+            assertEquals("#ABCDEF", repository.preferences.first().accentCustomHex)
+            repository.setAccentCustomHex(null)
+            assertNull(repository.preferences.first().accentCustomHex)
+            assertEquals(VolumeMode.NIGHT, repository.preferences.first().volumeMode)
+        } finally {
+            writerScope.cancel()
+        }
+
+        val readerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val store = PreferenceDataStoreFactory.create(scope = readerScope) { file }
+            val repository = ExhaustPreferencesRepository(store)
+            val reloaded = repository.preferences.first()
+            assertEquals(VolumeMode.NIGHT, reloaded.volumeMode)
+            assertEquals(CockpitThemeMode.DAY_HIGH_CONTRAST, reloaded.cockpitThemeMode)
+            assertEquals(CockpitAccentPreset.CYBER_BLUE, reloaded.accentPreset)
+            assertNull(reloaded.accentCustomHex)
+            assertTrue(reloaded.idleEngineSoundEnabled)
+        } finally {
+            readerScope.cancel()
         }
     }
 

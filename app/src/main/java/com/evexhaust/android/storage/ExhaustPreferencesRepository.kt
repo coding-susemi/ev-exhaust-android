@@ -16,10 +16,25 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
+import java.util.Locale
 
 private val Context.exhaustPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "exhaust_preferences",
 )
+
+enum class CockpitThemeMode {
+    NIGHT_OLED,
+    DAY_HIGH_CONTRAST,
+    SYSTEM,
+}
+
+enum class CockpitAccentPreset {
+    NEON_GREEN,
+    CYBER_BLUE,
+    AMBER_ORANGE,
+    CRIMSON_RED,
+    CUSTOM,
+}
 
 data class ExhaustPreferences(
     val preset: ExhaustPreset = ExhaustPreset.SF_EV_TURBINE,
@@ -29,6 +44,10 @@ data class ExhaustPreferences(
     val preferredDeviceKey: String? = null,
     val samsungGuideDismissed: Boolean = false,
     val allowUsbHeadsetAsExternal: Boolean = false,
+    val cockpitThemeMode: CockpitThemeMode = CockpitThemeMode.NIGHT_OLED,
+    val accentPreset: CockpitAccentPreset = CockpitAccentPreset.NEON_GREEN,
+    val accentCustomHex: String? = null,
+    val idleEngineSoundEnabled: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_USER_VOLUME = 0.8f
@@ -96,6 +115,35 @@ class ExhaustPreferencesRepository(
         }
     }
 
+    suspend fun setCockpitThemeMode(mode: CockpitThemeMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.COCKPIT_THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setAccentPreset(preset: CockpitAccentPreset) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ACCENT_PRESET] = preset.name
+        }
+    }
+
+    suspend fun setAccentCustomHex(hex: String?) {
+        val normalized = sanitizeCustomHex(hex)
+        dataStore.edit { prefs ->
+            if (normalized == null) {
+                prefs.remove(Keys.ACCENT_CUSTOM_HEX)
+            } else {
+                prefs[Keys.ACCENT_CUSTOM_HEX] = normalized
+            }
+        }
+    }
+
+    suspend fun setIdleEngineSound(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.IDLE_ENGINE_SOUND_ENABLED] = enabled
+        }
+    }
+
     private fun Preferences.toExhaustPreferences(): ExhaustPreferences {
         val preset = parseEnum(this[Keys.PRESET], ExhaustPreset.SF_EV_TURBINE)
         val volumeMode = parseEnum(this[Keys.VOLUME_MODE], VolumeMode.DAY)
@@ -109,6 +157,10 @@ class ExhaustPreferencesRepository(
         val deviceKey = this[Keys.PREFERRED_DEVICE_KEY]?.trim()?.takeIf { it.isNotEmpty() }
         val dismissed = this[Keys.SAMSUNG_GUIDE_DISMISSED] ?: false
         val allowUsbHeadset = this[Keys.ALLOW_USB_HEADSET_AS_EXTERNAL] ?: false
+        val cockpitThemeMode = parseEnum(this[Keys.COCKPIT_THEME_MODE], CockpitThemeMode.NIGHT_OLED)
+        val accentPreset = parseEnum(this[Keys.ACCENT_PRESET], CockpitAccentPreset.NEON_GREEN)
+        val accentCustomHex = sanitizeCustomHex(this[Keys.ACCENT_CUSTOM_HEX])
+        val idleEngineSoundEnabled = this[Keys.IDLE_ENGINE_SOUND_ENABLED] ?: false
 
         return ExhaustPreferences(
             preset = preset,
@@ -118,6 +170,10 @@ class ExhaustPreferencesRepository(
             preferredDeviceKey = deviceKey,
             samsungGuideDismissed = dismissed,
             allowUsbHeadsetAsExternal = allowUsbHeadset,
+            cockpitThemeMode = cockpitThemeMode,
+            accentPreset = accentPreset,
+            accentCustomHex = accentCustomHex,
+            idleEngineSoundEnabled = idleEngineSoundEnabled,
         )
     }
 
@@ -129,9 +185,15 @@ class ExhaustPreferencesRepository(
         val PREFERRED_DEVICE_KEY = stringPreferencesKey("preferred_device_key")
         val SAMSUNG_GUIDE_DISMISSED = booleanPreferencesKey("samsung_guide_dismissed")
         val ALLOW_USB_HEADSET_AS_EXTERNAL = booleanPreferencesKey("allow_usb_headset_as_external")
+        val COCKPIT_THEME_MODE = stringPreferencesKey("cockpit_theme_mode")
+        val ACCENT_PRESET = stringPreferencesKey("cockpit_accent_preset")
+        val ACCENT_CUSTOM_HEX = stringPreferencesKey("cockpit_accent_custom_hex")
+        val IDLE_ENGINE_SOUND_ENABLED = booleanPreferencesKey("idle_engine_sound_enabled")
     }
 
     companion object {
+        private val HEX_COLOR_REGEX = Regex("^#[0-9A-Fa-f]{6}$")
+
         fun fromContext(context: Context): ExhaustPreferencesRepository =
             ExhaustPreferencesRepository(context.applicationContext.exhaustPreferencesDataStore)
 
@@ -141,6 +203,12 @@ class ExhaustPreferencesRepository(
             } else {
                 ExhaustPreferences.DEFAULT_USER_VOLUME
             }
+
+        private fun sanitizeCustomHex(raw: String?): String? {
+            val trimmed = raw?.trim() ?: return null
+            if (!HEX_COLOR_REGEX.matches(trimmed)) return null
+            return trimmed.uppercase(Locale.US)
+        }
 
         private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T =
             if (raw == null) {
