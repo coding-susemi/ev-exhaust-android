@@ -3,12 +3,8 @@ package com.evexhaust.android.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -47,23 +43,18 @@ internal fun GpsPermissionDeniedBanner(
         ) {
             Text(
                 text = "GPS 위치 권한이 필요합니다",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             Text(
                 text = "GPS 실주행은 정밀 위치 권한 없이 시작되지 않으며, 실내 시뮬레이터로 자동 전환되지 않습니다.",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(),
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-            ) {
+            AdaptiveActionPair { buttonModifier ->
                 Button(
                     onClick = actions.onRequestGpsPermission,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
+                    modifier = buttonModifier
                         .heightIn(min = CockpitSpacing.controlTargetMin)
                         .testTag(DashboardTestTags.GPS_PERMISSION_REQUEST_BUTTON),
                     shape = CockpitShapes.control,
@@ -75,15 +66,13 @@ internal fun GpsPermissionDeniedBanner(
                 ) {
                     Text(
                         text = "위치 권한 요청",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
                         textAlign = TextAlign.Center,
                     )
                 }
                 OutlinedButton(
                     onClick = actions.onSwitchToSimulatorFromBanner,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
+                    modifier = buttonModifier
                         .heightIn(min = CockpitSpacing.controlTargetMin)
                         .testTag(DashboardTestTags.BANNER_SWITCH_SIMULATOR_BUTTON),
                     shape = CockpitShapes.control,
@@ -95,7 +84,7 @@ internal fun GpsPermissionDeniedBanner(
                 ) {
                     Text(
                         text = "실내 시뮬레이터",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -124,12 +113,12 @@ internal fun NotificationPermissionBanner(
         ) {
             Text(
                 text = "상태바 알림 권한이 꺼져 있습니다",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             Text(
                 text = "알림 권한이 없어도 앱 내 '주행 정지' 버튼으로 언제든 주행음을 멈출 수 있습니다.",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(),
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             FilledTonalButton(
@@ -140,7 +129,7 @@ internal fun NotificationPermissionBanner(
                     .testTag(DashboardTestTags.NOTIFICATION_PERMISSION_REQUEST_BUTTON),
                 shape = CockpitShapes.control,
             ) {
-                Text(text = "알림 권한 허용", style = MaterialTheme.typography.labelLarge)
+                Text(text = "알림 권한 허용", style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap())
             }
         }
     }
@@ -185,12 +174,12 @@ internal fun SafetyOrRouteBlockBanner(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
                 color = colors.onErrorContainer,
             )
             Text(
                 text = body,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(),
                 color = colors.onErrorContainer,
             )
             Button(
@@ -208,7 +197,7 @@ internal fun SafetyOrRouteBlockBanner(
             ) {
                 Text(
                     text = "다시 켜기(경로 재확인)",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
                     textAlign = TextAlign.Center,
                 )
             }
@@ -249,7 +238,7 @@ internal fun ServiceOrProviderErrorBanner(
     ) {
         Text(
             text = errorText,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(),
             color = MaterialTheme.colorScheme.onTertiaryContainer,
             modifier = Modifier.padding(CockpitSpacing.lg),
         )

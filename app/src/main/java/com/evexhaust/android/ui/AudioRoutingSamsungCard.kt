@@ -62,7 +62,7 @@ fun AudioRoutingSamsungCard(
         ) {
             Text(
                 text = "외부 스피커 오디오 라우팅",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
                 color = colors.onSurface,
             )
 
@@ -77,7 +77,7 @@ fun AudioRoutingSamsungCard(
                 ) {
                     Text(
                         text = slice.routeStatusSummary,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
                         color = statusContent,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -86,7 +86,7 @@ fun AudioRoutingSamsungCard(
                 }
                 Text(
                     text = "GPS 실주행은 실제 오디오 출력이 외부 스피커(BT A2DP · BLE · USB-C · AUX)로 확인될 때까지 무음으로 유지됩니다.",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
                     color = colors.onSurfaceVariant,
                 )
             }
@@ -116,7 +116,7 @@ fun AudioRoutingSamsungCard(
                 if (slice.availableExternalOutputs.isEmpty()) {
                     Text(
                         text = "연결된 외부 스피커가 감지되지 않았습니다. 블루투스 스피커 또는 USB-C/AUX 스피커를 먼저 연결하세요.",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
                         color = colors.onSurfaceVariant,
                     )
                 }
@@ -135,12 +135,12 @@ fun AudioRoutingSamsungCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "USB-C AUX 젠더 허용",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(),
                         color = colors.onSurface,
                     )
                     Text(
                         text = "DAC 젠더가 헤드셋으로 인식될 때만 켜기 · 기본 꺼짐",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
                         color = colors.onSurfaceVariant,
                     )
                 }
@@ -210,7 +210,7 @@ private fun OutputDeviceChip(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -244,7 +244,7 @@ private fun SamsungGuideSection(
         ) {
             Text(
                 text = "삼성 갤럭시 '앱 소리 분리 재생' 3단계 가이드",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
@@ -264,22 +264,22 @@ private fun SamsungGuideSection(
             ) {
                 Text(
                     text = "1. 설정 > 소리 및 진동 > 앱 소리 분리 재생을 켭니다.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "2. 앱 목록에서 'EV Exhaust'를 선택하고 오디오 기기를 외부 블루투스 스피커로 지정합니다.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "3. 정차 상태에서 외부 스피커를 연결한 뒤 GPS 실주행을 시작합니다. 외부 경로가 확인되기 전까지 GPS 실주행은 무음 상태를 유지합니다.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "비갤럭시 기기는 USB-C/AUX 유선 스피커 또는 외부 BT 스피커 단일 연결을 권장하며, 출력 확인은 반드시 정차 상태에서 진행하세요.",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = CockpitSpacing.xs),
                 )
@@ -300,7 +300,7 @@ private fun SamsungGuideSection(
         ) {
             Text(
                 text = "소리 설정 열기",
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
             )
         }
     }

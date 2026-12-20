@@ -1,0 +1,98 @@
+package com.evexhaust.android.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.avas.core.telemetry.ExhaustPreset
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w360dp-h640dp-mdpi")
+class KoreanLineBreakTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun largeFontStacksActionsAndKeepsPresetWordsTogether() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1.3f)) {
+                EvExhaustTheme {
+                    Box(Modifier.requiredSize(360.dp, 640.dp)) {
+                        EvExhaustDashboardScreen(
+                            state = RiderDashboardUiState(
+                                gpsPermissionDenied = true,
+                                notificationPermissionDenied = true,
+                            ),
+                            actions = DashboardActions(),
+                        )
+                    }
+                }
+            }
+        }
+
+        with(DashboardTestTags) {
+            assertStacked(GPS_PERMISSION_REQUEST_BUTTON, BANNER_SWITCH_SIMULATOR_BUTTON)
+            val body = "알림 권한이 없어도 앱 내 '주행 정지' 버튼으로 언제든 주행음을 멈출 수 있습니다."
+            val notification = layoutFor(NOTIFICATION_PERMISSION_BANNER, body)
+            val lastLine = body.substring(notification.getLineStart(notification.lineCount - 1))
+            assertTrue("Notification last line: $lastLine", lastLine.endsWith("있습니다."))
+            val accentBody = "주행 정지 버튼과 60 km/h 피크 표시의 색은 바뀌지 않습니다."
+            val accent = layoutFor(ACCENT_COLOR_SELECTOR, accentBody)
+            val accentLastLine = accentBody.substring(accent.getLineStart(accent.lineCount - 1))
+            assertTrue("Accent last line: $accentLastLine", accentLastLine.endsWith("않습니다."))
+            assertStacked(MODE_GPS_BUTTON, MODE_SIMULATOR_BUTTON)
+            val output = layoutFor(OUTPUT_SYSTEM_DEFAULT_CHIP, "시스템 기본(분리 재생 권장)")
+            assertTrue(output.lineCount in 1..2)
+            assertTrue(!output.isLineEllipsized(output.lineCount - 1))
+            assertTrue(output.layoutInput.text.text.substring(output.getLineStart(output.lineCount - 1)) != "장)")
+            for (preset in listOf(ExhaustPreset.SF_HYPER_ION, ExhaustPreset.SF_STEALTH_GLIDE)) {
+                val title = preset.toKoreanTitle()
+                val layout = layoutFor(presetCardTag(preset), title)
+                assertTrue(title, layout.lineCount in 1..2)
+                for (line in 0 until layout.lineCount) {
+                    val start = layout.getLineStart(line)
+                    val end = layout.getLineEnd(line, visibleEnd = true)
+                    assertTrue(title, title.substring(start, end).trim().length >= 2)
+                    assertTrue(title, start == 0 || title[start - 1].isWhitespace())
+                }
+            }
+        }
+    }
+
+    private fun assertStacked(first: String, second: String) {
+        val top = compose.onNodeWithTag(first).getUnclippedBoundsInRoot()
+        val bottom = compose.onNodeWithTag(second).getUnclippedBoundsInRoot()
+        assertTrue(second, bottom.top >= top.bottom + 8.dp)
+        assertEquals(1, layoutFor(second, "실내 시뮬레이터").lineCount)
+    }
+
+    private fun layoutFor(tag: String, text: String): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(results)) }
+        val layout = results.single()
+        assertEquals(text, layout.layoutInput.text.text)
+        assertEquals(LineBreak.WordBreak.Phrase, layout.layoutInput.style.lineBreak.wordBreak)
+        return layout
+    }
+}

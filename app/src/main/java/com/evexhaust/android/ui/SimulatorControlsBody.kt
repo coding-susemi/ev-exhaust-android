@@ -100,7 +100,7 @@ private fun ExpandedSimulatorControls(
         ) {
             Text(
                 text = speedLabel,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
@@ -180,7 +180,7 @@ private fun ExpandedSimulatorControls(
             ) {
                 Text(
                     text = if (tunnelOn) "터널 끊김 해제" else "터널",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
                     textAlign = TextAlign.Center,
                 )
             }
@@ -195,12 +195,12 @@ private fun ExpandedSimulatorControls(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = previewLabel,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "실내 점검 전용(기본 꺼짐 · GPS 실주행에서는 비활성)",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

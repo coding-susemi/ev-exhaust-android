@@ -38,6 +38,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.avas.core.telemetry.ExhaustPreset
@@ -45,6 +48,18 @@ import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.VolumeMode
 import com.evexhaust.android.storage.CockpitAccentPreset
 import kotlin.math.roundToInt
+
+// The dashboard copy is Korean even when the device's default locale is not.
+private val koreanLocale = LocaleList("ko-KR")
+
+internal fun TextStyle.withKoreanPhraseWrap(): TextStyle = copy(
+    localeList = koreanLocale,
+    lineBreak = LineBreak(
+        strategy = LineBreak.Strategy.Balanced,
+        strictness = LineBreak.Strictness.Strict,
+        wordBreak = LineBreak.WordBreak.Phrase,
+    ),
+)
 
 @Composable
 fun PresetAndVolumeCard(
@@ -77,12 +92,12 @@ fun PresetAndVolumeCard(
             Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs)) {
                 Text(
                     text = "SF / EV 배기음 프리셋",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "60 km/h 부근에서 피크 속도감 · 상한 80 km/h",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -155,14 +170,13 @@ private fun PresetOption(
         ) {
             Text(
                 text = preset.toKoreanTitle(),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
                 color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
             )
             Text(
                 text = preset.toKoreanCaption(),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
                 color = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                maxLines = 4,
             )
             // Reserve the status line so changing selection never moves the following rows.
             Text(
@@ -182,10 +196,10 @@ private fun AudioTuning(
     val colors = MaterialTheme.colorScheme
     val volume = presetSlice.activeVolume.coerceIn(0f, 1f)
     Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm)) {
-        Text("오디오 조정", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+        Text("오디오 조정", style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(), color = colors.onSurface)
         Text(
             text = "주간·야간은 음량만 바꾸며 화면 테마와는 별개입니다.",
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
             color = colors.onSurfaceVariant,
         )
         Row(
@@ -212,7 +226,7 @@ private fun AudioTuning(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("출력 볼륨", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            Text("출력 볼륨", style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(), color = colors.onSurfaceVariant)
             Text(
                 text = "${(volume * 100f).roundToInt()}%",
                 style = MaterialTheme.typography.labelLarge.withTabularNumerals(),
@@ -228,7 +242,7 @@ private fun AudioTuning(
                 .semantics { contentDescription = "출력 볼륨" }
                 .testTag(DashboardTestTags.VOLUME_SLIDER),
         )
-        Text("고속 감쇠 커브", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        Text("고속 감쇠 커브", style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(), color = colors.onSurfaceVariant)
         Row(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
@@ -258,10 +272,10 @@ private fun IdleEngineSoundSetting(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(label, style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(), color = MaterialTheme.colorScheme.onSurface)
             Text(
                 text = "0 km/h 정차 중에도 낮은 공회전 엔진음을 유지합니다",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -287,10 +301,10 @@ private fun AccentColorSelector(
         modifier = Modifier.fillMaxWidth().testTag(DashboardTestTags.ACCENT_COLOR_SELECTOR).selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
     ) {
-        Text("강조 컬러", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+        Text("강조 컬러", style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(), color = colors.onSurface)
         Text(
             text = "주행 정지 버튼과 60 km/h 피크 표시의 색은 바뀌지 않습니다.",
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
             color = colors.onSurfaceVariant,
         )
         Row(
@@ -411,7 +425,7 @@ internal fun ModeOptionButton(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
                 textAlign = TextAlign.Center,
                 color = if (selected) {
                     MaterialTheme.colorScheme.onPrimaryContainer

@@ -108,7 +108,7 @@ private fun CockpitHeader(
             )
             Text(
                 text = if (state.selectedMode == RideMode.GPS_RIDE) "GPS 실주행" else "실내 시뮬레이터",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.withKoreanPhraseWrap(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .background(MaterialTheme.colorScheme.surfaceVariant, CockpitShapes.pill)
