@@ -99,6 +99,7 @@ data class CockpitExtendedColors(
     val accentContainer: Color,
     val stopContainer: Color,
     val onStop: Color,
+    val bezelAccent: Color = accent,
 )
 
 @Immutable
@@ -429,6 +430,7 @@ internal fun resolveCockpitExtendedColors(
         accent = resolvedAccent.accent,
         onAccent = resolvedAccent.onAccent,
         accentContainer = resolvedAccent.accentContainer,
+        bezelAccent = if (darkTheme) resolvedAccent.accent else resolveCockpitAccent(true, accentPreset, accentCustomHex).accent,
     )
 }
 

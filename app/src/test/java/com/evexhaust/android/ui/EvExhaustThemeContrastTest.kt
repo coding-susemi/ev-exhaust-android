@@ -122,6 +122,7 @@ class EvExhaustThemeContrastTest {
                 assertEquals("$tag scheme.primary matches ext.accent", ext.accent, scheme.primary)
                 assertContrast("$tag accent/background", ext.accent, baseScheme.background, 3.0)
                 assertContrast("$tag accent/surfaceContainerHigh", ext.accent, baseScheme.surfaceContainerHigh, 3.0)
+                assertContrast("$tag speed arc/dark bezel track", ext.bezelAccent, Color(0xFF211614), 3.0)
                 assertContrast("$tag onAccent/accent", ext.onAccent, ext.accent, 4.5)
                 assertContrast("$tag onAccentContainer/accentContainer", scheme.onPrimaryContainer, scheme.primaryContainer, 4.5)
 

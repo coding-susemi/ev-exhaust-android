@@ -301,7 +301,7 @@ internal fun CockpitTelemetryGauge(
 ) {
     val colors = LocalCockpitExtendedColors.current
     val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val accent = colors.accent
+    val accent = colors.bezelAccent
     val cyan = resolveGyroSecondaryColor(accent, night = true)
     val bezel = painterResource(R.drawable.cockpit_gauge_bezel)
     Spacer(
@@ -364,7 +364,7 @@ internal fun CockpitTelemetryGauge(
                     for (i in ticks.indices) {
                         val tick = ticks[i]
                         val ink = when (classifyRadialTickZone(tick, progress)) {
-                            GaugeTickZone.PEAK_ZONE -> colors.gaugePeak60
+                            GaugeTickZone.PEAK_ZONE -> CockpitNightOledExtendedColors.gaugePeak60
                             GaugeTickZone.ACTIVE -> accent
                             GaugeTickZone.INACTIVE -> continue
                         }
@@ -425,7 +425,8 @@ internal fun VerticalMicroMeter(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(footerTag, style = caption.withTabularNumerals(), color = if (night && level > 0f) activeColor else labelColor)
+        Text(footerTag, style = caption.withTabularNumerals(), color = if (night && level > 0f) activeColor else labelColor,
+            maxLines = 1, autoSize = TextAutoSize.StepBased(6.sp, 8.sp))
         Spacer(
             Modifier.width(width).height(height).drawWithCache {
                 val step = size.height / (count + 1)

@@ -246,7 +246,7 @@ private fun GaugeIgnitionDialOverlay(
     val extended = LocalCockpitExtendedColors.current
     val colors = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
-    val gyroSecondary = resolveGyroSecondaryColor(extended.accent, night)
+    val gyroSecondary = resolveGyroSecondaryColor(extended.bezelAccent, night)
     val ignitionLabel = if (isEngineOn) "시동 끄기" else "시동 켜기"
 
     Box(
@@ -307,7 +307,7 @@ private fun GaugeIgnitionDialOverlay(
                 }
 
                 IgnitionPowerGlyph(
-                    tint = extended.accent,
+                    tint = extended.bezelAccent,
                     glow = night,
                     pulseProvider = standbyPulseProvider,
                     modifier = Modifier.size(if (compact) 24.dp else 30.dp),
@@ -319,7 +319,7 @@ private fun GaugeIgnitionDialOverlay(
                         fontWeight = FontWeight.Bold,
                         shadow = if (night) {
                             Shadow(
-                                color = extended.accent.copy(alpha = 0.65f),
+                                color = extended.bezelAccent.copy(alpha = 0.65f),
                                 offset = Offset.Zero,
                                 blurRadius = 16f,
                             )
