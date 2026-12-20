@@ -65,7 +65,7 @@ class AudioTrackPlayerTest {
             player.start()
             try {
                 assertFalse(player.isMasterOutputEnabled)
-                assertFalse(player.triggerChime())
+                assertFalse(player.isOutputGateOpen)
 
                 val probeBlocks = sink.permitAndAwaitWrites(3)
                 assertTrue(
@@ -77,7 +77,7 @@ class AudioTrackPlayerTest {
                 sink.fakeRouting.emitRoutingChanged(extDevice)
 
                 assertTrue(player.isMasterOutputEnabled)
-                assertTrue(player.triggerChime())
+                assertTrue(player.isOutputGateOpen)
                 val activeBlocks = sink.permitAndAwaitWrites(4)
                 assertTrue(
                     "Expected non-zero PCM after verifying type $deviceType",
@@ -118,7 +118,7 @@ class AudioTrackPlayerTest {
     }
 
     @Test
-    fun midRideFlipToBuiltInSpeakerOrMismatchedPinnedDeviceBlocksExhaustAndChime() {
+    fun midRideFlipToBuiltInSpeakerOrMismatchedPinnedDeviceBlocksExhaust() {
         val app = RuntimeEnvironment.getApplication()
         val btPinned = createTestAudioDevice(401, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Pinned BT")
         val btOther = createTestAudioDevice(402, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Other BT")
@@ -148,8 +148,7 @@ class AudioTrackPlayerTest {
         assertTrue(guard.isSafetyMuted)
         assertEquals(SafetyMuteReason.UNVERIFIED_OR_MISMATCHED_ROUTE, guard.muteReason)
         assertFalse(player.isMasterOutputEnabled)
-        assertFalse(player.triggerChime())
-        assertFalse(engine.triggerChime())
+        assertFalse(player.isOutputGateOpen)
 
         val mismatchBlocks = sink.permitAndAwaitWrites(3)
         assertTrue(mismatchBlocks.all { block -> block.all { it == 0.toShort() } })
@@ -164,8 +163,7 @@ class AudioTrackPlayerTest {
         assertTrue(guard.isSafetyMuted)
         assertEquals(SafetyMuteReason.UNVERIFIED_OR_MISMATCHED_ROUTE, guard.muteReason)
         assertFalse(player.isMasterOutputEnabled)
-        assertFalse(player.triggerChime())
-        assertFalse(engine.triggerChime())
+        assertFalse(player.isOutputGateOpen)
 
         val speakerBlocks = sink.permitAndAwaitWrites(3)
         assertTrue(speakerBlocks.all { block -> block.all { it == 0.toShort() } })
@@ -205,7 +203,7 @@ class AudioTrackPlayerTest {
         assertFalse(player.isMasterOutputEnabled)
         assertTrue(guard.isSafetyMuted)
         assertEquals(SafetyMuteReason.UNVERIFIED_OR_MISMATCHED_ROUTE, guard.muteReason)
-        assertFalse(player.triggerChime())
+        assertFalse(player.isOutputGateOpen)
         val gpsBlockedBlocks = sink.permitAndAwaitWrites(3)
         assertTrue(gpsBlockedBlocks.all { block -> block.all { it == 0.toShort() } })
     }

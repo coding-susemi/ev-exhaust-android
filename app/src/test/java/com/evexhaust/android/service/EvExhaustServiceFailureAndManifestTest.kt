@@ -124,13 +124,18 @@ class EvExhaustServiceFailureAndManifestTest {
     }
 
     @Test
-    fun triggerChimeIsBlockedOnUnverifiedRouteUserMuteAndSafetyMute() {
+    fun retiredActionProducesNoAudioBeforeVerificationDuringMuteOrAfterResume() {
+        fun assertSilent(startId: Int, enabled: Boolean) {
+            val legacy = ExhaustServiceActions.createActionIntent(app, "com.evexhaust.android.action.TRIGGER_CHIME")
+            assertEquals(Service.START_NOT_STICKY, service.onStartCommand(legacy, 0, startId))
+            assertEquals(enabled, container.telemetry.value.isMasterOutputEnabled)
+            assertTrue(fakeSink.permitAndAwaitWrites(30).all { block -> block.all { it == 0.toShort() } })
+        }
         service.onStartCommand(ExhaustServiceActions.createStartIntent(app, RideMode.SIMULATOR), 0, 1)
 
         // Route is PROBING_SILENT -> masterOutputEnabled == false
         assertFalse(container.telemetry.value.isMasterOutputEnabled)
-        service.onStartCommand(ExhaustServiceActions.createActionIntent(app, ExhaustServiceActions.ACTION_TRIGGER_CHIME), 0, 2)
-        assertEquals(0, container.telemetry.value.acceptedChimeCount)
+        assertSilent(2, false)
 
         // Verify external BT route, then user-mute -> still blocked
         val btSpeaker = createTestAudioDevice(11, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Bike BT")
@@ -138,8 +143,7 @@ class EvExhaustServiceFailureAndManifestTest {
         assertTrue(container.telemetry.value.isMasterOutputEnabled)
 
         service.onStartCommand(ExhaustServiceActions.createActionIntent(app, ExhaustServiceActions.ACTION_TOGGLE_MUTE), 0, 3)
-        service.onStartCommand(ExhaustServiceActions.createActionIntent(app, ExhaustServiceActions.ACTION_TRIGGER_CHIME), 0, 4)
-        assertEquals(0, container.telemetry.value.acceptedChimeCount)
+        assertSilent(4, false)
 
         // Unmute, then trigger safety mute via ACTION_AUDIO_BECOMING_NOISY -> blocked
         service.onStartCommand(ExhaustServiceActions.createActionIntent(app, ExhaustServiceActions.ACTION_TOGGLE_MUTE), 0, 5)
@@ -148,14 +152,12 @@ class EvExhaustServiceFailureAndManifestTest {
         assertTrue(container.telemetry.value.isSafetyMuted)
         assertFalse(container.telemetry.value.isMasterOutputEnabled)
 
-        service.onStartCommand(ExhaustServiceActions.createActionIntent(app, ExhaustServiceActions.ACTION_TRIGGER_CHIME), 0, 6)
-        assertEquals(0, container.telemetry.value.acceptedChimeCount)
+        assertSilent(6, false)
 
         // Explicit requestResume re-verifies route and unlocks output
         assertTrue(container.requestResume())
         assertTrue(container.telemetry.value.isMasterOutputEnabled)
-        service.onStartCommand(ExhaustServiceActions.createActionIntent(app, ExhaustServiceActions.ACTION_TRIGGER_CHIME), 0, 7)
-        assertEquals(1, container.telemetry.value.acceptedChimeCount)
+        assertSilent(7, true)
     }
 
     @Test
@@ -184,7 +186,7 @@ class EvExhaustServiceFailureAndManifestTest {
     }
 
     @Test
-    fun triggerChimeAfterStopIsBlockedWithZeroChimes() {
+    fun retiredActionAfterStopCannotRestartAudio() {
         service.onStartCommand(ExhaustServiceActions.createStartIntent(app, RideMode.SIMULATOR), 0, 1)
         val btSpeaker = createTestAudioDevice(12, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Helmet BT")
         fakeSink.fakeRouting.emitRoutingChanged(btSpeaker)
@@ -198,9 +200,10 @@ class EvExhaustServiceFailureAndManifestTest {
 
         assertEquals(
             Service.START_NOT_STICKY,
-            service.onStartCommand(ExhaustServiceActions.createActionIntent(app, ExhaustServiceActions.ACTION_TRIGGER_CHIME), 0, 3),
+            service.onStartCommand(ExhaustServiceActions.createActionIntent(app, "com.evexhaust.android.action.TRIGGER_CHIME"), 0, 3),
         )
-        assertEquals(0, container.telemetry.value.acceptedChimeCount)
+        assertFalse(container.audioTrackPlayer.isRunning)
+        assertFalse(container.telemetry.value.isRunning)
         assertFalse(container.telemetry.value.isMasterOutputEnabled)
         assertEquals(
             listOf(

@@ -13,9 +13,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,7 +117,7 @@ private fun ExpandedSimulatorControls(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
         ) {
-            listOf(0, 25, 60, 80).forEach { speed ->
+            sortedSetOf(0, 25, modeSlice.peakSpeedKmh, 80).forEach { speed ->
                 ModeOptionButton(
                     label = speed.toString(),
                     selected = displayedKmh == speed,
@@ -126,18 +128,19 @@ private fun ExpandedSimulatorControls(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
+            val slider = remember { SliderState(value = targetKmh, trackRange = 0f..80f) }
+            slider.value = targetKmh
             Slider(
-                value = targetKmh,
+                state = slider,
                 onValueChange = actions.onSimulatorSpeedChange,
-                valueRange = 0f..80f,
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics { contentDescription = speedLabel }
                     .testTag(DashboardTestTags.SIMULATOR_SPEED_SLIDER),
             )
             Text(
-                text = "60 피크",
-                modifier = Modifier.fillMaxWidth(60f / 80f),
+                text = "${modeSlice.peakSpeedKmh} 피크",
+                modifier = Modifier.fillMaxWidth(modeSlice.peakSpeedKmh / 80f),
                 textAlign = TextAlign.End,
                 style = MaterialTheme.typography.labelSmall,
                 color = LocalCockpitExtendedColors.current.gaugePeak60,

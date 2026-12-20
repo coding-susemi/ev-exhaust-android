@@ -6,12 +6,11 @@ import com.avas.core.telemetry.SynthControlSnapshot
 import com.avas.core.telemetry.VolumeMode
 import com.avas.core.wav.SampleScenario
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
-// Failure-mode, safety-gate, hysteresis, cruise-chime, and limiter boundary tests.
+// Failure-mode, safety-gate, hysteresis, and limiter boundary tests.
 class ExhaustSafetyAndFailureQaTest {
 
     @Test
@@ -47,54 +46,64 @@ class ExhaustSafetyAndFailureQaTest {
     }
 
     @Test
-    fun chimeDuringActiveCruiseExceedsTwelveDbAndHonorsCooldown() {
+    fun cruiseHasNoTwoToneBurst() {
         val sr = SampleScenario.SAMPLE_RATE_HZ
-        val engine = ExhaustSynthEngine(SynthConfig(preset = ExhaustPreset.SF_EV_TURBINE))
-        engine.updateControl(
-            SynthControlSnapshot(
-                speedKmh = 15f,
-                throttleLoad = 0.30f,
-                preset = ExhaustPreset.SF_EV_TURBINE,
-                volumeMode = VolumeMode.DAY,
-                userVolume = 0.8f,
-                isExhaustMotionAudible = true,
-                masterOutputEnabled = true,
-            ),
-        )
-
-        val totalSamples = (2.6 * sr).toInt()
-        val audio = FloatArray(totalSamples)
-        val block = FloatArray(480)
-        var firstOk = false
-        var dupOk = true
-        var afterCooldownOk = false
-
-        var offset = 0
-        var blockIdx = 0
-        while (offset < totalSamples) {
-            if (blockIdx == 60) firstOk = engine.triggerChime()
-            if (blockIdx == 90) dupOk = engine.triggerChime()
-            if (blockIdx == 185) afterCooldownOk = engine.triggerChime()
-
-            engine.renderBlockFloat(block, block.size)
-            val copyLen = minOf(block.size, totalSamples - offset)
-            block.copyInto(audio, offset, 0, copyLen)
-            offset += copyLen
-            blockIdx++
+        val engine = ExhaustSynthEngine()
+        engine.updateControl(SynthControlSnapshot(
+            speedKmh = 15f, throttleLoad = 0.30f, isExhaustMotionAudible = true, masterOutputEnabled = true,
+        ))
+        val audio = FloatArray((2.6 * sr).toInt())
+        engine.renderBlockFloat(audio, audio.size)
+        assertTrue(SpectralAnalysis.rms(audio, sr, 2 * sr) > 0.001f)
+        for ((offset, hz) in listOf(0.60 to 1046.50, 0.71 to 1318.51, 1.85 to 1046.50, 1.96 to 1318.51)) {
+            val tone = SpectralAnalysis.goertzelMagnitude(audio, (offset * sr).toInt(), sr / 10, hz, sr)
+            assertTrue("Unexpected tone at $hz Hz: $tone", tone < 0.005)
         }
+    }
 
-        val winLen = (0.10 * sr).toInt()
-        val base1046 = SpectralAnalysis.goertzelMagnitude(audio, (0.35 * sr).toInt(), winLen, PedestrianChimeVoice.NOTE1_HZ, sr)
-        val base1318 = SpectralAnalysis.goertzelMagnitude(audio, (0.35 * sr).toInt(), winLen, PedestrianChimeVoice.NOTE2_HZ, sr)
-        val chime1046 = SpectralAnalysis.goertzelMagnitude(audio, (0.60 * sr).toInt(), winLen, PedestrianChimeVoice.NOTE1_HZ, sr)
-        val chime1318 = SpectralAnalysis.goertzelMagnitude(audio, (0.71 * sr).toInt(), winLen, PedestrianChimeVoice.NOTE2_HZ, sr)
+    @Test
+    fun changingPeakSpeedChangesRenderedPitchForEveryVoiceAtTheSameSpeed() {
+        for (preset in ExhaustPreset.entries) {
+            val engine = ExhaustSynthEngine(SynthConfig(preset = preset))
+            val audio = FloatArray(48_000)
+            fun cruise(peak: Int): Float {
+                engine.updateControl(SynthControlSnapshot(
+                    speedKmh = 35f, peakSpeedKmh = peak, preset = preset, throttleLoad = 0.3f,
+                    isExhaustMotionAudible = true, masterOutputEnabled = true,
+                ))
+                engine.renderBlockFloat(audio, audio.size)
+                assertTrue(SpectralAnalysis.hasAllFinite(audio))
+                assertTrue(SpectralAnalysis.peakAbs(audio) <= 0.892f)
+                assertTrue(SpectralAnalysis.maxSampleDelta(audio) <= 0.16f)
+                assertTrue(SpectralAnalysis.rms(audio, 24000, 48000) > 0.001f)
+                return engine.currentRpm
+            }
+            val early = cruise(40)
+            val late = cruise(70)
+            assertTrue("$preset: $early vs $late", early > late + 50f)
+        }
+    }
 
-        assertTrue(firstOk)
-        assertFalse(dupOk)
-        assertTrue(afterCooldownOk)
-        assertEquals(2, engine.acceptedChimeCount)
-        assertTrue("Cruise chime 1046.5Hz gain < 12 dB", SpectralAnalysis.dbRatio(chime1046, base1046) >= 12.0)
-        assertTrue("Cruise chime 1318.5Hz gain < 12 dB", SpectralAnalysis.dbRatio(chime1318, base1318) >= 12.0)
+    @Test
+    fun configuredPeakKeepsContinuousRiseAndFixedCap() {
+        for (peak in 20..75) {
+            assertEquals(0f, sfSpeedProgress(0f, peak), 0f)
+            assertEquals(0.95f, sfSpeedProgress(peak.toFloat(), peak), 0f)
+            assertEquals(0.95f, sfSpeedProgress(peak - 0.001f, peak), 0.0001f)
+            assertEquals(0.95f, sfSpeedProgress(peak + 0.001f, peak), 0.0001f)
+            assertEquals(1f, sfSpeedProgress(79.999f, peak), 0.0001f)
+            assertEquals(1f, sfSpeedProgress(80f, peak), 0f)
+            assertEquals(1f, sfSpeedProgress(120f, peak), 0f)
+            var previous = 0f
+            for (step in 1..800) {
+                val progress = sfSpeedProgress(step / 10f, peak)
+                assertTrue(progress in previous..1f)
+                previous = progress
+            }
+        }
+        for (invalid in listOf(0, 19, 76, 80, Int.MAX_VALUE)) {
+            assertEquals(0.95f, sfSpeedProgress(60f, invalid), 0f)
+        }
     }
 
     @Test
@@ -105,8 +114,6 @@ class ExhaustSafetyAndFailureQaTest {
         val pcmBlock = ShortArray(480)
         val floatBlock = FloatArray(480)
 
-        var firstChime = false
-        var rapidDupChime = true
 
         for (b in 0 until blocks) {
             val snap = when {
@@ -174,10 +181,6 @@ class ExhaustSafetyAndFailureQaTest {
             }
             engine.updateControl(snap)
 
-            if (b == 12) {
-                firstChime = engine.triggerChime()
-                rapidDupChime = engine.triggerChime()
-            }
 
             engine.renderBlockFloat(floatBlock, 480)
             floatBlock.copyInto(audio, b * 480)
@@ -200,14 +203,11 @@ class ExhaustSafetyAndFailureQaTest {
         val maxDeltaBlock = maxDeltaIndex / 480
         assertTrue("Failure QA peak=$peak > 0.892f", peak <= 0.892f)
         assertTrue("Failure QA maxDelta=$maxDelta at index=$maxDeltaIndex block=$maxDeltaBlock > 0.16f", maxDelta <= 0.16f)
-        assertTrue("First chime should succeed", firstChime)
-        assertFalse("Rapid duplicate chime must be rejected", rapidDupChime)
-        assertEquals(1, engine.acceptedChimeCount)
-        println("VERIFY_FAILURE_QA_OUTLIER: peak=%.4f maxDelta=%.4f block=%d acceptedChime=%d".format(peak, maxDelta, maxDeltaBlock, engine.acceptedChimeCount))
+        println("VERIFY_FAILURE_QA_OUTLIER: peak=$peak maxDelta=$maxDelta block=$maxDeltaBlock")
     }
 
     @Test
-    fun failureQaMasterOutputDisabledSilencesBothExhaustAndChimeAndRejectsChimeTrigger() {
+    fun failureQaMasterOutputDisabledSilencesStoppedAndMovingAudio() {
         val stoppedEngine = ExhaustSynthEngine(SynthConfig(preset = ExhaustPreset.SF_EV_TURBINE))
         stoppedEngine.updateControl(
             SynthControlSnapshot(
@@ -216,8 +216,6 @@ class ExhaustSafetyAndFailureQaTest {
                 masterOutputEnabled = false,
             ),
         )
-        assertFalse(stoppedEngine.triggerChime())
-        assertEquals(0, stoppedEngine.acceptedChimeCount)
         val stoppedOut = FloatArray(4800)
         stoppedEngine.renderBlockFloat(stoppedOut, stoppedOut.size)
         assertEquals(0f, SpectralAnalysis.rms(stoppedOut, 0, stoppedOut.size), 0f)
@@ -232,8 +230,6 @@ class ExhaustSafetyAndFailureQaTest {
                 masterOutputEnabled = false,
             ),
         )
-        assertFalse(movingEngine.triggerChime())
-        assertEquals(0, movingEngine.acceptedChimeCount)
         val movingOut = FloatArray(4800)
         movingEngine.renderBlockFloat(movingOut, movingOut.size)
         assertEquals(0f, SpectralAnalysis.rms(movingOut, 0, movingOut.size), 0f)

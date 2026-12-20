@@ -116,13 +116,6 @@ class RideSessionCoordinator(
         copy(audioSettings = settings)
     }
 
-    fun triggerChime(): Boolean = synchronized(lock) {
-        if (!controlState.isMasterOutputEnabled(isRunning, sessionError)) return@synchronized false
-        val accepted = dependencies.exhaustSynthEngine.triggerChime()
-        if (accepted) publishTelemetryLocked()
-        accepted
-    }
-
     fun setSimulatorTargetKmh(targetKmh: Float) = synchronized(lock) {
         simulatorSpeedSource.setTargetSpeedKmh(targetKmh)
         publishTelemetryLocked()
@@ -239,7 +232,6 @@ class RideSessionCoordinator(
         audioSettings = controlState.audioSettings,
         simulatorTargetKmh = simulatorSpeedSource.targetSpeedKmh,
         simulatorTunnelStale = simulatorSpeedSource.isTunnelStale,
-        acceptedChimeCount = dependencies.exhaustSynthEngine.acceptedChimeCount,
     )
 
     companion object {

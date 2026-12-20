@@ -39,19 +39,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.avas.core.dsp.sfSpeedProgress
+import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.VolumeMode
 import com.evexhaust.android.R
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 internal const val GAUGE_START_ANGLE = 135f
 internal const val GAUGE_SWEEP_ANGLE = 270f
-private const val PEAK_PROGRESS = 0.95
 internal const val GAUGE_PEAK_PROGRESS = 0.95f
 
 // Ratios relative to the 544px half-width of the extracted bezel.
@@ -76,6 +77,7 @@ internal const val TURBINE_VANE_INNER_Y_RATIO = 0.722f
 
 internal const val GYRO_ORBIT_RING_RATIO = 0.704f
 internal const val VERTICAL_METER_SEGMENT_COUNT = 10
+internal val MeterWidth = 36.dp
 private const val IDLE_SPEED_THRESHOLD_KMH = 2.0f
 
 internal enum class GaugeTickZone {
@@ -92,18 +94,8 @@ internal data class GaugeRadialTick(
     val isPeakAnchor: Boolean = false,
 )
 
-internal fun cockpitPeakFeelProgress(speedKmh: Float): Float = when {
-    !speedKmh.isFinite() || speedKmh <= 0f -> 0f
-    speedKmh >= 80f -> 1f
-    speedKmh <= 60f -> {
-        val u = (speedKmh / 60f).toDouble()
-        (PEAK_PROGRESS * (1.0 - (1.0 - u).pow(1.45))).toFloat()
-    }
-    else -> {
-        val u = ((speedKmh - 60f) / 20f).toDouble()
-        (PEAK_PROGRESS + 0.05 * (1.0 - (1.0 - u).pow(1.5))).toFloat()
-    }
-}
+internal fun cockpitPeakFeelProgress(speedKmh: Float, peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH): Float =
+    sfSpeedProgress(speedKmh, peakSpeedKmh)
 
 internal fun buildGaugeRadialTicks(): List<GaugeRadialTick> {
     val ticks = ArrayList<GaugeRadialTick>(23)
@@ -218,11 +210,12 @@ internal fun computeThrottleMeterLevel(
     throttleLoad: Float,
     currentRpm: Float,
     isRunning: Boolean,
+    peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
 ): Float {
     if (!isRunning) return 0f
     val safeThrottle = if (throttleLoad.isFinite()) throttleLoad.coerceIn(0f, 1f) else 0f
     val safeRpm = if (currentRpm.isFinite() && currentRpm > 0f) (currentRpm / 5500f).coerceIn(0f, 1f) else 0f
-    val speedProgress = cockpitPeakFeelProgress(speedKmh)
+    val speedProgress = cockpitPeakFeelProgress(speedKmh, peakSpeedKmh)
     return max(safeThrottle, max(safeRpm * 0.78f, speedProgress * 0.65f)).coerceIn(0f, 1f)
 }
 
@@ -234,6 +227,7 @@ internal fun computeAudioOutputMeterLevel(
     speedKmh: Float,
     isIdleEngineSoundAudible: Boolean,
     volumeMode: VolumeMode,
+    peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
 ): Float {
     if (!isRunning || isUserMuted || isSafetyMuted) return 0f
     val safeVol = if (activeVolume.isFinite()) activeVolume.coerceIn(0f, 1f) else 0f
@@ -244,7 +238,7 @@ internal fun computeAudioOutputMeterLevel(
         if (!isIdleEngineSoundAudible) return 0f
         return (safeVol * modeGain * 0.45f).coerceIn(0.12f, 1f)
     }
-    val dynamicDrive = 0.38f + 0.62f * cockpitPeakFeelProgress(safeSpeed)
+    val dynamicDrive = 0.38f + 0.62f * cockpitPeakFeelProgress(safeSpeed, peakSpeedKmh)
     return (safeVol * modeGain * dynamicDrive).coerceIn(0f, 1f)
 }
 
@@ -301,7 +295,7 @@ internal fun CockpitTelemetryGauge(
     Spacer(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 148.dp, max = 360.dp)
+            .heightIn(min = 148.dp, max = 384.dp)
             .testTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS)
             .clearAndSetSemantics {}
             .drawWithCache {
@@ -338,7 +332,7 @@ internal fun CockpitTelemetryGauge(
                     val ceremony = if (reduced) null else motionState.currentCeremonySample()
                     val progress = when {
                         !reduced -> motionState.springProgress
-                        active -> cockpitPeakFeelProgress(slice.speedKmh)
+                        active -> cockpitPeakFeelProgress(slice.speedKmh, slice.peakSpeedKmh)
                         else -> 0f
                     }
                     val sweep = GAUGE_SWEEP_ANGLE * progress
@@ -407,10 +401,10 @@ internal fun VerticalMicroMeter(
     val count = 32
     val height = meterHeight * 0.425f
     val width = if (compact) 11.dp else 13.dp
-    val caption = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 9.sp)
+    val caption = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 1.1.em, letterSpacing = 0.sp)
     Column(
         modifier = modifier
-            .width(if (compact) 34.dp else 40.dp)
+            .width(MeterWidth)
             .semantics(mergeDescendants = true) { contentDescription = semanticDescription }
             .testTag(testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -450,7 +444,14 @@ internal fun VerticalMicroMeter(
                 }
             },
         )
-        Text(headerTag, modifier = Modifier.height(24.dp), style = caption, color = labelColor, maxLines = if (left) 1 else 2,
-            textAlign = TextAlign.Center, autoSize = TextAutoSize.StepBased(5.sp, 8.sp))
+        Text(
+            headerTag,
+            modifier = Modifier.fillMaxWidth().height(24.dp),
+            style = caption,
+            color = labelColor,
+            maxLines = if (left) 1 else 2,
+            textAlign = TextAlign.Center,
+            autoSize = TextAutoSize.StepBased(5.sp, 8.sp, 0.25.sp),
+        )
     }
 }

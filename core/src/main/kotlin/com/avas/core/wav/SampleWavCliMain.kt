@@ -12,9 +12,6 @@ data class ScenarioRenderResult(
     val preset: ExhaustPreset,
     val pcmSamples: ShortArray,
     val floatSamples: FloatArray,
-    val acceptedChimeCount: Int,
-    val firstChimeAccepted: Boolean,
-    val duplicateChimeAccepted: Boolean,
 )
 
 /**
@@ -26,8 +23,6 @@ object SampleScenario {
     const val TOTAL_SAMPLES = SAMPLE_RATE_HZ * DURATION_SEC
     const val EXPECTED_WAV_BYTES = WavWriter.HEADER_BYTES + TOTAL_SAMPLES * WavWriter.BYTES_PER_SAMPLE
     const val BLOCK_FRAMES = 480
-    const val CHIME_FIRST_SEC = 23.20
-    const val CHIME_DUPLICATE_SEC = 23.50
 
     fun fileNameFor(preset: ExhaustPreset): String =
         when (preset) {
@@ -55,22 +50,11 @@ object SampleScenario {
         val blockFloats = FloatArray(BLOCK_FRAMES)
 
         val totalBlocks = TOTAL_SAMPLES / BLOCK_FRAMES
-        val chimeFirstBlock = (CHIME_FIRST_SEC * 100.0).toInt()
-        val chimeDuplicateBlock = (CHIME_DUPLICATE_SEC * 100.0).toInt()
-
-        var firstChimeAccepted = false
-        var duplicateChimeAccepted = false
 
         for (block in 0 until totalBlocks) {
             val timeSec = block * (BLOCK_FRAMES.toDouble() / SAMPLE_RATE_HZ.toDouble())
             val snapshot = snapshotAt(timeSec, preset)
             engine.updateControl(snapshot)
-
-            if (block == chimeFirstBlock) {
-                firstChimeAccepted = engine.triggerChime()
-            } else if (block == chimeDuplicateBlock) {
-                duplicateChimeAccepted = engine.triggerChime()
-            }
 
             engine.renderBlockFloat(blockFloats, BLOCK_FRAMES)
             val baseOffset = block * BLOCK_FRAMES
@@ -86,9 +70,6 @@ object SampleScenario {
             preset = preset,
             pcmSamples = pcmSamples,
             floatSamples = floatSamples,
-            acceptedChimeCount = engine.acceptedChimeCount,
-            firstChimeAccepted = firstChimeAccepted,
-            duplicateChimeAccepted = duplicateChimeAccepted,
         )
     }
 

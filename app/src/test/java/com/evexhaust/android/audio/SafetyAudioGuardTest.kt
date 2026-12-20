@@ -76,24 +76,24 @@ class SafetyAudioGuardTest {
         assertTrue(guard.isSafetyMuted)
         assertEquals(SafetyMuteReason.BT_DISCONNECTED, guard.muteReason)
         assertFalse(player.isMasterOutputEnabled)
-        assertFalse(player.triggerChime())
-        assertFalse(engine.triggerChime())
+        assertFalse(player.isOutputGateOpen)
+        assertTrue(sink.permitAndAwaitWrites(3).all { block -> block.all { it == 0.toShort() } })
 
         // BT reconnects without user confirmation: MUST remain latched muted!
         sink.fakeRouting.emitRoutingChanged(btSpeaker)
         assertTrue(guard.isSafetyMuted)
         assertEquals(SafetyMuteReason.BT_DISCONNECTED, guard.muteReason)
         assertFalse(player.isMasterOutputEnabled)
-        assertFalse(player.triggerChime())
+        assertFalse(player.isOutputGateOpen)
         val stillMutedBlocks = sink.permitAndAwaitWrites(2)
         assertTrue(stillMutedBlocks.all { block -> block.all { it == 0.toShort() } })
 
-        // Explicit user resume with confirmed external route unlocks exhaust & chime
+        // Explicit user resume with confirmed external route unlocks exhaust.
         assertTrue(guard.requestResume())
         assertFalse(guard.isSafetyMuted)
         assertEquals(SafetyMuteReason.NONE, guard.muteReason)
         assertTrue(player.isMasterOutputEnabled)
-        assertTrue(player.triggerChime())
+        assertTrue(player.isOutputGateOpen)
         val resumedBlocks = sink.permitAndAwaitWrites(4)
         assertTrue(resumedBlocks.any { block -> block.any { it != 0.toShort() } })
     }
@@ -119,7 +119,8 @@ class SafetyAudioGuardTest {
             assertTrue("Expected mute for call mode $callMode", guard.isSafetyMuted)
             assertEquals(SafetyMuteReason.PHONE_CALL, guard.muteReason)
             assertFalse(player.isMasterOutputEnabled)
-            assertFalse(player.triggerChime())
+            assertFalse(player.isOutputGateOpen)
+            assertTrue(sink.permitAndAwaitWrites(3).all { block -> block.all { it == 0.toShort() } })
 
             // Resume attempt while still in call stays blocked
             assertFalse(guard.requestResume())

@@ -58,11 +58,13 @@ class IdleEngineSoundTest {
     }
 
     @Test
-    fun masterMuteOverridesIdleAndRejectsChime() {
+    fun masterMuteOverridesIdle() {
         assertTrue(rms(render(idle, 50)) > 0.002f)
         val muted = idle.copy(masterOutputEnabled = false)
         engine.updateControl(muted)
-        assertFalse(engine.triggerChime())
+        val pcm = ShortArray(960)
+        engine.renderBlock(pcm, pcm.size)
+        assertTrue((480 until pcm.size).all { pcm[it] == 0.toShort() })
         assertTrue(settled("master-disabled", muted).all { it == 0f })
     }
 

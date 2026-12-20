@@ -11,17 +11,21 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.avas.core.telemetry.ExhaustPreset
@@ -50,7 +54,42 @@ class EvExhaustDashboardScreenTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun happySimulatorPresetNightChimeSamsungGuideAndSoundSettingsFlow() {
+    fun peakEntryRejectsInvalidDraftsUpdatesPreviewAndResets() {
+        var state by mutableStateOf(RiderDashboardUiState(selectedMode = RideMode.SIMULATOR))
+        composeRule.setContent {
+            EvExhaustTheme {
+                EvExhaustDashboardScreen(state, DashboardActions(onPeakSpeedChange = {
+                    state = state.copy(preferences = state.preferences.copy(peakSpeedKmh = it))
+                }))
+            }
+        }
+        with(DashboardTestTags) {
+            composeRule.onNodeWithTag(SETTINGS_BUTTON).performClick()
+            val field = composeRule.onNodeWithTag(PEAK_FIELD)
+            val apply = composeRule.onNodeWithTag(PEAK_APPLY)
+            for (invalid in listOf("", "-1", "19", "76", "80", "45.5", "abc", "9999999999")) {
+                field.performTextReplacement(invalid)
+                apply.assertIsNotEnabled()
+                assertEquals(60, state.preferences.peakSpeedKmh)
+            }
+            for (peak in listOf(20, 25, 43, 75)) {
+                field.performTextReplacement("$peak")
+                apply.assertIsEnabled().performClick()
+                composeRule.onNodeWithText("$peak 피크").assertExists()
+                composeRule.onNode(hasText("$peak") and hasAnyAncestor(hasTestTag(SIMULATOR_CONTROLS_SECTION)))
+                    .performScrollTo().assertIsEnabled()
+                composeRule.onNodeWithTag(CLOSE_SETTINGS).performClick()
+                composeRule.onNodeWithText("$peak 피크").assertIsDisplayed()
+                composeRule.onNodeWithTag(SETTINGS_BUTTON).performClick()
+            }
+            composeRule.onNodeWithTag(PEAK_RESET).performClick()
+            composeRule.onNodeWithText("60 피크").assertExists()
+            assertEquals(60, state.preferences.peakSpeedKmh)
+        }
+    }
+
+    @Test
+    fun happySimulatorPresetNightSamsungGuideAndSoundSettingsFlow() {
         var state by mutableStateOf(
             RiderDashboardUiState(
                 selectedMode = RideMode.GPS_RIDE,
@@ -82,7 +121,6 @@ class EvExhaustDashboardScreenTest {
         var selectedVolumeMode: VolumeMode? = null
         var selectedAccent: CockpitAccentPreset? = null
         var selectedTaper: HighSpeedTaperMode? = null
-        var chimeCount = 0
         var soundSettingsCount = 0
 
         composeRule.setContent {
@@ -119,7 +157,6 @@ class EvExhaustDashboardScreenTest {
                             selectedTaper = taper
                             state = state.copy(preferences = state.preferences.copy(highSpeedTaper = taper))
                         },
-                        onTriggerChime = { chimeCount++ },
                         onToggleSamsungGuide = {
                             state = state.copy(samsungGuideExpanded = !state.samsungGuideExpanded)
                         },
@@ -129,16 +166,11 @@ class EvExhaustDashboardScreenTest {
             }
         }
 
-        // GPS_RIDE: phone speaker preview switch is strictly absent; stop-muted chime stays enabled on verified route.
         composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MOTION_STATE_PILL)
             .assertTextContains("정지 음소거")
-        composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON)
-            .assertIsDisplayed()
-            .assertIsEnabled()
-            .assertTextContains("양해 알림(\"띠-링\")")
-            .performClick()
-        assertEquals(1, chimeCount)
+        composeRule.onNodeWithTag("chime_button").assertDoesNotExist()
+        composeRule.onNodeWithText("양해 알림", substring = true).assertDoesNotExist()
 
         // Switch to Simulator -> preview switch appears OFF by default; move slider & tap controls.
         composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()

@@ -24,11 +24,10 @@ class SfHeavyGliderVoice(private val sampleRateHz: Int) : ExhaustVoice {
     override val currentGear: Int
         get() = 1
 
-    override fun renderSample(speedKmh: Float, throttleLoad: Float, decelOverrun: Float): Float {
-        val progress = sfSpeedProgress(speedKmh)
+    override fun renderAtProgress(norm: Float, throttleLoad: Float, decelOverrun: Float): Float {
         val load = thrust.process(throttleLoad.coerceIn(0f, 1f))
         val coast = overrun.process(decelOverrun.coerceIn(0f, 1f))
-        val hz = pitch.process(BASE_HZ + 54f * progress + 4.5f * load).toDouble()
+        val hz = pitch.process(BASE_HZ + 54f * norm + 4.5f * load).toDouble()
         val step = hz / sampleRateHz
         corePhase = wrapPhase(corePhase + step)
         lowerPhase = wrapPhase(lowerPhase + step * LOWER)
@@ -41,11 +40,11 @@ class SfHeavyGliderVoice(private val sampleRateHz: Int) : ExhaustVoice {
         val rumble = body.process(core + 0.21f * (lower + upper)) * 0.275f * (1f + swell)
 
         if (samplesUntilRefresh == 0) {
-            air.setBandPassZeroPeak(88.0 + 105.0 * progress + 25.0 * load, 1.25)
+            air.setBandPassZeroPeak(88.0 + 105.0 * norm + 25.0 * load, 1.25)
             samplesUntilRefresh = CONTROL_REFRESH_INTERVAL
         }
         samplesUntilRefresh--
-        val rush = air.process(noise.nextFloat()) * (0.115f + 0.14f * progress + 0.17f * swell)
+        val rush = air.process(noise.nextFloat()) * (0.115f + 0.14f * norm + 0.17f * swell)
         return flushSubnormal(output.process(rumble + rush))
     }
 

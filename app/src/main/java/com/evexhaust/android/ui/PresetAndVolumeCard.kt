@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -112,20 +113,21 @@ fun PresetAndVolumeCard(
     presetSlice: PresetAndTuningSlice,
     actions: DashboardActions,
     modifier: Modifier = Modifier,
+    keyHeight: Dp = CockpitSpacing.thumbTargetMin,
 ) {
     LocalCockpitRecompositionObserver.current?.invoke("PresetAndVolumeCard")
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
     ) {
-        PresetSelector(presetSlice.activePreset, actions.onSelectPreset)
-        VolumeAndMuteRowCard(presetSlice, actions)
+        PresetSelector(presetSlice.activePreset, actions.onSelectPreset, keyHeight)
+        VolumeAndMuteRowCard(presetSlice, actions, keyHeight = keyHeight)
     }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun PresetSelector(active: ExhaustPreset, onSelect: (ExhaustPreset) -> Unit) {
+private fun PresetSelector(active: ExhaustPreset, onSelect: (ExhaustPreset) -> Unit, keyHeight: Dp) {
     var expanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -140,6 +142,7 @@ private fun PresetSelector(active: ExhaustPreset, onSelect: (ExhaustPreset) -> U
                 }
                 .clickable(role = Role.Button) { expanded = !expanded },
             selector = true,
+            keyHeight = keyHeight,
             expanded = expanded,
         )
         DropdownMenu(
@@ -189,6 +192,7 @@ private fun PresetKeycap(
     selector: Boolean = false,
     expanded: Boolean = false,
     selected: Boolean = false,
+    keyHeight: Dp = CockpitSpacing.thumbTargetMin,
 ) {
     val led = CockpitNightOledColorScheme.primary
     val colors = MaterialTheme.colorScheme
@@ -202,7 +206,7 @@ private fun PresetKeycap(
         ExhaustPreset.SF_HEAVY_GLIDER -> "HEAVY"
     }
     Box(
-        modifier.fillMaxWidth().height(CockpitSpacing.thumbTargetMin),
+        modifier.fillMaxWidth().height(keyHeight),
         contentAlignment = Alignment.Center,
     ) {
         Image(
@@ -304,6 +308,7 @@ internal fun VolumeAndMuteRowCard(
     presetSlice: PresetAndTuningSlice,
     actions: DashboardActions,
     modifier: Modifier = Modifier,
+    keyHeight: Dp = CockpitSpacing.thumbTargetMin,
 ) {
     val colors = MaterialTheme.colorScheme
     val volume = presetSlice.activeVolume.coerceIn(0f, 1f)
@@ -312,12 +317,12 @@ internal fun VolumeAndMuteRowCard(
     val fill = if (muted) colors.onSurfaceVariant else resolveGyroSecondaryColor(LocalCockpitExtendedColors.current.accent)
     val pointer = colors.tertiary
     Row(
-        modifier.fillMaxWidth().height(CockpitSpacing.thumbTargetMin).testTag(DashboardTestTags.VOLUME_MUTE_ROW),
+        modifier.fillMaxWidth().height(keyHeight).testTag(DashboardTestTags.VOLUME_MUTE_ROW),
         horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(CockpitSpacing.thumbTargetMin)
+            Modifier.size(keyHeight)
                 .testTag(DashboardTestTags.MUTE_BUTTON)
                 .semantics { contentDescription = if (muted) "음소거 해제" else "음소거" }
                 .clickable(role = Role.Button, onClick = actions.onToggleMute),
@@ -367,39 +372,6 @@ internal fun VolumeAndMuteRowCard(
             color = colors.onSurface,
             autoSize = TextAutoSize.StepBased(11.sp, 15.sp),
             textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-internal fun ChimeButton(
-    slice: PresetAndTuningSlice,
-    actions: DashboardActions,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(CockpitSpacing.thumbTargetMin)
-            .testTag(DashboardTestTags.CHIME_BUTTON)
-            .clickable(enabled = slice.isChimeEnabled, role = Role.Button, onClick = actions.onTriggerChime),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            painter = painterResource(R.drawable.cockpit_metal_card_bg),
-            contentDescription = null,
-            modifier = Modifier.matchParentSize(),
-            contentScale = ContentScale.FillBounds,
-            alpha = if (slice.isChimeEnabled) 1f else 0.45f,
-        )
-        Text(
-            text = "양해 알림(\"띠-링\")",
-            modifier = Modifier.padding(horizontal = CockpitSpacing.md),
-            style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
-            color = if (slice.isChimeEnabled) colors.onSurface else colors.onSurfaceVariant,
-            autoSize = TextAutoSize.StepBased(11.sp, 15.sp),
             maxLines = 1,
         )
     }
@@ -494,7 +466,7 @@ private fun AccentColorSelector(
     ) {
         Text("강조 컬러", style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(), color = colors.onSurface)
         Text(
-            text = "정지 안내와 60 km/h 피크 표시의 색은 바뀌지 않습니다.",
+            text = "정지 안내와 피크 표시의 색은 바뀌지 않습니다.",
             style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
             color = colors.onSurfaceVariant,
         )

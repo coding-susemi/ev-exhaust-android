@@ -74,12 +74,14 @@ fun TelemetryHeroCard(
     val compact = LocalWindowInfo.current.containerSize.height < with(LocalDensity.current) { 480.dp.roundToPx() }
     Column(
         modifier.fillMaxWidth().testTag(DashboardTestTags.TELEMETRY_HERO_CARD),
-        verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.SpaceEvenly,
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false), contentAlignment = Alignment.Center) {
-            val meterSpace = if (compact) 68.dp else 80.dp
-            val diameter = minOf(maxWidth - meterSpace, maxHeight, 360.dp).coerceAtLeast(150.dp)
-            GyroHudWithFlankingMeters(telemetryState, diameter, compact, onToggleIgnition)
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().weight(1f, fill = false).padding(bottom = CockpitSpacing.md),
+            contentAlignment = Alignment.Center,
+        ) {
+            val diameter = minOf(maxWidth - MeterWidth * 2, maxHeight, 384.dp).coerceAtLeast(150.dp)
+            GyroHudWithFlankingMeters(telemetryState, diameter, compact || diameter < 220.dp, onToggleIgnition)
             Spacer(Modifier.matchParentSize().drawWithCache {
                 val steel = Color(0xFF547587)
                 val copper = Color(0xFFFF7622)
@@ -109,8 +111,8 @@ fun TelemetryHeroCard(
             Text("G${slice.currentGear.coerceIn(1, 4)}", Modifier.align(Alignment.TopEnd).padding(end = 6.dp).testTag(DashboardTestTags.GEAR_READOUT),
                 style = label, color = ink)
             Text("80 상한", Modifier.align(Alignment.BottomEnd).padding(end = 6.dp), style = label, color = ink)
-            Text("60 피크", Modifier.align(Alignment.BottomStart).padding(start = 6.dp),
-                style = label, color = ink, autoSize = TextAutoSize.StepBased(7.sp, 11.sp), maxLines = 1)
+            Text("${slice.peakSpeedKmh} 피크", Modifier.align(Alignment.BottomStart).padding(start = 6.dp),
+                style = label, color = LocalCockpitExtendedColors.current.gaugePeak60, maxLines = 1)
         }
         controls()
     }
@@ -128,12 +130,14 @@ private fun GyroHudWithFlankingMeters(
     val extended = LocalCockpitExtendedColors.current
     val gyroSecondary = resolveGyroSecondaryColor(extended.accent)
     val throttleLevel = computeThrottleMeterLevel(
+        peakSpeedKmh = slice.peakSpeedKmh,
         speedKmh = slice.speedKmh,
         throttleLoad = slice.throttleLoad,
         currentRpm = slice.currentRpm,
         isRunning = slice.isRunning,
     )
     val audioLevel = computeAudioOutputMeterLevel(
+        peakSpeedKmh = slice.peakSpeedKmh,
         activeVolume = slice.activeVolume,
         isRunning = slice.isRunning,
         isUserMuted = slice.isUserMuted,
@@ -472,7 +476,7 @@ internal fun TelemetryStatus(telemetryState: State<CockpitTelemetrySlice>, simul
             val ink = if (alert) colors.error else cyan
             Text(
                 text, modifier.testTag(tag).background(ink.copy(alpha = 0.10f), shape)
-                    .border(1.dp, ink.copy(alpha = 0.44f), shape).padding(horizontal = 5.dp, vertical = 3.dp),
+                    .border(1.dp, ink.copy(alpha = 0.44f), shape).padding(horizontal = 5.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelMedium.withKoreanPhraseWrap().copy(lineHeight = 1.2.em),
                 color = ink, textAlign = TextAlign.Center, autoSize = TextAutoSize.StepBased(7.sp, 12.sp), maxLines = 1,
             )

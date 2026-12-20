@@ -144,13 +144,6 @@ class EvExhaustAppContainer(
         syncPlayerControlFromCoordinator()
     }
 
-    fun triggerChime(): Boolean = synchronized(controlLock) {
-        syncAudioPipeline()
-        val snapshot = rideSessionCoordinator.telemetry.value
-        if (!snapshot.isMasterOutputEnabled || !audioTrackPlayer.isOutputGateOpen) return@synchronized false
-        rideSessionCoordinator.triggerChime()
-    }
-
     fun requestResume(): Boolean = synchronized(controlLock) {
         val resumed = safetyAudioGuard.requestResume()
         syncAudioPipeline()

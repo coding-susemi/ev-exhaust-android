@@ -11,15 +11,82 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.avas.core.telemetry.SoundPeak
 import com.evexhaust.android.session.RideMode
+
+@Composable
+internal fun PeakSpeedSetting(savedKmh: Int, onApply: (Int) -> Unit) {
+    val range = SoundPeak.rangeKmh
+    val focus = LocalFocusManager.current
+    var draft by rememberSaveable(savedKmh) { mutableStateOf(savedKmh.toString()) }
+    val speed = draft.toIntOrNull()?.takeIf { it in range && draft.all(Char::isDigit) }
+    fun applySpeed(value: Int) {
+        focus.clearFocus()
+        draft = value.toString()
+        onApply(value)
+    }
+    Surface(
+        shape = CockpitShapes.cutCard,
+        border = BorderStroke(CockpitSpacing.hairline, LocalCockpitExtendedColors.current.cutCornerStroke),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(CockpitSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+        ) {
+            Text("주행음 피크 속도", style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap())
+            Text(
+                "이 속도에서 주행음의 높이와 계기판이 95%에 도달합니다. 실제 속도와 토크는 바뀌지 않습니다.",
+                style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    label = { Text("${range.first}~${range.last} km/h") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = speed == null,
+                    singleLine = true,
+                    shape = CockpitShapes.control,
+                    modifier = Modifier.weight(1f).testTag(DashboardTestTags.PEAK_FIELD),
+                )
+                TextButton(
+                    onClick = { speed?.let(::applySpeed) },
+                    enabled = speed != null && speed != savedKmh,
+                    modifier = Modifier.testTag(DashboardTestTags.PEAK_APPLY),
+                ) { Text("적용") }
+                TextButton(
+                    onClick = { applySpeed(SoundPeak.DEFAULT_KMH) },
+                    modifier = Modifier.testTag(DashboardTestTags.PEAK_RESET),
+                ) { Text("초기화") }
+            }
+            if (speed == null) Text(
+                "${range.first}~${range.last} km/h 사이의 정수를 입력하세요.",
+                style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
 
 @Composable
 internal fun AdaptiveActionPair(

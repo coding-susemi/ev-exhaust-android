@@ -5,6 +5,7 @@ import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MonotonicClock
 import com.avas.core.telemetry.MotionTelemetry
+import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.SpeedSourceKind
 import com.avas.core.telemetry.SynthConfig
 import com.avas.core.telemetry.SynthControlSnapshot
@@ -45,12 +46,14 @@ data class AudioControlSettings(
     val userVolume: Float = 0.8f,
     val highSpeedTaperMode: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
     val idleEngineSoundEnabled: Boolean = false,
+    val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
 ) {
     fun toLiveSnapshot(
         motion: MotionTelemetry,
         masterOutputEnabled: Boolean,
     ): SynthControlSnapshot = SynthControlSnapshot(
         speedKmh = motion.speedKmh,
+        peakSpeedKmh = peakSpeedKmh,
         throttleLoad = motion.throttleLoad,
         decelOverrun = motion.decelOverrun,
         preset = preset,
@@ -64,6 +67,7 @@ data class AudioControlSettings(
 
     fun toSilencedSnapshot(): SynthControlSnapshot = SynthControlSnapshot(
         speedKmh = 0f,
+        peakSpeedKmh = peakSpeedKmh,
         throttleLoad = 0f,
         decelOverrun = 0f,
         preset = preset,
@@ -135,5 +139,4 @@ data class RideUiTelemetry(
     val audioSettings: AudioControlSettings = AudioControlSettings(),
     val simulatorTargetKmh: Float = 0f,
     val simulatorTunnelStale: Boolean = false,
-    val acceptedChimeCount: Int = 0,
 )

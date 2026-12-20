@@ -87,11 +87,6 @@ class AudioTrackPlayer(
         pushEffectiveControl()
     }
 
-    fun triggerChime(): Boolean {
-        if (!verifiedOutputGate.get()) return false
-        return engine.triggerChime()
-    }
-
     fun start() {
         synchronized(lifecycleLock) {
             if (running.get()) return

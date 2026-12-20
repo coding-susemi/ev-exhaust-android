@@ -20,6 +20,24 @@ class CockpitGaugeMathTest {
     }
 
     @Test
+    fun animatedAndStaticMetersFollowPeakWithoutChangingSpeed() {
+        val motion = CockpitMotionState(initialReducedMotion = false)
+        val early = CockpitTelemetrySlice(speedKmh = 40f, peakSpeedKmh = 40, isRunning = true)
+        motion.syncStatic(early)
+        assertEquals(0.95f, motion.springProgress, 0f)
+        val throttle = motion.throttleSpringLevel
+        val audio = motion.audioSpringLevel
+        val late = early.copy(peakSpeedKmh = 70)
+        repeat(120) { motion.stepFrame(late, 1f, 1f / 60f) }
+        assertTrue(motion.springProgress < 0.8f)
+        assertTrue(motion.throttleSpringLevel < throttle)
+        assertTrue(motion.audioSpringLevel < audio)
+        val animated = motion.springProgress
+        motion.syncStatic(late)
+        assertEquals(animated, motion.springProgress, 0.001f)
+    }
+
+    @Test
     fun progressEasesIntoThePeakThenSoftensTowardTheCap() {
         // 0.95 * (1 - (2/3)^1.45) and 0.95 + 0.05 * (1 - (1/2)^1.5).
         assertEquals(0.4222949f, progressAt(20f), 1e-4f)

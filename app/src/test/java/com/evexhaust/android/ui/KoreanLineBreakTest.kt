@@ -58,7 +58,7 @@ class KoreanLineBreakTest {
             val notification = layoutFor(NOTIFICATION_PERMISSION_BANNER, body)
             val lastLine = body.substring(notification.getLineStart(notification.lineCount - 1))
             assertTrue("Notification last line: $lastLine", lastLine.endsWith("있습니다."))
-            val accentBody = "정지 안내와 60 km/h 피크 표시의 색은 바뀌지 않습니다."
+            val accentBody = "정지 안내와 피크 표시의 색은 바뀌지 않습니다."
             val accent = layoutFor(ACCENT_COLOR_SELECTOR, accentBody)
             val accentLastLine = accentBody.substring(accent.getLineStart(accent.lineCount - 1))
             assertTrue("Accent last line: $accentLastLine", accentLastLine.endsWith("않습니다."))

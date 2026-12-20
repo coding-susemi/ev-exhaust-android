@@ -76,7 +76,7 @@ fun EvExhaustDashboardScreen(
             containerColor = Color.Transparent,
         ) { innerPadding ->
             val content = Modifier.fillMaxSize().padding(innerPadding)
-                .padding(horizontal = CockpitSpacing.md, vertical = CockpitSpacing.sm)
+                .padding(horizontal = CockpitSpacing.sm, vertical = CockpitSpacing.xs)
             if (settings) {
                 Column(content.imePadding()) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -94,6 +94,7 @@ fun EvExhaustDashboardScreen(
                         Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
                     ) {
+                        PeakSpeedSetting(state.preferences.peakSpeedKmh, actions.onPeakSpeedChange)
                         ModeAndSimulatorSection(state.toModeAndSimulatorSlice(), actions)
                         SecondaryAudioAndStyleCard(state.toPresetAndTuningSlice(), actions)
                         AudioRoutingSamsungCard(state.toAudioRoutingSlice(), actions)
@@ -107,12 +108,14 @@ fun EvExhaustDashboardScreen(
                         state.telemetry.sessionError != SessionError.NONE
                     // Reserve the 150dp dial, header, keycaps and gaps even with large text.
                     val cockpitMinHeight = 480.dp
-                    val alertLimit = (maxHeight - cockpitMinHeight).coerceAtLeast(100.dp)
-                    val shortWindow = maxHeight < cockpitMinHeight + if (alerts) 100.dp else 0.dp
-                    val inset = if (!alerts && maxHeight > 700.dp) 32.dp else 0.dp
+                    val minAlertHeight = 136.dp
+                    val alertLimit = (maxHeight - cockpitMinHeight).coerceAtLeast(minAlertHeight)
+                    val shortWindow = maxHeight < cockpitMinHeight + if (alerts) minAlertHeight else 0.dp
+                    val keyHeight = if (alerts) CockpitSpacing.thumbTargetMin else
+                        ((maxHeight - 540.dp) / 3).coerceIn(CockpitSpacing.thumbTargetMin, 88.dp)
                     val panel = if (shortWindow) Modifier.verticalScroll(rememberScrollState()) else Modifier
                     Column(
-                        panel.fillMaxSize().padding(bottom = inset),
+                        panel.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(if (shortWindow) CockpitSpacing.xs else CockpitSpacing.sm),
                     ) {
                         TelemetryStatus(telemetryState, state.selectedMode == RideMode.SIMULATOR) { settings = true }
@@ -122,7 +125,9 @@ fun EvExhaustDashboardScreen(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
                         ) {
-                            if (state.showSafetyOrRouteBanner) SafetyOrRouteBlockBanner(state, actions)
+                            if (state.showSafetyOrRouteBanner) {
+                                SafetyOrRouteBlockBanner(state, actions, compact = alertLimit < 260.dp)
+                            }
                             if (state.isGpsPermissionDeniedBannerVisible) GpsPermissionDeniedBanner(actions)
                             ServiceOrProviderErrorBanner(state)
                         }
@@ -134,9 +139,9 @@ fun EvExhaustDashboardScreen(
                             } else Modifier.weight(1f),
                             onToggleIgnition = actions.onToggleStartStop,
                         ) {
-                            GaugeControls(controls, actions)
+                            GaugeControls(controls, actions, keyHeight)
                         }
-                        PresetAndVolumeCard(controls, actions)
+                        PresetAndVolumeCard(controls, actions, keyHeight = keyHeight)
                     }
                 }
             }

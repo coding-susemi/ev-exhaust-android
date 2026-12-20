@@ -29,9 +29,8 @@ class SfStealthGlideVoice(private val sampleRateHz: Int) : ExhaustVoice {
         refreshFilters(0f, 0f)
     }
 
-    override fun renderSample(speedKmh: Float, throttleLoad: Float, decelOverrun: Float): Float {
+    override fun renderAtProgress(norm: Float, throttleLoad: Float, decelOverrun: Float): Float {
         val load = throttleLoad.coerceIn(0f, 1f)
-        val norm = sfSpeedProgress(speedKmh)
         val targetHz = BASE_HZ + HZ_SPAN * norm + LOAD_HZ_GAIN * load
         val baseHz = pitchSmoother.process(targetHz).toDouble()
         latestRpm = (baseHz * RPM_SCALE).toFloat()

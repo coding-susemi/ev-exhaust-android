@@ -48,7 +48,7 @@ class RideSessionControlsTest {
     }
 
     @Test
-    fun muteExternalRouteAndSafetyMuteBlockBothExhaustAndChime() {
+    fun muteExternalRouteAndSafetyMuteBlockAllOutput() {
         var nowNanos = 1_000_000_000L
         val dispatcher = StandardTestDispatcher()
         val scope = TestScope(dispatcher)
@@ -64,7 +64,7 @@ class RideSessionControlsTest {
 
         coordinator.setUserMuted(true)
         assertFalse(coordinator.telemetry.value.isMasterOutputEnabled)
-        assertFalse(coordinator.triggerChime())
+        assertTrue(coordinator.telemetry.value.isUserMuted)
         renderRms(coordinator.synthEngine, blocks = 5)
         assertEquals(0f, renderMaxAbs(coordinator.synthEngine, blocks = 5), 0f)
 
@@ -73,13 +73,13 @@ class RideSessionControlsTest {
 
         coordinator.setExternalRouteAllowed(false)
         assertFalse(coordinator.telemetry.value.isMasterOutputEnabled)
-        assertFalse(coordinator.triggerChime())
+        assertEquals(0f, renderMaxAbs(coordinator.synthEngine, blocks = 5), 0f)
 
         coordinator.setExternalRouteAllowed(true)
         coordinator.setSafetyMuted(true, "phone_call")
         assertFalse(coordinator.telemetry.value.isMasterOutputEnabled)
         assertEquals("phone_call", coordinator.telemetry.value.safetyMuteReason)
-        assertFalse(coordinator.triggerChime())
+        assertEquals(0f, renderMaxAbs(coordinator.synthEngine, blocks = 5), 0f)
 
         coordinator.setSafetyMuted(false)
         assertTrue(coordinator.telemetry.value.isMasterOutputEnabled)
@@ -88,7 +88,7 @@ class RideSessionControlsTest {
     }
 
     @Test
-    fun chimeWorksWhileStoppedMutedAndEnforcesCooldown() {
+    fun stoppedSimulatorStaysSilentEvenWithAnOpenMasterGate() {
         val dispatcher = StandardTestDispatcher()
         val scope = TestScope(dispatcher)
         val coordinator = createCoordinator(scope, dispatcher) { 1_000_000_000L }
@@ -99,16 +99,9 @@ class RideSessionControlsTest {
         assertFalse(stopped.motionTelemetry.isExhaustMotionAudible)
         assertTrue(stopped.isMasterOutputEnabled)
 
-        assertTrue(coordinator.triggerChime())
-        assertEquals(1, coordinator.telemetry.value.acceptedChimeCount)
-        assertFalse("Immediate re-trigger must be blocked by 1.20 s cooldown", coordinator.triggerChime())
-
-        // 120 blocks * 480 frames = 57,600 frames = 1.20 s at 48 kHz.
-        val chimeRms = renderRms(coordinator.synthEngine, blocks = 120)
-        assertTrue("Expected audible chime while stopped-muted, got $chimeRms", chimeRms > 0.001f)
-
-        assertTrue("Chime should be allowed again after 1.20 s cooldown", coordinator.triggerChime())
-        assertEquals(2, coordinator.telemetry.value.acceptedChimeCount)
+        assertEquals(0f, renderRms(coordinator.synthEngine, blocks = 260), 0f)
+        coordinator.updateAudioSettings(AudioControlSettings(peakSpeedKmh = 40))
+        assertEquals(0f, renderMaxAbs(coordinator.synthEngine, blocks = 120), 0f)
         coordinator.stop()
     }
 

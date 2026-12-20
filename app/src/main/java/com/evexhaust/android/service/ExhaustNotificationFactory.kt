@@ -16,7 +16,6 @@ import java.util.Locale
 object ExhaustServiceActions {
     const val ACTION_START = "com.evexhaust.android.action.START"
     const val ACTION_TOGGLE_MUTE = "com.evexhaust.android.action.TOGGLE_MUTE"
-    const val ACTION_TRIGGER_CHIME = "com.evexhaust.android.action.TRIGGER_CHIME"
     const val ACTION_STOP = "com.evexhaust.android.action.STOP"
 
     const val EXTRA_RIDE_MODE = "com.evexhaust.android.extra.RIDE_MODE"
@@ -101,13 +100,6 @@ class ExhaustNotificationFactory(
             .addAction(buildAction(REQ_TOGGLE_MUTE, ExhaustServiceActions.ACTION_TOGGLE_MUTE, muteActionTitle))
             .addAction(
                 buildAction(
-                    REQ_TRIGGER_CHIME,
-                    ExhaustServiceActions.ACTION_TRIGGER_CHIME,
-                    context.getString(R.string.notification_action_chime),
-                ),
-            )
-            .addAction(
-                buildAction(
                     REQ_STOP,
                     ExhaustServiceActions.ACTION_STOP,
                     context.getString(R.string.notification_action_stop),
@@ -160,7 +152,6 @@ class ExhaustNotificationFactory(
         const val NOTIFICATION_ID = 2001
 
         private const val REQ_TOGGLE_MUTE = 101
-        private const val REQ_TRIGGER_CHIME = 102
         private const val REQ_STOP = 103
     }
 }

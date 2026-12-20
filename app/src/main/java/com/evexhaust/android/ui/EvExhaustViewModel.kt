@@ -7,6 +7,7 @@ import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MotionState
 import com.avas.core.telemetry.MotionTelemetry
+import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.VolumeMode
 import com.evexhaust.android.audio.AudioRoutingState
 import com.evexhaust.android.audio.SafetyAudioState
@@ -344,7 +345,10 @@ class EvExhaustViewModel(
         viewModelScope.launch { container.preferencesRepository.setIdleEngineSound(enabled) }
     }
 
-    fun onTriggerChime() { container.triggerChime() }
+    fun onPeakSpeedChange(speed: Int) {
+        if (speed !in SoundPeak.rangeKmh) return
+        viewModelScope.launch { container.preferencesRepository.setPeakSpeedKmh(speed) }
+    }
 
     fun onToggleMute() = container.toggleUserMute()
 
@@ -399,6 +403,7 @@ class EvExhaustViewModel(
             volumeMode = volumeMode,
             userVolume = userVolume,
             highSpeedTaperMode = highSpeedTaper,
+            peakSpeedKmh = peakSpeedKmh,
             idleEngineSoundEnabled = idleEngineSoundEnabled,
         )
 

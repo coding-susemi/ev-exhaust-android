@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.evexhaust.android.R
 
@@ -57,7 +58,7 @@ internal fun SettingsGear(onClick: () -> Unit) {
 }
 
 @Composable
-internal fun GaugeControls(slice: PresetAndTuningSlice, actions: DashboardActions) {
+internal fun GaugeControls(slice: PresetAndTuningSlice, actions: DashboardActions, keyHeight: Dp) {
     val observer = LocalCockpitRecompositionObserver.current
     SideEffect { observer?.invoke("GaugeControls") }
     val enabled = slice.idleEngineSoundEnabled
@@ -69,7 +70,7 @@ internal fun GaugeControls(slice: PresetAndTuningSlice, actions: DashboardAction
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.weight(1f).height(CockpitSpacing.thumbTargetMin)
+            Modifier.weight(1f).height(keyHeight)
                 .testTag(DashboardTestTags.IDLE_ENGINE_SOUND_SWITCH)
                 .semantics { contentDescription = "정차 아이들" }
                 .toggleable(value = enabled, role = Role.Switch) {
@@ -92,6 +93,5 @@ internal fun GaugeControls(slice: PresetAndTuningSlice, actions: DashboardAction
                     fontWeight = FontWeight.Bold, color = ink)
             }
         }
-        ChimeButton(slice, actions, Modifier.weight(1f))
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
+import com.avas.core.telemetry.SoundPeak
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.abs
@@ -146,6 +147,7 @@ internal fun computeGyroAngularVelocityDegPerSec(
     currentRpm: Float,
     speedKmh: Float,
     ceremonySpinBoostDegPerSec: Float = 0f,
+    peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
 ): Float {
     val boost = if (ceremonySpinBoostDegPerSec.isFinite() && ceremonySpinBoostDegPerSec > 0f) {
         ceremonySpinBoostDegPerSec
@@ -156,7 +158,7 @@ internal fun computeGyroAngularVelocityDegPerSec(
     val rpm = if (currentRpm.isFinite() && currentRpm > 0f) currentRpm else 0f
     val speed = if (speedKmh.isFinite() && speedKmh > 0f) speedKmh else 0f
     val rpmFactor = (rpm / 5500f).coerceIn(0f, 1.35f)
-    val speedFactor = cockpitPeakFeelProgress(speed)
+    val speedFactor = cockpitPeakFeelProgress(speed, peakSpeedKmh)
     val baseIdle = 12f
     return (baseIdle + rpmFactor * 155f + speedFactor * 48f + boost).coerceAtMost(420f)
 }
@@ -166,6 +168,7 @@ internal fun computeScannerAngularVelocityDegPerSec(
     currentRpm: Float,
     speedKmh: Float,
     ceremonySpinBoostDegPerSec: Float = 0f,
+    peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
 ): Float {
     if (!isEngineOn && ceremonySpinBoostDegPerSec <= 0.01f) return 0f
     return computeGyroAngularVelocityDegPerSec(
@@ -173,6 +176,7 @@ internal fun computeScannerAngularVelocityDegPerSec(
         currentRpm = currentRpm,
         speedKmh = speedKmh,
         ceremonySpinBoostDegPerSec = ceremonySpinBoostDegPerSec,
+        peakSpeedKmh = peakSpeedKmh,
     ) * 0.68f
 }
 
@@ -293,7 +297,7 @@ internal class CockpitMotionState(
 
     fun syncStatic(slice: CockpitTelemetrySlice) {
         val isEngineOn = slice.isActiveOrStarting
-        val targetProgress = if (isEngineOn) cockpitPeakFeelProgress(slice.speedKmh) else 0f
+        val targetProgress = if (isEngineOn) cockpitPeakFeelProgress(slice.speedKmh, slice.peakSpeedKmh) else 0f
         val targetGlow = when {
             !isEngineOn -> 0f
             targetProgress >= 0.45f -> 1f
@@ -301,12 +305,14 @@ internal class CockpitMotionState(
             else -> 0.35f
         }
         val targetThr = computeThrottleMeterLevel(
+            peakSpeedKmh = slice.peakSpeedKmh,
             speedKmh = slice.speedKmh,
             throttleLoad = slice.throttleLoad,
             currentRpm = slice.currentRpm,
             isRunning = slice.isRunning,
         )
         val targetOut = computeAudioOutputMeterLevel(
+            peakSpeedKmh = slice.peakSpeedKmh,
             activeVolume = slice.activeVolume,
             isRunning = slice.isRunning,
             isUserMuted = slice.isUserMuted,
@@ -342,7 +348,7 @@ internal class CockpitMotionState(
     ) {
         ceremonyFraction = ceremonyProgress.coerceIn(0f, 1f)
         val isEngineOn = slice.isActiveOrStarting
-        val rawTargetProgress = if (isEngineOn) cockpitPeakFeelProgress(slice.speedKmh) else 0f
+        val rawTargetProgress = if (isEngineOn) cockpitPeakFeelProgress(slice.speedKmh, slice.peakSpeedKmh) else 0f
         val targetGlow = when {
             !isEngineOn -> 0f
             rawTargetProgress >= 0.45f -> 1f
@@ -350,12 +356,14 @@ internal class CockpitMotionState(
             else -> 0.35f
         }
         val targetThr = computeThrottleMeterLevel(
+            peakSpeedKmh = slice.peakSpeedKmh,
             speedKmh = slice.speedKmh,
             throttleLoad = slice.throttleLoad,
             currentRpm = slice.currentRpm,
             isRunning = slice.isRunning,
         )
         val targetOut = computeAudioOutputMeterLevel(
+            peakSpeedKmh = slice.peakSpeedKmh,
             activeVolume = slice.activeVolume,
             isRunning = slice.isRunning,
             isUserMuted = slice.isUserMuted,
@@ -378,12 +386,14 @@ internal class CockpitMotionState(
         val spinBoost = ceremonySample?.spinBoostDegPerSec ?: 0f
 
         val gyroVel = computeGyroAngularVelocityDegPerSec(
+            peakSpeedKmh = slice.peakSpeedKmh,
             isEngineOn = isEngineOn,
             currentRpm = slice.currentRpm,
             speedKmh = slice.speedKmh,
             ceremonySpinBoostDegPerSec = spinBoost,
         )
         val scannerVel = computeScannerAngularVelocityDegPerSec(
+            peakSpeedKmh = slice.peakSpeedKmh,
             isEngineOn = isEngineOn,
             currentRpm = slice.currentRpm,
             speedKmh = slice.speedKmh,

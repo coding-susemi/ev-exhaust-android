@@ -7,10 +7,12 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
+import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.VolumeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -41,6 +43,7 @@ data class ExhaustPreferences(
     val accentPreset: CockpitAccentPreset = DEFAULT_ACCENT_PRESET,
     val accentCustomHex: String? = null,
     val idleEngineSoundEnabled: Boolean = false,
+    val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
 ) {
     companion object {
         const val DEFAULT_USER_VOLUME = 0.8f
@@ -78,6 +81,11 @@ class ExhaustPreferencesRepository(
         dataStore.edit { prefs ->
             prefs[Keys.USER_VOLUME] = clamped
         }
+    }
+
+    suspend fun setPeakSpeedKmh(speed: Int) {
+        require(speed in SoundPeak.rangeKmh)
+        dataStore.edit { it[Keys.PEAK_SPEED_KMH] = speed }
     }
 
     suspend fun setHighSpeedTaper(mode: HighSpeedTaperMode) {
@@ -160,6 +168,7 @@ class ExhaustPreferencesRepository(
             accentPreset = accentPreset,
             accentCustomHex = accentCustomHex,
             idleEngineSoundEnabled = idleEngineSoundEnabled,
+            peakSpeedKmh = this[Keys.PEAK_SPEED_KMH]?.takeIf { it in SoundPeak.rangeKmh } ?: SoundPeak.DEFAULT_KMH,
         )
     }
 
@@ -167,6 +176,7 @@ class ExhaustPreferencesRepository(
         val PRESET = stringPreferencesKey("preset")
         val VOLUME_MODE = stringPreferencesKey("volume_mode")
         val USER_VOLUME = floatPreferencesKey("user_volume")
+        val PEAK_SPEED_KMH = intPreferencesKey("peak_speed_kmh")
         val HIGH_SPEED_TAPER = stringPreferencesKey("high_speed_taper")
         val PREFERRED_DEVICE_KEY = stringPreferencesKey("preferred_device_key")
         val SAMSUNG_GUIDE_DISMISSED = booleanPreferencesKey("samsung_guide_dismissed")

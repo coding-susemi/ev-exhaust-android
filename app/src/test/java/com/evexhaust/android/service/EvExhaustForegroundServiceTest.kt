@@ -96,7 +96,8 @@ class EvExhaustForegroundServiceTest {
 
         val notification = serviceShadow.lastForegroundNotification
         assertTrue((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0)
-        assertEquals(3, notification.actions.size)
+        assertEquals(2, notification.actions.size)
+        assertNull(channel.sound)
         val actionIntents = notification.actions.map { action ->
             val pendingShadow = shadowOf(action.actionIntent)
             assertTrue((pendingShadow.flags and PendingIntent.FLAG_IMMUTABLE) != 0)
@@ -105,7 +106,6 @@ class EvExhaustForegroundServiceTest {
         assertEquals(
             listOf(
                 ExhaustServiceActions.ACTION_TOGGLE_MUTE,
-                ExhaustServiceActions.ACTION_TRIGGER_CHIME,
                 ExhaustServiceActions.ACTION_STOP,
             ),
             actionIntents,
@@ -115,8 +115,8 @@ class EvExhaustForegroundServiceTest {
         fakeSink.fakeRouting.emitRoutingChanged(btSpeaker)
         assertTrue(container.telemetry.value.isMasterOutputEnabled)
 
-        assertEquals(Service.START_NOT_STICKY, sendAction(ExhaustServiceActions.ACTION_TRIGGER_CHIME, 2))
-        assertEquals(1, container.telemetry.value.acceptedChimeCount)
+        assertEquals(Service.START_NOT_STICKY, sendAction("com.evexhaust.android.action.TRIGGER_CHIME", 2))
+        assertTrue(fakeSink.permitAndAwaitWrites(30).all { block -> block.all { it == 0.toShort() } })
 
         assertEquals(Service.START_NOT_STICKY, sendAction(ExhaustServiceActions.ACTION_TOGGLE_MUTE, 3))
         assertTrue(container.telemetry.value.isUserMuted)

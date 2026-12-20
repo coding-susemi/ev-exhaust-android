@@ -12,7 +12,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -74,6 +73,10 @@ class EvExhaustDashboardFailureTest {
         composeRule.onNodeWithTag(DashboardTestTags.RIDER_ACTION_DOCK).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.GPS_PERMISSION_BANNER).assertExists()
         composeRule.onNodeWithTag(DashboardTestTags.SAFETY_ROUTE_BANNER).assertExists()
+        val warning = composeRule.onNodeWithTag(DashboardTestTags.SAFETY_ROUTE_BANNER).getUnclippedBoundsInRoot()
+        val resume = composeRule.onNodeWithTag(DashboardTestTags.SAFETY_RESUME_BUTTON)
+            .assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Resume must fit above the dial", resume.bottom <= warning.top + 160.dp)
         val ignitionNode = composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
             .assertIsDisplayed()
             .assertTextContains("터치 시 정지")
@@ -81,7 +84,7 @@ class EvExhaustDashboardFailureTest {
         assertTrue("START_STOP_BUTTON: $stopBounds", stopBounds.height >= 150.dp && stopBounds.width >= 150.dp)
         listOf(
             DashboardTestTags.MUTE_BUTTON,
-            DashboardTestTags.CHIME_BUTTON,
+            DashboardTestTags.IDLE_ENGINE_SOUND_SWITCH,
         ).forEach { tag ->
             val bounds = composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
             assertTrue("$tag: $bounds", bounds.height >= 48.dp)
@@ -91,21 +94,20 @@ class EvExhaustDashboardFailureTest {
     }
 
     @Test
-    fun eachChimeGuardIndependentlyBlocksClicks() {
+    fun optionalAlertIsAbsentAcrossAllOutputStatesAndIgnitionStaysEnabled() {
         val running = RideUiTelemetry(isRunning = true, isExternalRouteAllowed = true)
         val allowed = RiderDashboardUiState(
             telemetry = running,
             routingState = AudioRoutingState(verificationState = RouteVerificationState.VERIFIED_EXTERNAL),
         )
         var state by mutableStateOf(allowed)
-        var clicks = 0
         composeRule.setContent {
             EvExhaustTheme {
-                EvExhaustDashboardScreen(state, DashboardActions(onTriggerChime = { clicks++ }))
+                EvExhaustDashboardScreen(state, DashboardActions())
             }
         }
-        val chime = composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON)
-        chime.assertIsDisplayed().assertIsEnabled()
+        val chime = composeRule.onNodeWithTag("chime_button")
+        chime.assertDoesNotExist()
         listOf(
             allowed.copy(telemetry = running.copy(isRunning = false)),
             allowed.copy(telemetry = running.copy(isUserMuted = true)),
@@ -115,12 +117,11 @@ class EvExhaustDashboardFailureTest {
             allowed.copy(telemetry = running.copy(sessionError = SessionError.GPS_PROVIDER_DISABLED)),
         ).forEach { blocked ->
             state = blocked
-            chime.assertIsDisplayed().assertIsNotEnabled().performClick()
-            assertEquals("Unexpected chime for $blocked", 0, clicks)
+            chime.assertDoesNotExist()
+            composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON).assertIsDisplayed().assertIsEnabled()
         }
         state = allowed
-        chime.assertIsDisplayed().assertIsEnabled().performClick()
-        assertEquals(1, clicks)
+        chime.assertDoesNotExist()
     }
 
     @Test
@@ -152,7 +153,7 @@ class EvExhaustDashboardFailureTest {
     }
 
     @Test
-    fun phoneCallOverridesSimulatorPreviewAndBlocksChime() {
+    fun phoneCallOverridesSimulatorPreviewAndShowsSafetyBanner() {
         var state by mutableStateOf(
             RiderDashboardUiState(
                 selectedMode = RideMode.SIMULATOR,
@@ -160,26 +161,25 @@ class EvExhaustDashboardFailureTest {
                 telemetry = RideUiTelemetry(mode = RideMode.SIMULATOR, isRunning = true, isExternalRouteAllowed = true),
             ),
         )
-        var clicks = 0
         composeRule.setContent {
             EvExhaustTheme {
-                EvExhaustDashboardScreen(state, DashboardActions(onTriggerChime = { clicks++ }))
+                EvExhaustDashboardScreen(state, DashboardActions())
             }
         }
         val chip = composeRule.onNodeWithTag(DashboardTestTags.ROUTE_STATUS_CHIP)
-        val chime = composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON)
+        val banner = composeRule.onNodeWithTag(DashboardTestTags.SAFETY_ROUTE_BANNER)
         chip.assertTextContains("실내 미리듣기(폰 스피커)")
-        chime.assertIsDisplayed().assertIsEnabled()
+        banner.assertDoesNotExist()
         state = state.copy(safetyState = SafetyAudioState(true, SafetyMuteReason.PHONE_CALL))
         chip.assertTextContains("출력 차단됨")
-        chime.assertIsDisplayed().assertIsNotEnabled().performClick()
-        assertEquals(0, clicks)
+        banner.assertIsDisplayed()
+        composeRule.onNodeWithTag("chime_button").assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
         composeRule.onNodeWithTag(DashboardTestTags.ROUTING_STATUS_TEXT).performScrollTo().assertTextContains("출력 차단됨")
     }
 
     @Test
-    fun permissionAndSafetyBannersBlockChimeAndRequireExplicitResume() {
+    fun permissionAndSafetyBannersRequireExplicitResume() {
         var state by mutableStateOf(
             RiderDashboardUiState(
                 selectedMode = RideMode.GPS_RIDE,
@@ -209,7 +209,7 @@ class EvExhaustDashboardFailureTest {
             }
         }
 
-        // GPS_PERMISSION_DENIED + notification denied: banners visible, chime disabled, Stop/Start unobstructed.
+        // GPS_PERMISSION_DENIED + notification denied: banners visible, Stop/Start unobstructed.
         composeRule.onNodeWithTag(DashboardTestTags.GPS_PERMISSION_BANNER).assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
         composeRule.onNodeWithTag(DashboardTestTags.NOTIFICATION_PERMISSION_BANNER).performScrollTo().assertIsDisplayed()
@@ -218,7 +218,7 @@ class EvExhaustDashboardFailureTest {
         composeRule.onNodeWithTag(DashboardTestTags.BANNER_SWITCH_SIMULATOR_BUTTON).performScrollTo().performClick()
         assertEquals(1, gpsPermissionClicks)
         assertEquals(1, switchSimClicks)
-        composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON).assertIsNotEnabled()
+        composeRule.onNodeWithTag("chime_button").assertDoesNotExist()
 
         // UNVERIFIED_OR_MISMATCHED_ROUTE
         state = RiderDashboardUiState(
@@ -233,7 +233,7 @@ class EvExhaustDashboardFailureTest {
         composeRule.onNodeWithTag(DashboardTestTags.SAFETY_ROUTE_BANNER)
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON).assertIsNotEnabled()
+        composeRule.onNodeWithTag("chime_button").assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SAFETY_RESUME_BUTTON)
             .performScrollTo()
             .assertTextContains("다시 켜기(경로 재확인)")
@@ -249,7 +249,7 @@ class EvExhaustDashboardFailureTest {
             ),
         )
         composeRule.onNodeWithTag(DashboardTestTags.SAFETY_ROUTE_BANNER).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON).assertIsNotEnabled()
+        composeRule.onNodeWithTag("chime_button").assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SAFETY_RESUME_BUTTON).performScrollTo().performClick()
         assertEquals(2, resumeClicks)
 
@@ -261,11 +261,11 @@ class EvExhaustDashboardFailureTest {
             preferences = ExhaustPreferences(),
         )
         composeRule.onNodeWithTag(DashboardTestTags.SAFETY_ROUTE_BANNER).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON).assertIsNotEnabled()
+        composeRule.onNodeWithTag("chime_button").assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SAFETY_RESUME_BUTTON).performScrollTo().performClick()
         assertEquals(3, resumeClicks)
 
-        // User-muted state also disables chime while keeping Stop visible (no modal blocking).
+        // User mute keeps Stop visible.
         state = RiderDashboardUiState(
             selectedMode = RideMode.GPS_RIDE,
             telemetry = RideUiTelemetry(
@@ -289,6 +289,6 @@ class EvExhaustDashboardFailureTest {
         composeRule.onNodeWithTag(DashboardTestTags.MUTE_BUTTON)
             .assertIsDisplayed()
             .assertContentDescriptionEquals("음소거 해제")
-        composeRule.onNodeWithTag(DashboardTestTags.CHIME_BUTTON).assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithTag("chime_button").assertDoesNotExist()
     }
 }

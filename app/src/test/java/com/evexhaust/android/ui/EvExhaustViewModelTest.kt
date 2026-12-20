@@ -138,31 +138,26 @@ class EvExhaustViewModelTest {
         fakeSink.fakeRouting.emitRoutingChanged(btSpeaker)
 
         assertTrue(viewModel.uiState.value.isRunning)
-        assertTrue(viewModel.uiState.value.isChimeEnabled)
-        assertEquals(0, viewModel.uiState.value.telemetry.acceptedChimeCount)
+        assertTrue(viewModel.uiState.value.telemetry.isMasterOutputEnabled)
+        assertTrue(container.audioTrackPlayer.isOutputGateOpen)
 
-        // Phone call arrives -> safety mute latches and blocks chime.
         audioManager.mode = AudioManager.MODE_IN_CALL
         assertTrue(viewModel.uiState.value.isSafetyMuted)
         assertEquals(SafetyMuteReason.PHONE_CALL, viewModel.uiState.value.effectiveSafetyMuteReason)
-        assertFalse(viewModel.uiState.value.isChimeEnabled)
-        viewModel.onTriggerChime()
-        assertEquals(0, viewModel.uiState.value.telemetry.acceptedChimeCount)
+        assertFalse(viewModel.uiState.value.telemetry.isMasterOutputEnabled)
+        assertFalse(container.audioTrackPlayer.isOutputGateOpen)
 
         // Call ends (MODE_NORMAL) -> MUST stay muted until explicit resume!
         audioManager.mode = AudioManager.MODE_NORMAL
         assertTrue(viewModel.uiState.value.isSafetyMuted)
         assertEquals(SafetyMuteReason.PHONE_CALL, viewModel.uiState.value.effectiveSafetyMuteReason)
-        assertFalse(viewModel.uiState.value.isChimeEnabled)
-        viewModel.onTriggerChime()
-        assertEquals(0, viewModel.uiState.value.telemetry.acceptedChimeCount)
+        assertFalse(viewModel.uiState.value.telemetry.isMasterOutputEnabled)
+        assertFalse(container.audioTrackPlayer.isOutputGateOpen)
 
-        // Explicit clear/resume triggers fresh silent-probe verification and unlocks chime.
         viewModel.onClearSafetyMute()
         assertFalse(viewModel.uiState.value.isSafetyMuted)
-        assertTrue(viewModel.uiState.value.isChimeEnabled)
-        viewModel.onTriggerChime()
-        assertEquals(1, viewModel.uiState.value.telemetry.acceptedChimeCount)
+        assertTrue(viewModel.uiState.value.telemetry.isMasterOutputEnabled)
+        assertTrue(container.audioTrackPlayer.isOutputGateOpen)
     }
 
     @Test
@@ -182,11 +177,16 @@ class EvExhaustViewModelTest {
         viewModel.onToggleVolumeMode(VolumeMode.NIGHT)
         viewModel.onVolumeChange(0.55f)
         viewModel.onHighSpeedTaperChange(HighSpeedTaperMode.STANDARD_TAPER)
+        viewModel.onPeakSpeedChange(42)
+        viewModel.onPeakSpeedChange(80)
         viewModel.onToggleSamsungGuide()
         viewModel.onOpenSoundSettings()
 
         val state = viewModel.uiState.value
         assertEquals(22f, state.telemetry.simulatorTargetKmh, 0.01f)
+        assertEquals(42, state.telemetry.audioSettings.peakSpeedKmh)
+        assertEquals(42, viewModel.telemetrySlice.value.peakSpeedKmh)
+        assertEquals(42, viewModel.slowShellState.value.toModeAndSimulatorSlice().peakSpeedKmh)
         assertTrue(state.telemetry.simulatorTunnelStale)
         assertTrue(state.allowPhoneSpeakerPreview)
         assertEquals(ExhaustPreset.SF_CYBER_PULSE, state.activePreset)
@@ -201,6 +201,7 @@ class EvExhaustViewModelTest {
         assertEquals(VolumeMode.NIGHT, stored.volumeMode)
         assertEquals(0.55f, stored.userVolume, 0.01f)
         assertEquals(HighSpeedTaperMode.STANDARD_TAPER, stored.highSpeedTaper)
+        assertEquals(42, stored.peakSpeedKmh)
         assertTrue(stored.samsungGuideDismissed)
     }
 
@@ -464,7 +465,7 @@ class EvExhaustViewModelTest {
     }
 
     @Test
-    fun safetyMuteTakesPrecedenceOverSimulatorPhoneSpeakerPreviewLabelAndChime() {
+    fun safetyMuteTakesPrecedenceOverSimulatorPhoneSpeakerPreviewLabel() {
         val safetyStateMuted = RiderDashboardUiState(
             selectedMode = RideMode.SIMULATOR,
             allowPhoneSpeakerPreview = true,
@@ -476,7 +477,7 @@ class EvExhaustViewModelTest {
             safetyState = SafetyAudioState(isSafetyMuted = true, reason = SafetyMuteReason.PHONE_CALL),
         )
         assertEquals("출력 차단됨", routeVerificationLabel(safetyStateMuted))
-        assertFalse(safetyStateMuted.isChimeEnabled)
+        assertTrue(safetyStateMuted.showSafetyOrRouteBanner)
         assertFalse(safetyStateMuted.toCockpitTelemetrySlice().isPhoneSpeakerPreviewActive)
         assertEquals("출력 차단됨", safetyStateMuted.toCockpitTelemetrySlice().routeStatusLabel)
 
@@ -493,7 +494,7 @@ class EvExhaustViewModelTest {
             safetyState = SafetyAudioState(isSafetyMuted = false, reason = SafetyMuteReason.NONE),
         )
         assertEquals("출력 차단됨", routeVerificationLabel(telemetryMuted))
-        assertFalse(telemetryMuted.isChimeEnabled)
+        assertTrue(telemetryMuted.showSafetyOrRouteBanner)
         assertFalse(telemetryMuted.toCockpitTelemetrySlice().isPhoneSpeakerPreviewActive)
     }
 

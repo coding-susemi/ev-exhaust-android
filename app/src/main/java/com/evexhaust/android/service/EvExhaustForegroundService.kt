@@ -52,7 +52,6 @@ class EvExhaustForegroundService : Service() {
         when (intent?.action) {
             ExhaustServiceActions.ACTION_START -> handleStart(intent, startId)
             ExhaustServiceActions.ACTION_TOGGLE_MUTE -> handleToggleMute(startId)
-            ExhaustServiceActions.ACTION_TRIGGER_CHIME -> handleTriggerChime(startId)
             ExhaustServiceActions.ACTION_STOP -> {
                 shutdown(reportStopped = true, generation = ExhaustServiceActions.UNTRACKED_GENERATION)
                 stopSelf()
@@ -172,7 +171,7 @@ class EvExhaustForegroundService : Service() {
                 stopSelf(startId)
                 return
             }
-            refreshNotification(force = true)
+            refreshNotification()
         } catch (error: Throwable) {
             shutdown(reportStopped = false, generation = generation)
             throw error
@@ -185,16 +184,7 @@ class EvExhaustForegroundService : Service() {
             return
         }
         container.toggleUserMute()
-        refreshNotification(force = true)
-    }
-
-    private fun handleTriggerChime(startId: Int) {
-        if (!isSessionActive) {
-            stopSelf(startId)
-            return
-        }
-        container.triggerChime()
-        refreshNotification(force = false)
+        refreshNotification()
     }
 
     private fun acquireWakeLock() {
@@ -224,10 +214,9 @@ class EvExhaustForegroundService : Service() {
         }
     }
 
-    private fun refreshNotification(force: Boolean) {
+    private fun refreshNotification() {
         if (!isPromotedForeground) return
         val status = container.currentNotificationStatus()
-        if (!force && status == lastNotificationStatus) return
         postNotification(status)
     }
 

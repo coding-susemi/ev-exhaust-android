@@ -18,7 +18,6 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     private val sfMechaServoVoice = SfMechaServoVoice(sampleRateHz)
     private val sfStealthGlideVoice = SfStealthGlideVoice(sampleRateHz)
     private val sfHeavyGliderVoice = SfHeavyGliderVoice(sampleRateHz)
-    private val chimeVoice = PedestrianChimeVoice(sampleRateHz)
 
     private val speedGainSmoother = OnePoleSmoother(SPEED_GAIN_TAU_SEC, sampleRateHz, 0f)
     private val masterGainSmoother = OnePoleSmoother(
@@ -68,20 +67,12 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     val currentGear: Int
         get() = latestGear
 
-    val acceptedChimeCount: Int
-        get() = chimeVoice.acceptedChimeCount
-
     init {
         outputHpf.setHighPass(OUTPUT_HPF_HZ, BUTTERWORTH_Q)
     }
 
     fun updateControl(snapshot: SynthControlSnapshot) {
         controlRef.set(AvasControlCurves.sanitizeSnapshot(snapshot))
-    }
-
-    fun triggerChime(): Boolean {
-        if (!controlRef.get().masterOutputEnabled) return false
-        return chimeVoice.trigger()
     }
 
     fun renderBlock(out: ShortArray, frameCount: Int) {
@@ -109,10 +100,10 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         val targetMasterVol = snapshot.volumeMode.gainLinear *
             snapshot.userVolume.pow(AvasControlCurves.VOLUME_CURVE_EXP)
 
+        val progress = sfSpeedProgress(snapshot.speedKmh, snapshot.peakSpeedKmh)
         for (i in 0 until count) {
-            writeSample(i, renderSingleSample(snapshot, exhaustAudible, targetSpeedGain, targetMasterVol))
+            writeSample(i, renderSingleSample(snapshot, progress, exhaustAudible, targetSpeedGain, targetMasterVol))
         }
-        chimeVoice.advanceCooldown(count)
         publishTelemetry(snapshot.preset)
     }
 
@@ -124,7 +115,6 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         sfMechaServoVoice.reset()
         sfStealthGlideVoice.reset()
         sfHeavyGliderVoice.reset()
-        chimeVoice.reset()
         speedGainSmoother.reset(0f)
         masterGainSmoother.reset(AvasControlCurves.initialMasterGain(config))
         dcBlocker.reset()
@@ -146,6 +136,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
 
     private fun renderSingleSample(
         snapshot: SynthControlSnapshot,
+        progress: Float,
         exhaustAudible: Boolean,
         targetSpeedGain: Float,
         targetMasterVol: Float,
@@ -156,8 +147,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         val speedGain = speedGainSmoother.process(targetSpeedGain)
         val masterVol = masterGainSmoother.process(targetMasterVol)
 
-        val exhaustRaw = renderBlendedVoices(snapshot)
-        val chimeRaw = chimeVoice.renderSample()
+        val exhaustRaw = renderBlendedVoices(snapshot, progress)
 
         if (masterGate <= 0.0) {
             dcBlocker.process(0f)
@@ -166,46 +156,45 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             return 0f
         }
 
-        val mixed = (exhaustRaw * exhaustGate.toFloat() * speedGain + chimeRaw) * masterVol
+        val mixed = exhaustRaw * exhaustGate.toFloat() * speedGain * masterVol
         val dcCleaned = dcBlocker.process(mixed)
         val hpfOut = outputHpf.process(dcCleaned)
         val gated = hpfOut * masterGate.toFloat()
         return peakLimiter.process(gated)
     }
 
-    private fun renderBlendedVoices(snapshot: SynthControlSnapshot): Float {
-        val speed = snapshot.speedKmh
+    private fun renderBlendedVoices(snapshot: SynthControlSnapshot, progress: Float): Float {
         val load = snapshot.throttleLoad
         val overrun = snapshot.decelOverrun
 
         var blended = 0.0
         var weightSum = 0.0
         if (sfEvTurbineWeight > 0.0) {
-            blended += sfEvTurbineVoice.renderSample(speed, load, overrun) * sfEvTurbineWeight
+            blended += sfEvTurbineVoice.renderAtProgress(progress, load, overrun) * sfEvTurbineWeight
             weightSum += sfEvTurbineWeight
         }
         if (sfHyperIonWeight > 0.0) {
-            blended += sfHyperIonVoice.renderSample(speed, load, overrun) * sfHyperIonWeight
+            blended += sfHyperIonVoice.renderAtProgress(progress, load, overrun) * sfHyperIonWeight
             weightSum += sfHyperIonWeight
         }
         if (sfCyberPulseWeight > 0.0) {
-            blended += sfCyberPulseVoice.renderSample(speed, load, overrun) * sfCyberPulseWeight
+            blended += sfCyberPulseVoice.renderAtProgress(progress, load, overrun) * sfCyberPulseWeight
             weightSum += sfCyberPulseWeight
         }
         if (sfOrbitalWarpWeight > 0.0) {
-            blended += sfOrbitalWarpVoice.renderSample(speed, load, overrun) * sfOrbitalWarpWeight
+            blended += sfOrbitalWarpVoice.renderAtProgress(progress, load, overrun) * sfOrbitalWarpWeight
             weightSum += sfOrbitalWarpWeight
         }
         if (sfMechaServoWeight > 0.0) {
-            blended += sfMechaServoVoice.renderSample(speed, load, overrun) * sfMechaServoWeight
+            blended += sfMechaServoVoice.renderAtProgress(progress, load, overrun) * sfMechaServoWeight
             weightSum += sfMechaServoWeight
         }
         if (sfStealthGlideWeight > 0.0) {
-            blended += sfStealthGlideVoice.renderSample(speed, load, overrun) * sfStealthGlideWeight
+            blended += sfStealthGlideVoice.renderAtProgress(progress, load, overrun) * sfStealthGlideWeight
             weightSum += sfStealthGlideWeight
         }
         if (sfHeavyGliderWeight > 0.0) {
-            blended += sfHeavyGliderVoice.renderSample(speed, load, overrun) * sfHeavyGliderWeight
+            blended += sfHeavyGliderVoice.renderAtProgress(progress, load, overrun) * sfHeavyGliderWeight
             weightSum += sfHeavyGliderWeight
         }
         if (weightSum <= 0.0) return 0f

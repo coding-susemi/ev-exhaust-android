@@ -94,6 +94,12 @@ class RideSessionCoordinatorTest {
         assertEquals(MotionState.MOVING, movingTelemetry.motionTelemetry.motionState)
         assertTrue(movingTelemetry.motionTelemetry.isExhaustMotionAudible)
         assertTrue(movingTelemetry.isMasterOutputEnabled)
+        coordinator.updateAudioSettings(AudioControlSettings(peakSpeedKmh = 35))
+        val adjusted = coordinator.telemetry.value
+        assertEquals(movingTelemetry.motionTelemetry, adjusted.motionTelemetry)
+        val live = adjusted.audioSettings.toLiveSnapshot(adjusted.motionTelemetry, adjusted.isMasterOutputEnabled)
+        assertEquals(35, live.peakSpeedKmh)
+        assertEquals(movingTelemetry.motionTelemetry.speedKmh, live.speedKmh, 0f)
 
         val activeRms = renderRms(coordinator.synthEngine, blocks = 40)
         assertTrue("Expected audible synth energy when moving, got $activeRms", activeRms > 0.001f)
@@ -133,7 +139,7 @@ class RideSessionCoordinatorTest {
         assertNotEquals(RideMode.SIMULATOR, state.mode)
         assertFalse(state.isRunning)
         assertFalse(state.isMasterOutputEnabled)
-        assertFalse(coordinator.triggerChime())
+        assertFalse(state.gpsActive)
         assertEquals(0f, renderMaxAbs(coordinator.synthEngine, blocks = 5), 0f)
     }
 
@@ -155,7 +161,7 @@ class RideSessionCoordinatorTest {
         assertNotEquals(RideMode.SIMULATOR, state.mode)
         assertFalse(state.isRunning)
         assertFalse(state.isMasterOutputEnabled)
-        assertFalse(coordinator.triggerChime())
+        assertFalse(state.gpsActive)
         assertEquals(0f, renderMaxAbs(coordinator.synthEngine, blocks = 5), 0f)
     }
 

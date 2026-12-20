@@ -17,9 +17,9 @@ This document is the frozen design and token contract for the EV Exhaust Android
 
 ### Owner-Confirmed Amendments (2026-12-20)
 
-1. **Concentric Canvas gauge**: Replace the Stitch SVG `large-arc-flag=1` artifact with Compose `Canvas` (`drawArc` inside `drawWithCache`) so the track, active arc, 60 km/h peak marker, and 80 km/h cap share one `(center, radius)` with 0 px concentric error.
-2. **Stronger cyberpunk cockpit mood**: Add 45-degree cut tactical frames, a subtle HUD grid and reticle overlay, dual turbine glow rings, and a cyber-yellow 60 km/h peak marker while keeping `DAY_HIGH_CONTRAST` body contrast at or above 4.5:1 and dock targets at or above 56 dp.
-3. **Free accent color selection**: Let drivers choose and persist Neon Green (default), Cyber Blue, Amber Orange, Crimson Red, or a validated Custom hex color without altering the Stop fill or the 60 km/h cyber-yellow peak marker.
+1. **Concentric Canvas gauge**: Replace the Stitch SVG `large-arc-flag=1` artifact with Compose `Canvas` (`drawArc` inside `drawWithCache`) so the track, active arc, configured peak marker, and 80 km/h cap share one `(center, radius)` with 0 px concentric error.
+2. **Stronger cyberpunk cockpit mood**: Add 45-degree cut tactical frames, a subtle HUD grid and reticle overlay, dual turbine glow rings, and a cyber-yellow configured peak marker while keeping `DAY_HIGH_CONTRAST` body contrast at or above 4.5:1 and dock targets at or above 56 dp.
+3. **Free accent color selection**: Let drivers choose and persist Neon Green (default), Cyber Blue, Amber Orange, Crimson Red, or a validated Custom hex color without altering the Stop fill or the configured cyber-yellow peak marker.
 4. **0 km/h idle engine sound toggle**: Add `정차 아이들 엔진음` (`IDLE_ENGINE_SOUND_SWITCH`, default OFF) so stationary drivers can optionally keep a low idle rumble while keeping all safety mute guards absolute.
 
 ## 2. Color Palettes and WCAG 2.1 Contrast Verification
@@ -66,7 +66,7 @@ Anchored to `B-green-gauge-night.html` with true OLED `#000000` background, laye
 | Field | Hex | Usage |
 |---|---|---|
 | `gaugeTrack` | `#222C36` | Inactive gauge arc track |
-| `gaugePeak60` | `#FEB300` | Immutable cyber-yellow 60 km/h peak marker |
+| `gaugePeak60` | `#FEB300` | Immutable cyber-yellow configured peak marker |
 | `gaugeThrottle` | `#00F392` | Positive acceleration / throttle indicator |
 | `gaugeDecel` | `#38BDF8` | Overrun / deceleration indicator |
 | `resumeContainer` | `#00B884` | Non-red emerald Resume button fill (`resumeContainer != error`) |
@@ -120,7 +120,7 @@ Anchored to `B-green-gauge-day.html` for direct sunlight readability: crisp whit
 | Field | Hex | Usage |
 |---|---|---|
 | `gaugeTrack` | `#CBD6E2` | Inactive gauge arc track |
-| `gaugePeak60` | `#995500` | Immutable cyber-amber 60 km/h peak marker |
+| `gaugePeak60` | `#995500` | Immutable cyber-amber configured peak marker |
 | `gaugeThrottle` | `#007343` | Positive acceleration / throttle indicator |
 | `gaugeDecel` | `#005A8D` | Overrun / deceleration indicator |
 | `resumeContainer` | `#005C4B` | Non-red deep teal Resume button fill (`resumeContainer != error`) |
@@ -174,7 +174,7 @@ All ratios below were computed with the W3C relative luminance formula via Node 
 ### 2.4 Non-Red Resume Safety Rule
 
 - `resumeContainer != error` and `resumeContainer != stopContainer` MUST hold on both themes.
-- Resume is the non-red alert-banner `SAFETY_RESUME_BUTTON` (`다시 켜기(경로 재확인)`) using `resumeContainer`/`resumeContent`; it lives in the alert banners, never in the pinned dock (the dock holds only Stop/Start, Mute, and Chime). Resume uses the emerald/teal family (`#00B884` on `NIGHT_OLED`, `#005C4B` on `DAY_HIGH_CONTRAST`), never red or coral, so a driver can separate the emerald/teal alert-banner Resume action from the safety-red `주행 정지` dock control by both hue and position.
+- Resume is the non-red alert-banner `SAFETY_RESUME_BUTTON` (`다시 켜기(경로 재확인)`) using `resumeContainer`/`resumeContent`; keep it in the alert banner, separate from gauge ignition.
 
 ## 3. User-Selectable Accent Presets (`CockpitAccentPreset`)
 
@@ -201,8 +201,7 @@ Drivers select an accent color in Settings or the cockpit theme strip. Persisten
 
 - **Where accent applies**: Gauge active fill arc, dual turbine glow halos, active/focused control highlights, selected preset card border (`2.dp`), and active slider thumb/track.
 - **Where accent NEVER applies**:
-  - `stopContainer` (`주행 정지`): Always solid safety red (`#D9262B` night / `#C61A1F` day) with `#FFFFFF` label and stop glyph, pinned at the bottom dock. Even when `CRIMSON_RED` is selected, Stop stays distinct through its solid full-width dock fill, stop icon, and `주행 정지` text, whereas `CRIMSON_RED` only strokes the gauge arc and thin 2 dp selection borders.
-  - `gaugePeak60` (`60 km/h 피크` marker): Always cyber-yellow (`#FEB300` night / `#995500` day). Even when `AMBER_ORANGE` is selected, the 60 km/h peak marker stays distinct through its protruding radial tick (`+6.dp` outer / `-4.dp` inner), dedicated `3.dp` tick width, and `60 피크` badge.
+  - The gauge stop hint stays red; the configured peak marker stays cyber-yellow.
   - `resumeContainer` (`SAFETY_RESUME_BUTTON`, labeled `다시 켜기(경로 재확인)` in alert banners): Always non-red emerald/teal (`#00B884` night / `#005C4B` day) with `resumeContent` foreground.
 
 ## 4. Cyberpunk Cockpit Tokens
@@ -233,56 +232,23 @@ These tokens deliver the owner-requested cyberpunk upgrade without breaking dayl
   - **Inner halo**: stroke width `gaugeStrokeWidth + 4.dp` (`18.dp`), alpha `0.32f` (`NIGHT_OLED`) / `0.16f` (`DAY_HIGH_CONTRAST`).
 - Drawn on the exact same `(center, radius)` and `sweepAngle` as the primary active arc. No blur shader that stalls 50 Hz draws; use layered translucent `drawArc` strokes.
 
-### 4.4 Cyber-Yellow 60 km/h Peak Marker
+### 4.4 Configurable peak marker and micro-labels
 
-- Color: `gaugePeak60` (`#FEB300` night / `#995500` day), immutable across accent presets.
-- Geometry: Radial line at angle `145f + 250f * 0.95f = 382.5f` degrees (equivalently `22.5f` degrees), extending from `radius - 11.dp` to `radius + 13.dp` (`4.dp` inside and `6.dp` outside the `14.dp` track), stroke width `3.dp`.
-- Label: `60 피크` placed beside the outer tick in `gaugePeak60` using cockpit micro-label typography.
+The peak zone stays cyber-yellow (legacy color token `gaugePeak60`) across accent changes. Show the configured km/h number followed by 피크, the fixed 80 상한 and the current gear.
 
-### 4.5 Cockpit Status Micro-Labels
+## 5. Concentric gauge and speed response
 
-- Typography: `11.sp`, `FontWeight.SemiBold`, `lineHeight = 14.sp`, `letterSpacing = 0.08.em`, uppercase for ASCII tokens, `fontFeatureSettings = "tnum"` whenever digits appear.
-- Approved micro-labels: `LIVE SYNTH`, `MOTOR`, `GEAR`, `60 피크`, `80 상한`.
+### 5.1 Geometry
 
-## 5. Concentric Gauge Geometry and 60 km/h Feel Curve
+Center the bezel and arc on the same point. Start at 135 degrees and sweep 270 degrees. The peak tick is at 95% of the sweep.
 
-### 5.1 Concentricity Contract (0 px Error)
+### 5.2 Shared speed curve
 
-- Inside `Modifier.drawWithCache`, compute `diameter = min(size.width, size.height) - outerPaddingPx`, `radius = diameter / 2f`, `center = Offset(size.width / 2f, size.height * 0.56f)`, and `arcTopLeft = Offset(center.x - radius, center.y - radius)`, `arcSize = Size(diameter, diameter)`.
-- Pass the exact same `topLeft = arcTopLeft` and `size = arcSize` to:
-  1. `gaugeTrack` background arc (`startAngle = 145f`, `sweepAngle = 250f`, stroke `14.dp`)
-  2. Dual turbine glow arcs (`startAngle = 145f`, `sweepAngle = 250f * progress`)
-  3. Primary `accent` active fill arc (`startAngle = 145f`, `sweepAngle = 250f * progress`, stroke `14.dp`)
-  4. `60 km/h` cyber-yellow peak tick (`angle = 145f + 250f * 0.95f`) and `80 km/h` cap tick (`angle = 145f + 250f = 395f`)
-- Because every element derives from one `(center, radius)` pair, concentric error is strictly `0 px`.
-
-### 5.2 Speed-to-Progress Feel Curve (`CockpitGaugeMath`)
-
-For input `speedKmh: Float` on a `0..80 km/h` display scale:
-
-```kotlin
-fun speedToProgress(speedKmh: Float): Float {
-    if (!speedKmh.isFinite() || speedKmh <= 0f) return 0f
-    if (speedKmh >= 80f) return 1f
-    return if (speedKmh <= 60f) {
-        val u = speedKmh / 60f
-        0.95f * (1f - (1f - u).pow(1.45f))
-    } else {
-        val u = (speedKmh - 60f) / 20f
-        0.95f + 0.05f * (1f - (1f - u).pow(1.5f))
-    }
-}
-```
-
-Key checkpoints:
-- `speedKmh <= 0f` or `NaN` / `-Infinity`: `0.0f`
-- `speedKmh = 30f`: `0.95f * (1f - 0.5f^1.45f) = 0.6023f` (strong visual sweep in urban speeds)
-- `speedKmh = 60f`: `0.95f` exact (aligns with `gaugePeak60` marker)
-- `speedKmh >= 80f`: `1.0f` exact (clamped at `80 상한` cap tick)
+Use sfSpeedProgress in core for both rendering paths. The saved integer peak (20–75 km/h, default/reset 60) sets the speed at 0.95. Nonfinite or nonpositive input yields zero; finite speeds at or above 80 km/h yield one. The central readout still shows measured speed.
 
 ### 5.3 Height and 50 Hz Draw-Phase Contract
 
-- Gauge height: `140.dp` minimum (compact landscape) to `210.dp` maximum (portrait hero).
+- Gauge height: `150.dp` minimum (compact landscape) to `384.dp` maximum (portrait hero).
 - 50 Hz telemetry updates (`speedKmh`, `rpm`, `gear`, `throttle`) MUST be read inside `onDrawBehind` (or the `Canvas` draw lambda) via a state lambda `() -> CockpitTelemetryState`. Never hoist 50 Hz telemetry fields into the outer screen composable body where they would trigger 50 Hz recomposition of the preset grid or dock.
 
 ## 6. Typography, Spacing, Strokes, Touch Targets, and Shapes
@@ -300,7 +266,7 @@ All numeric telemetry styles apply `fontFeatureSettings = "tnum"` so speed, RPM,
 | Control label (`labelLarge`) | `15.sp` | `20.sp` | SemiBold (600) | `0.01.em` | No | Dock buttons, preset titles |
 | Body copy (`bodyMedium`) | `14.sp` | `20.sp` | Normal (400) | `0.em` | No | Status copy, Samsung guide steps |
 | Secondary copy (`bodySmall`) | `13.sp` | `18.sp` | Normal (400) | `0.em` | Yes | Preset subtitles, route details |
-| Cockpit micro-label (`labelSmall`) | `11.sp` | `14.sp` | SemiBold (600) | `0.08.em` | Yes | `LIVE SYNTH`, `MOTOR`, `GEAR`, `60 피크`, `80 상한` |
+| Cockpit micro-label (`labelSmall`) | `11.sp` | `14.sp` | SemiBold (600) | `0.08.em` | Yes | `LIVE SYNTH`, `MOTOR`, `GEAR`, `{peak} 피크`, `80 상한` |
 
 ### 6.2 Spacing, Strokes, Touch Targets, and Shapes
 
@@ -313,9 +279,9 @@ All numeric telemetry styles apply `fontFeatureSettings = "tnum"` so speed, RPM,
 | Spacing | `CockpitSpacing.xl` | `24.dp` |
 | Stroke | Hairline / card outline | `1.dp` |
 | Stroke | Selected card / focus border | `2.dp` |
-| Stroke | 60 km/h peak tick | `3.dp` |
+| Stroke | configured peak tick | `3.dp` |
 | Stroke | Gauge track and active arc | `14.dp` |
-| Touch target | Primary thumb targets (Stop/Start, Mute, Chime, preset cards) | `>= 56.dp` |
+| Touch target | Primary thumb targets (Stop/Start, Mute, IDLE, preset cards) | `>= 56.dp` |
 | Touch target | Secondary controls (theme toggle, simulator header, switches) | `>= 48.dp` |
 | Touch target | Minimum gap between adjacent interactive controls | `>= 8.dp` |
 | Shape | Tactical cut card (`CockpitShapes.cutCard`) | `CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp, topStart = 2.dp, bottomEnd = 2.dp)` |
@@ -324,31 +290,17 @@ All numeric telemetry styles apply `fontFeatureSettings = "tnum"` so speed, RPM,
 
 ## 7. Layout Contracts
 
-### 7.1 Stable 2-Column 7-Preset Grid
+### 7.1 Presets
 
-- Render the 7 `ExhaustPreset` items in fixed enum order using `presets.chunked(2)`:
-  1. `SF_EV_TURBINE` ("SF EV Turbine") + `SF_HYPER_ION` ("Hyper Ion Drive")
-  2. `SF_CYBER_PULSE` ("Cyber Pulse") + `SF_ORBITAL_WARP` ("Orbital Warp")
-  3. `SF_MECHA_SERVO` ("Mecha Servo Drive") + `SF_STEALTH_GLIDE` ("Stealth Glide")
-  4. `SF_HEAVY_GLIDER` ("Heavy Glider", spans full width alone in row 4)
-- Each row uses `Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp))` and cards use `Modifier.weight(1f).fillMaxHeight().defaultMinSize(minHeight = 56.dp)` so paired cards stay equal height.
-- Vertical row spacing is `8.dp`.
-- Never reorder presets dynamically on selection and never replace the grid with a horizontal carousel.
+Keep the seven presets in enum order in the full-width dropdown. Each item is at least 56 dp tall.
 
-### 7.2 Pinned Bottom Action Dock
+### 7.2 Driving controls
 
-- Lives in `Scaffold.bottomBar` (or pinned bottom `Surface`) with `Modifier.navigationBarsPadding()`, strictly outside any vertical scroll container.
-- **Portrait (and `screenHeightDp >= 480`)**:
-  - Row 1: Full-width `START_STOP_BUTTON`, single-tap, `>= 56.dp` height; label `주행 정지` when running (solid `stopContainer` fill) and `주행 시작` when idle (`primary`).
-  - Row 2: `MUTE_BUTTON` (`weight(1f)`, `>= 56.dp`, label `음소거` / `음소거 해제`) and `CHIME_BUTTON` (`weight(1.25f)`, `>= 56.dp`, label `양해 알림("띠-링")`, enabled = `isChimeEnabled`).
-  - Gaps: `>= 8.dp` between Row 1 and Row 2, and `>= 8.dp` between Mute and Chime.
-- **Compact landscape (`screenHeightDp < 480`)**:
-  - Single-row 3-button dock with weights `1.4f` (Start/Stop), `0.9f` (Mute), and `1.1f` (Chime), each `>= 56.dp` height, `>= 8.dp` horizontal gaps.
-- The dock contains only Stop/Start, Mute, and Chime; it never hosts the Resume action (`SAFETY_RESUME_BUTTON` belongs to the alert banners).
+The gauge toggles ignition. Below it, stack the IDLE switch, preset selector and icon mute/volume row. Keep system insets and scroll warnings independently. Short windows can scroll to reach all controls. Resume belongs only to the safety banner.
 
 ### 7.3 Collapsible Simulator Panel and Samsung Guide
 
-- **Simulator panel**: Collapsible tactical card with a `>= 48.dp` `SIMULATOR_PANEL_TOGGLE` header (`시뮬레이터`, `stateDescription` `펼쳐짐`/`접힘`), default expanded in `RideMode.SIMULATOR` (collapsed in `GPS_RIDE`). Body contains quick chips (`0/25/60/80 km/h`) with a `60 PEAK` mark, a Material3 `Slider` (`SIMULATOR_SPEED_SLIDER`, `0f..80f`), `SIMULATOR_TAKEOFF_BUTTON` (`출발`), `SIMULATOR_TUNNEL_BUTTON` (`터널`/`터널 끊김 해제`), and `PHONE_SPEAKER_PREVIEW_SWITCH` (default OFF, present only in `SIMULATOR`, strictly absent in `GPS_RIDE`).
+- **Simulator panel**: Collapsible tactical card with a `>= 48.dp` `SIMULATOR_PANEL_TOGGLE` header (`시뮬레이터`, `stateDescription` `펼쳐짐`/`접힘`), default expanded in `RideMode.SIMULATOR` (collapsed in `GPS_RIDE`). Body contains quick chips (`0/25/peak/80 km/h, sorted and deduplicated`) with a dynamic peak mark, a Material3 `Slider` (`SIMULATOR_SPEED_SLIDER`, `0f..80f`), `SIMULATOR_TAKEOFF_BUTTON` (`출발`), `SIMULATOR_TUNNEL_BUTTON` (`터널`/`터널 끊김 해제`), and `PHONE_SPEAKER_PREVIEW_SWITCH` (default OFF, present only in `SIMULATOR`, strictly absent in `GPS_RIDE`).
 - **Samsung Dual Audio / Output Guide**: Collapsible concise card below presets (never above the hero gauge). Explains external speaker / Bluetooth routing steps without repeating the top route status banner.
 
 ## 8. Idle Engine Sound Setting Tokens and Copy
@@ -365,7 +317,7 @@ All numeric telemetry styles apply `fontFeatureSettings = "tnum"` so speed, RPM,
 ### Behavior Contract
 
 - **When OFF (default)**: Preserves the existing 0 km/h silence exactly. That silence comes from the motion/exhaust gate (`isExhaustMotionAudible = false` when stopped or stale) and from `masterOutputEnabled = false` when not running or safety-muted, not from the speed-gain curve.
-- **When ON**: Opens the stationary idle path at `IDLE_SPEED_GAIN_FLOOR = 0.22f` (audible, clearly below the `60 km/h` peak) only while running and route/master output is allowed, keeping a smooth idle RPM texture at 0 km/h.
+- **When ON**: Opens the stationary idle path at `IDLE_SPEED_GAIN_FLOOR = 0.22f` (audible, clearly below the default peak) only while running and route/master output is allowed, keeping a smooth idle RPM texture at 0 km/h.
 - **Absolute safety precedence**: Phone-call mute, Bluetooth disconnect mute, unverified phone-speaker block, and `GPS_RIDE` phone-preview absence ALWAYS override idle engine sound. Stationary idle audio must never leak through the phone speaker in `GPS_RIDE` mode or bypass any safety mute reason.
 
 ## 9. Verification Hooks
@@ -374,6 +326,6 @@ All numeric telemetry styles apply `fontFeatureSettings = "tnum"` so speed, RPM,
 |---|---|
 | Theme persistence, accent preset/custom hex fallback, idle toggle default OFF | `ExhaustPreferencesRepositoryTest` (`:app:testDebugUnitTest`) |
 | WCAG 2.1 contrast (`>= 4.5:1` body, `>= 3.0:1` UI/large), `resumeContainer != error`, custom hex guard | `EvExhaustThemeContrastTest` (`:app:testDebugUnitTest`) |
-| `speedToProgress` curve (`0 -> 0`, `60 -> 0.95`, `80 -> 1.0`, non-finite/negative guard) and arc angles | `CockpitGaugeMathTest` (`:app:testDebugUnitTest`) |
+| `sfSpeedProgress` default curve (`0 -> 0`, `60 -> 0.95`, `80 -> 1.0`, non-finite/negative guard) and arc angles | `CockpitGaugeMathTest` (`:app:testDebugUnitTest`) |
 | 0 km/h idle gain floor ON vs OFF silence and safety mute precedence | `:core:test` (`AvasControlCurvesTest` / `ExhaustSynthEngineTest`) |
-| Visual fidelity, dock >= 56 dp, 2-column 7-preset layout, night/day legibility, concentric gauge | AVD PNG captures (portrait + landscape, night + day) + dual-oracle `visual-qa` |
+| Visual fidelity, controls >= 56 dp, 7-preset menu, OLED legibility, concentric gauge | AVD PNG captures (portrait + landscape, night + day) + dual-oracle `visual-qa` |

@@ -2,6 +2,7 @@ package com.evexhaust.android.storage
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
@@ -50,6 +51,7 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(CockpitAccentPreset.NEON_GREEN, loaded.accentPreset)
             assertNull(loaded.accentCustomHex)
             assertFalse(loaded.idleEngineSoundEnabled)
+            assertEquals(60, loaded.peakSpeedKmh)
         } finally {
             scope.cancel()
         }
@@ -67,6 +69,7 @@ class ExhaustPreferencesRepositoryTest {
             writerRepo.setPreset(ExhaustPreset.SF_HYPER_ION)
             writerRepo.setVolumeMode(VolumeMode.NIGHT)
             writerRepo.setUserVolume(0.65f)
+            writerRepo.setPeakSpeedKmh(37)
             writerRepo.setHighSpeedTaper(HighSpeedTaperMode.STANDARD_TAPER)
             writerRepo.setPreferredDeviceKey("8:JBL Flip 6")
             writerRepo.setSamsungGuideDismissed(true)
@@ -97,6 +100,7 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(ExhaustPreset.SF_HYPER_ION, reloaded.preset)
             assertEquals(VolumeMode.NIGHT, reloaded.volumeMode)
             assertEquals(0.65f, reloaded.userVolume, 0.0001f)
+            assertEquals(37, reloaded.peakSpeedKmh)
             assertEquals(HighSpeedTaperMode.STANDARD_TAPER, reloaded.highSpeedTaper)
             assertEquals("8:JBL Flip 6", reloaded.preferredDeviceKey)
             assertTrue(reloaded.samsungGuideDismissed)
@@ -132,12 +136,14 @@ class ExhaustPreferencesRepositoryTest {
 
             store.edit { raw ->
                 raw[stringPreferencesKey("preset")] = "DEEP_V8"
+                raw[intPreferencesKey("peak_speed_kmh")] = 80
                 raw[stringPreferencesKey("volume_mode")] = "UNKNOWN_VOLUME"
                 raw[stringPreferencesKey("high_speed_taper")] = "UNKNOWN_TAPER"
                 raw[stringPreferencesKey("cockpit_accent_preset")] = "INVALID_ACCENT"
                 raw[stringPreferencesKey("cockpit_accent_custom_hex")] = "not-a-hex"
             }
             val legacy = repository.preferences.first()
+            assertEquals(60, legacy.peakSpeedKmh)
             assertEquals(ExhaustPreset.SF_EV_TURBINE, legacy.preset)
             assertEquals(VolumeMode.DAY, legacy.volumeMode)
             assertEquals(HighSpeedTaperMode.GENTLE_PLATEAU, legacy.highSpeedTaper)

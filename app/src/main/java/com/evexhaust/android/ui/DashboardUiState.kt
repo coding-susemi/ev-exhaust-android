@@ -6,6 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MotionState
+import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.VolumeMode
 import com.evexhaust.android.audio.AudioOutputDevice
 import com.evexhaust.android.audio.AudioRoutingState
@@ -81,14 +82,6 @@ data class RiderDashboardUiState(
             (!isRouteVerifiedForCurrentMode &&
                 routingState.verificationState == RouteVerificationState.BLOCKED_UNVERIFIED_OR_MISMATCH)
 
-    val isChimeEnabled: Boolean
-        get() = isRunning &&
-            !telemetry.isUserMuted &&
-            !isSafetyMuted &&
-            isRouteVerifiedForCurrentMode &&
-            telemetry.isExternalRouteAllowed &&
-            telemetry.sessionError == SessionError.NONE
-
     val activePreset: ExhaustPreset
         get() = preferences.preset
 
@@ -131,6 +124,7 @@ data class CockpitTelemetrySlice(
     val activeVolume: Float = 0.8f,
     val activeVolumeMode: VolumeMode = VolumeMode.DAY,
     val isMasterOutputEnabled: Boolean = false,
+    val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
 )
 
 @Immutable
@@ -138,7 +132,6 @@ data class RiderDockSlice(
     val isActiveOrStarting: Boolean = false,
     val isRunning: Boolean = false,
     val isUserMuted: Boolean = false,
-    val isChimeEnabled: Boolean = false,
 )
 
 @Immutable
@@ -151,11 +144,11 @@ data class PresetAndTuningSlice(
     val accentCustomHex: String? = null,
     val idleEngineSoundEnabled: Boolean = false,
     val isUserMuted: Boolean = false,
-    val isChimeEnabled: Boolean = false,
 )
 
 @Immutable
 data class ModeAndSimulatorSlice(
+    val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
     val selectedMode: RideMode = RideMode.GPS_RIDE,
     val allowPhoneSpeakerPreview: Boolean = false,
     val simulatorTargetKmh: Float = 0f,
@@ -176,6 +169,7 @@ data class AudioRoutingSlice(
 
 fun RiderDashboardUiState.toCockpitTelemetrySlice(): CockpitTelemetrySlice = CockpitTelemetrySlice(
     speedKmh = telemetry.motionTelemetry.speedKmh,
+    peakSpeedKmh = preferences.peakSpeedKmh,
     throttleLoad = telemetry.motionTelemetry.throttleLoad,
     decelOverrun = telemetry.motionTelemetry.decelOverrun,
     currentRpm = telemetry.currentRpm,
@@ -205,7 +199,6 @@ fun RiderDashboardUiState.toRiderDockSlice(): RiderDockSlice = RiderDockSlice(
     isActiveOrStarting = isActiveOrStarting,
     isRunning = isRunning,
     isUserMuted = telemetry.isUserMuted,
-    isChimeEnabled = isChimeEnabled,
 )
 
 fun RiderDashboardUiState.toPresetAndTuningSlice(): PresetAndTuningSlice = PresetAndTuningSlice(
@@ -217,10 +210,10 @@ fun RiderDashboardUiState.toPresetAndTuningSlice(): PresetAndTuningSlice = Prese
     accentCustomHex = activeAccentCustomHex,
     idleEngineSoundEnabled = isIdleEngineSoundEnabled,
     isUserMuted = telemetry.isUserMuted,
-    isChimeEnabled = isChimeEnabled,
 )
 
 fun RiderDashboardUiState.toModeAndSimulatorSlice(): ModeAndSimulatorSlice = ModeAndSimulatorSlice(
+    peakSpeedKmh = preferences.peakSpeedKmh,
     selectedMode = selectedMode,
     allowPhoneSpeakerPreview = allowPhoneSpeakerPreview,
     simulatorTargetKmh = telemetry.simulatorTargetKmh,
@@ -258,7 +251,7 @@ data class DashboardActions(
     val onToggleVolumeMode: (VolumeMode) -> Unit = {},
     val onVolumeChange: (Float) -> Unit = {},
     val onHighSpeedTaperChange: (HighSpeedTaperMode) -> Unit = {},
-    val onTriggerChime: () -> Unit = {},
+    val onPeakSpeedChange: (Int) -> Unit = {},
     val onToggleMute: () -> Unit = {},
     val onRequestResume: () -> Unit = {},
     val onSelectOutputDevice: (Int?) -> Unit = {},
@@ -292,7 +285,9 @@ object DashboardTestTags {
 
     const val START_STOP_BUTTON = "start_stop_button"
     const val MUTE_BUTTON = "mute_button"
-    const val CHIME_BUTTON = "chime_button"
+    const val PEAK_FIELD = "peak_speed_kmh"
+    const val PEAK_APPLY = "peak_apply"
+    const val PEAK_RESET = "peak_reset"
 
     const val MODE_GPS_BUTTON = "mode_gps_button"
     const val MODE_SIMULATOR_BUTTON = "mode_simulator_button"

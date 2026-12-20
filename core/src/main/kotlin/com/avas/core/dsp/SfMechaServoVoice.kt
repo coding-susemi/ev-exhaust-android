@@ -34,10 +34,9 @@ class SfMechaServoVoice(private val sampleRateHz: Int) : ExhaustVoice {
         refreshFilters(0f)
     }
 
-    override fun renderSample(speedKmh: Float, throttleLoad: Float, decelOverrun: Float): Float {
+    override fun renderAtProgress(norm: Float, throttleLoad: Float, decelOverrun: Float): Float {
         val load = throttleLoad.coerceIn(0f, 1f)
         val overrun = decelOverrun.coerceIn(0f, 1f)
-        val norm = sfSpeedProgress(speedKmh)
 
         val steppedNorm = (floor(norm * SERVO_STEPS).coerceAtMost(SERVO_STEPS) / SERVO_STEPS).toFloat()
         val targetHz = BASE_HZ + HZ_SPAN * steppedNorm + LOAD_HZ_GAIN * load

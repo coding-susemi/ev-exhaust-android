@@ -139,22 +139,26 @@ internal fun NotificationPermissionBanner(
 internal fun SafetyOrRouteBlockBanner(
     state: RiderDashboardUiState,
     actions: DashboardActions,
+    compact: Boolean,
 ) {
     val extended = LocalCockpitExtendedColors.current
     val colors = MaterialTheme.colorScheme
     val (title, body) = when (state.effectiveSafetyMuteReason) {
         SafetyMuteReason.BT_DISCONNECTED -> Pair(
             "외부 스피커 연결 끊김 · 안전 음소거",
-            "외부 스피커 연결이 끊겨 주행음과 양해 알림(\"띠-링\") 출력이 모두 차단되었습니다. 스피커를 다시 연결한 뒤 아래 버튼으로 경로를 재확인하세요.",
+            if (compact) "스피커를 다시 연결한 뒤 경로를 확인하세요."
+            else "외부 스피커 연결이 끊겨 주행음이 차단되었습니다. 스피커를 다시 연결한 뒤 아래 버튼으로 경로를 재확인하세요.",
         )
         SafetyMuteReason.PHONE_CALL -> Pair(
             "통화 감지 · 안전 음소거 유지 중",
-            "통화 중이거나 통화 종료(일반 모드 복귀) 이후에도 주행음과 양해 알림(\"띠-링\")은 자동으로 다시 켜지지 않습니다. 안전을 확인한 뒤 직접 다시 켜세요.",
+            if (compact) "통화 후 안전을 확인하고 직접 다시 켜세요."
+            else "통화 중에는 주행음이 차단되며 통화가 끝나도 자동으로 다시 켜지지 않습니다. 안전을 확인한 뒤 직접 다시 켜세요.",
         )
         SafetyMuteReason.UNVERIFIED_OR_MISMATCHED_ROUTE,
         SafetyMuteReason.NONE -> Pair(
             "외부 스피커 경로 미확인 · 출력 차단",
-            "현재 오디오 경로가 외부 스피커로 확인되지 않아 주행음과 양해 알림(\"띠-링\") 출력이 모두 차단되었습니다. 외부 스피커 연결 또는 앱 소리 분리 재생 설정 후 경로를 재확인하세요.",
+            if (compact) "외부 스피커를 연결한 뒤 경로를 확인하세요."
+            else "현재 오디오 경로가 외부 스피커로 확인되지 않아 주행음이 차단되었습니다. 외부 스피커 연결 또는 앱 소리 분리 재생 설정 후 경로를 재확인하세요.",
         )
     }
 
@@ -169,17 +173,19 @@ internal fun SafetyOrRouteBlockBanner(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(CockpitSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+                .padding(if (compact) CockpitSpacing.sm else CockpitSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(if (compact) CockpitSpacing.xs else CockpitSpacing.sm),
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
+                style = (if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium)
+                    .withKoreanPhraseWrap(),
                 color = colors.onErrorContainer,
             )
             Text(
                 text = body,
-                style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(),
+                style = (if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
+                    .withKoreanPhraseWrap(),
                 color = colors.onErrorContainer,
             )
             Button(

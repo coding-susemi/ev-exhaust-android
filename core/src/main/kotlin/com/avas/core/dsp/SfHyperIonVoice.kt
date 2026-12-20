@@ -29,9 +29,8 @@ class SfHyperIonVoice(private val sampleRateHz: Int) : ExhaustVoice {
         outputLpf.setLowPass(OUTPUT_LPF_HZ, BUTTERWORTH_Q)
     }
 
-    override fun renderSample(speedKmh: Float, throttleLoad: Float, decelOverrun: Float): Float {
+    override fun renderAtProgress(norm: Float, throttleLoad: Float, decelOverrun: Float): Float {
         val load = throttleLoad.coerceIn(0f, 1f)
-        val norm = sfSpeedProgress(speedKmh)
 
         val subTarget = SUB_BASE_HZ + SUB_SPAN_HZ * norm + SUB_LOAD_HZ * load
         val subHz = subSmoother.process(subTarget).toDouble()

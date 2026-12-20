@@ -8,7 +8,6 @@ import com.avas.core.telemetry.VolumeMode
 import com.avas.core.wav.SampleScenario
 import com.avas.core.wav.WavWriter
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -64,20 +63,10 @@ class SyntheticWavVerificationTest {
             assertTrue("$preset A4 W5->W15 failed: W5=$hssW5, W15=$hssW15", hssW5 + 8.0 < hssW15)
             assertTrue("$preset A4 W15->W25 failed: W15=$hssW15, W25=$hssW25", hssW15 + 8.0 < hssW25)
 
-            // A5: chime Goertzel >= +12 dB over baseline + duplicate blocked at +0.30s
-            val winLen = (0.10 * sr).toInt()
-            val base1046 = SpectralAnalysis.goertzelMagnitude(samples, (21.6 * sr).toInt(), winLen, PedestrianChimeVoice.NOTE1_HZ, sr)
-            val base1318 = SpectralAnalysis.goertzelMagnitude(samples, (21.6 * sr).toInt(), winLen, PedestrianChimeVoice.NOTE2_HZ, sr)
-            val chime1046 = SpectralAnalysis.goertzelMagnitude(samples, (23.20 * sr).toInt(), winLen, PedestrianChimeVoice.NOTE1_HZ, sr)
-            val chime1318 = SpectralAnalysis.goertzelMagnitude(samples, (23.31 * sr).toInt(), winLen, PedestrianChimeVoice.NOTE2_HZ, sr)
-            val gain1046Db = SpectralAnalysis.dbRatio(chime1046, base1046)
-            val gain1318Db = SpectralAnalysis.dbRatio(chime1318, base1318)
-
-            assertTrue("$preset A5 1046.5Hz gain=$gain1046Db dB < 12 dB", gain1046Db >= 12.0)
-            assertTrue("$preset A5 1318.5Hz gain=$gain1318Db dB < 12 dB", gain1318Db >= 12.0)
-            assertTrue("$preset first chime must succeed", result.firstChimeAccepted)
-            assertFalse("$preset duplicate chime at +0.30s must be blocked", result.duplicateChimeAccepted)
-            assertEquals("$preset acceptedChimeCount", 1, result.acceptedChimeCount)
+            val stoppedStart = 23 * sr
+            val stoppedEnd = 25 * sr
+            assertEquals("$preset stopped RMS", 0f, SpectralAnalysis.rms(samples, stoppedStart, stoppedEnd), 0f)
+            assertTrue("$preset stopped PCM", (stoppedStart until stoppedEnd).all { result.pcmSamples[it] == 0.toShort() })
 
             val centroid15 = SpectralAnalysis.spectralCentroidHz(specW15, sr)
             centroids15Kmh[preset] = centroid15
@@ -85,10 +74,10 @@ class SyntheticWavVerificationTest {
 
             val summary = (
                 "VERIFY $preset: peak=%.4f maxDelta=%.4f stop1Rms=%.2e stop2Rms=%.2e tunnelRms=%.2e " +
-                    "HSS=(%.1f, %.1f, %.1f)Hz centroid15=%.1fHz chimeDb=(%.1f, %.1f) wavBytes=%d"
+                    "HSS=(%.1f, %.1f, %.1f)Hz centroid15=%.1fHz wavBytes=%d"
                 ).format(
                 peak, maxDelta, stop1Rms, stop2Rms, tunnelRms,
-                hssW5, hssW15, hssW25, centroid15, gain1046Db, gain1318Db, wavFile.length(),
+                hssW5, hssW15, hssW25, centroid15, wavFile.length(),
             )
             println(summary)
         }

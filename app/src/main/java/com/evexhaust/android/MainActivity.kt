@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
         onToggleVolumeMode = viewModel::onToggleVolumeMode,
         onVolumeChange = viewModel::onVolumeChange,
         onHighSpeedTaperChange = viewModel::onHighSpeedTaperChange,
-        onTriggerChime = viewModel::onTriggerChime,
+        onPeakSpeedChange = viewModel::onPeakSpeedChange,
         onToggleMute = viewModel::onToggleMute,
         onRequestResume = viewModel::onRequestResume,
         onSelectOutputDevice = viewModel::onSelectOutputDevice,

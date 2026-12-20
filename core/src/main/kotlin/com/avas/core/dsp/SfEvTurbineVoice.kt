@@ -2,7 +2,7 @@ package com.avas.core.dsp
 
 /**
  * Sci-fi EV turbine voice: dual detuned harmonic sweeps, resonant air-whoosh
- * bandpass noise, and a 60 km/h ease-out pitch curve with a soft plateau to 80 km/h.
+ * bandpass noise, and a configurable ease-out pitch curve with a soft plateau to 80 km/h.
  */
 class SfEvTurbineVoice(private val sampleRateHz: Int) : ExhaustVoice {
     private val freqSmoother = OnePoleSmoother(tauSec = FREQ_TAU_SEC, sampleRateHz = sampleRateHz, initialValue = BASE_HZ)
@@ -26,10 +26,9 @@ class SfEvTurbineVoice(private val sampleRateHz: Int) : ExhaustVoice {
         refreshFilters(BASE_HZ.toDouble(), 0f)
     }
 
-    override fun renderSample(speedKmh: Float, throttleLoad: Float, decelOverrun: Float): Float {
+    override fun renderAtProgress(norm: Float, throttleLoad: Float, decelOverrun: Float): Float {
         val clampedLoad = throttleLoad.coerceIn(0f, 1f)
 
-        val norm = sfSpeedProgress(speedKmh)
         val targetHz = BASE_HZ + HZ_SPAN * norm + LOAD_HZ_GAIN * clampedLoad
         val baseHz = freqSmoother.process(targetHz).toDouble()
         latestRpm = (baseHz * RPM_SCALE).toFloat()

@@ -1,5 +1,12 @@
 package com.avas.core.telemetry
 
+object SoundPeak {
+    const val DEFAULT_KMH = 60
+    const val CAP_KMH = 80
+    // Keep the knee clear of takeoff and reserve at least 5 km/h for the plateau.
+    val rangeKmh = 20..(CAP_KMH - 5)
+}
+
 enum class ExhaustPreset {
     SF_EV_TURBINE,
     SF_HYPER_ION,
@@ -41,4 +48,5 @@ data class SynthControlSnapshot(
     val isExhaustMotionAudible: Boolean = false,
     val masterOutputEnabled: Boolean = false,
     val idleEngineSoundEnabled: Boolean = false,
+    val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
 )
