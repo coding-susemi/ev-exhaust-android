@@ -10,13 +10,12 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'env.ps1')
 
 $ExpectedFiles = @(
-    'scooter_single.wav',
-    'street_bike.wav',
-    'deep_v8.wav',
-    'inline4_supersport.wav',
-    'v_twin_cruiser.wav',
-    'turbo_popcorn.wav',
-    'sf_ev_turbine.wav'
+    'sf_ev_turbine.wav',
+    'sf_hyper_ion.wav',
+    'sf_cyber_pulse.wav',
+    'sf_orbital_warp.wav',
+    'sf_mecha_servo.wav',
+    'sf_stealth_glide.wav'
 )
 
 $ExpectedHeaderBytes = 44

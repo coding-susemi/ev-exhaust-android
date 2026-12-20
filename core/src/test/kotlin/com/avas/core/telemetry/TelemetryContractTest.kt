@@ -74,13 +74,12 @@ class TelemetryContractTest {
         )
         assertEquals(
             listOf(
-                ExhaustPreset.SCOOTER_SINGLE,
-                ExhaustPreset.STREET_BIKE,
-                ExhaustPreset.DEEP_V8,
-                ExhaustPreset.INLINE4_SUPERSPORT,
-                ExhaustPreset.V_TWIN_CRUISER,
-                ExhaustPreset.TURBO_POPCORN,
                 ExhaustPreset.SF_EV_TURBINE,
+                ExhaustPreset.SF_HYPER_ION,
+                ExhaustPreset.SF_CYBER_PULSE,
+                ExhaustPreset.SF_ORBITAL_WARP,
+                ExhaustPreset.SF_MECHA_SERVO,
+                ExhaustPreset.SF_STEALTH_GLIDE,
             ),
             ExhaustPreset.entries,
         )
@@ -110,7 +109,7 @@ class TelemetryContractTest {
         val config = SynthConfig()
         assertEquals(48_000, config.sampleRateHz)
         assertEquals(480, config.blockSizeFrames)
-        assertEquals(ExhaustPreset.STREET_BIKE, config.preset)
+        assertEquals(ExhaustPreset.SF_EV_TURBINE, config.preset)
         assertEquals(VolumeMode.DAY, config.volumeMode)
         assertEquals(0.8f, config.userVolume, 1e-6f)
         assertEquals(HighSpeedTaperMode.GENTLE_PLATEAU, config.highSpeedTaperMode)
@@ -119,7 +118,7 @@ class TelemetryContractTest {
         assertEquals(0f, snapshot.speedKmh, 0f)
         assertEquals(0f, snapshot.throttleLoad, 0f)
         assertEquals(0f, snapshot.decelOverrun, 0f)
-        assertEquals(ExhaustPreset.STREET_BIKE, snapshot.preset)
+        assertEquals(ExhaustPreset.SF_EV_TURBINE, snapshot.preset)
         assertEquals(VolumeMode.DAY, snapshot.volumeMode)
         assertEquals(0.8f, snapshot.userVolume, 1e-6f)
         assertEquals(HighSpeedTaperMode.GENTLE_PLATEAU, snapshot.highSpeedTaperMode)

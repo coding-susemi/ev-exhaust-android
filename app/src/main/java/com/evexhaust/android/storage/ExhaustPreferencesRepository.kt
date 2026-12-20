@@ -22,7 +22,7 @@ private val Context.exhaustPreferencesDataStore: DataStore<Preferences> by prefe
 )
 
 data class ExhaustPreferences(
-    val preset: ExhaustPreset = ExhaustPreset.STREET_BIKE,
+    val preset: ExhaustPreset = ExhaustPreset.SF_EV_TURBINE,
     val volumeMode: VolumeMode = VolumeMode.DAY,
     val userVolume: Float = DEFAULT_USER_VOLUME,
     val highSpeedTaper: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
@@ -97,7 +97,7 @@ class ExhaustPreferencesRepository(
     }
 
     private fun Preferences.toExhaustPreferences(): ExhaustPreferences {
-        val preset = parseEnum(this[Keys.PRESET], ExhaustPreset.STREET_BIKE)
+        val preset = parseEnum(this[Keys.PRESET], ExhaustPreset.SF_EV_TURBINE)
         val volumeMode = parseEnum(this[Keys.VOLUME_MODE], VolumeMode.DAY)
         val rawVolume = this[Keys.USER_VOLUME]
         val userVolume = if (rawVolume == null) {

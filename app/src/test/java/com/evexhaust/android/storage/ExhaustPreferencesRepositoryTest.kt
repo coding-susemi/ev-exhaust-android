@@ -40,7 +40,7 @@ class ExhaustPreferencesRepositoryTest {
             val repository = ExhaustPreferencesRepository(store)
 
             val loaded = repository.preferences.first()
-            assertEquals(ExhaustPreset.STREET_BIKE, loaded.preset)
+            assertEquals(ExhaustPreset.SF_EV_TURBINE, loaded.preset)
             assertEquals(VolumeMode.DAY, loaded.volumeMode)
             assertEquals(0.8f, loaded.userVolume, 0.0001f)
             assertEquals(HighSpeedTaperMode.GENTLE_PLATEAU, loaded.highSpeedTaper)
@@ -60,7 +60,7 @@ class ExhaustPreferencesRepositoryTest {
             val writerStore = PreferenceDataStoreFactory.create(scope = writerScope) { file }
             val writerRepo = ExhaustPreferencesRepository(writerStore)
 
-            writerRepo.setPreset(ExhaustPreset.DEEP_V8)
+            writerRepo.setPreset(ExhaustPreset.SF_HYPER_ION)
             writerRepo.setVolumeMode(VolumeMode.NIGHT)
             writerRepo.setUserVolume(0.65f)
             writerRepo.setHighSpeedTaper(HighSpeedTaperMode.STANDARD_TAPER)
@@ -68,7 +68,7 @@ class ExhaustPreferencesRepositoryTest {
             writerRepo.setSamsungGuideDismissed(true)
 
             val written = writerRepo.preferences.first()
-            assertEquals(ExhaustPreset.DEEP_V8, written.preset)
+            assertEquals(ExhaustPreset.SF_HYPER_ION, written.preset)
             assertEquals(VolumeMode.NIGHT, written.volumeMode)
             assertEquals(0.65f, written.userVolume, 0.0001f)
             assertEquals(HighSpeedTaperMode.STANDARD_TAPER, written.highSpeedTaper)
@@ -84,7 +84,7 @@ class ExhaustPreferencesRepositoryTest {
             val readerRepo = ExhaustPreferencesRepository(readerStore)
 
             val reloaded = readerRepo.preferences.first()
-            assertEquals(ExhaustPreset.DEEP_V8, reloaded.preset)
+            assertEquals(ExhaustPreset.SF_HYPER_ION, reloaded.preset)
             assertEquals(VolumeMode.NIGHT, reloaded.volumeMode)
             assertEquals(0.65f, reloaded.userVolume, 0.0001f)
             assertEquals(HighSpeedTaperMode.STANDARD_TAPER, reloaded.highSpeedTaper)
@@ -118,12 +118,25 @@ class ExhaustPreferencesRepositoryTest {
             assertNull(repository.preferences.first().preferredDeviceKey)
 
             store.edit { raw ->
-                raw[stringPreferencesKey("preset")] = "UNKNOWN_PRESET"
+                raw[stringPreferencesKey("preset")] = "DEEP_V8"
                 raw[stringPreferencesKey("volume_mode")] = "UNKNOWN_VOLUME"
                 raw[stringPreferencesKey("high_speed_taper")] = "UNKNOWN_TAPER"
             }
+            val legacy = repository.preferences.first()
+            assertEquals(ExhaustPreset.SF_EV_TURBINE, legacy.preset)
+            assertEquals(VolumeMode.DAY, legacy.volumeMode)
+            assertEquals(HighSpeedTaperMode.GENTLE_PLATEAU, legacy.highSpeedTaper)
+
+            store.edit { raw ->
+                raw[stringPreferencesKey("preset")] = "TURBO_POPCORN"
+            }
+            assertEquals(ExhaustPreset.SF_EV_TURBINE, repository.preferences.first().preset)
+
+            store.edit { raw ->
+                raw[stringPreferencesKey("preset")] = "UNKNOWN_PRESET"
+            }
             val recovered = repository.preferences.first()
-            assertEquals(ExhaustPreset.STREET_BIKE, recovered.preset)
+            assertEquals(ExhaustPreset.SF_EV_TURBINE, recovered.preset)
             assertEquals(VolumeMode.DAY, recovered.volumeMode)
             assertEquals(HighSpeedTaperMode.GENTLE_PLATEAU, recovered.highSpeedTaper)
         } finally {

@@ -42,11 +42,18 @@ internal fun PresetAndVolumeCard(
                 .padding(CockpitSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
         ) {
-            Text(
-                text = "배기음 프리셋",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs)) {
+                Text(
+                    text = "SF / EV 배기음 프리셋",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "60 km/h 부근에서 피크 속도감 · 상한 80 km/h",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm)) {
                 ExhaustPreset.entries.forEach { preset ->

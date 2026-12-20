@@ -173,23 +173,21 @@ fun MotionState.toKoreanLabel(): String = when (this) {
 }
 
 fun ExhaustPreset.toKoreanTitle(): String = when (this) {
-    ExhaustPreset.SCOOTER_SINGLE -> "단기통 스쿠터"
-    ExhaustPreset.STREET_BIKE -> "미들급 바이크"
-    ExhaustPreset.DEEP_V8 -> "저음 V8"
-    ExhaustPreset.INLINE4_SUPERSPORT -> "4기통 슈퍼스포츠"
-    ExhaustPreset.V_TWIN_CRUISER -> "할리 V-트윈 크루저"
-    ExhaustPreset.TURBO_POPCORN -> "터보 팝콘/랠리"
     ExhaustPreset.SF_EV_TURBINE -> "SF EV 터빈"
+    ExhaustPreset.SF_HYPER_ION -> "하이퍼 이온 드라이브"
+    ExhaustPreset.SF_CYBER_PULSE -> "사이버 펄스"
+    ExhaustPreset.SF_ORBITAL_WARP -> "오비탈 워프"
+    ExhaustPreset.SF_MECHA_SERVO -> "메카 서보 드라이브"
+    ExhaustPreset.SF_STEALTH_GLIDE -> "스텔스 글라이드"
 }
 
 fun ExhaustPreset.toKoreanCaption(): String = when (this) {
-    ExhaustPreset.SCOOTER_SINGLE -> "부드러운 저배기 펄스 · 골목/도심용"
-    ExhaustPreset.STREET_BIKE -> "탄력 있는 2~4기통 배기 톤"
-    ExhaustPreset.DEEP_V8 -> "묵직한 저역 럼블 · 존재감 강조"
-    ExhaustPreset.INLINE4_SUPERSPORT -> "고회전 직렬 4기통 스크림 · 6단 변속"
-    ExhaustPreset.V_TWIN_CRUISER -> "45도 부등간격 V-트윈 · 묵직한 박동감"
-    ExhaustPreset.TURBO_POPCORN -> "터보 스풀 부스트 · 감속 팝콘 백파이어"
-    ExhaustPreset.SF_EV_TURBINE -> "미래형 사이버 터빈 하모닉 스윕"
+    ExhaustPreset.SF_EV_TURBINE -> "듀얼 디튠 하모닉 스윕 · 공진 에어 후쉬"
+    ExhaustPreset.SF_HYPER_ION -> "묵직한 서브 하모닉 · 5도/옥타브 코러스 · 플라즈마 인버터"
+    ExhaustPreset.SF_CYBER_PULSE -> "웨이브폴딩 하모닉 모핑 · 회생제동 하강 글라이드"
+    ExhaustPreset.SF_ORBITAL_WARP -> "포르만트 공진 밴드패스 스윕 · 저역 코어 험 · 고속 쉬머"
+    ExhaustPreset.SF_MECHA_SERVO -> "서보-스텝 하모닉 · 토크 부스트 휘슬 · 댐퍼 릴리즈"
+    ExhaustPreset.SF_STEALTH_GLIDE -> "저자극 딥 앰비언트 서브 · 부드러운 기류 공진"
 }
 
 fun HighSpeedTaperMode.toKoreanLabel(): String = when (this) {

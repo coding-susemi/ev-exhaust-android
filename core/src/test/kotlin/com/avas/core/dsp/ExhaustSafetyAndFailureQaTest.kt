@@ -15,55 +15,46 @@ import kotlin.math.abs
 class ExhaustSafetyAndFailureQaTest {
 
     @Test
-    fun streetBikeGearboxShiftsWithHysteresisAndExposesRpmAndGear() {
-        val engine = ExhaustSynthEngine(SynthConfig(preset = ExhaustPreset.STREET_BIKE))
+    fun allSfPresetsExposeSingleGearAndRisingRpmTelemetry() {
         val buf = FloatArray(480)
+        for (preset in ExhaustPreset.entries) {
+            val engine = ExhaustSynthEngine(SynthConfig(preset = preset))
 
-        fun stepAt(speedKmh: Float, blocks: Int = 5) {
-            engine.updateControl(
-                SynthControlSnapshot(
-                    speedKmh = speedKmh,
-                    throttleLoad = 0.35f,
-                    preset = ExhaustPreset.STREET_BIKE,
-                    isExhaustMotionAudible = true,
-                    masterOutputEnabled = true,
-                ),
-            )
-            repeat(blocks) { engine.renderBlockFloat(buf, buf.size) }
+            fun stepAt(speedKmh: Float): Pair<Float, Int> {
+                engine.updateControl(
+                    SynthControlSnapshot(
+                        speedKmh = speedKmh,
+                        throttleLoad = 0.35f,
+                        preset = preset,
+                        isExhaustMotionAudible = true,
+                        masterOutputEnabled = true,
+                    ),
+                )
+                repeat(20) { engine.renderBlockFloat(buf, buf.size) }
+                return engine.currentRpm to engine.currentGear
+            }
+
+            val low = stepAt(5f)
+            val mid = stepAt(25f)
+            val high = stepAt(60f)
+            assertEquals("$preset gear must stay 1", 1, low.second)
+            assertEquals("$preset gear must stay 1", 1, mid.second)
+            assertEquals("$preset gear must stay 1", 1, high.second)
+            assertTrue("$preset rpm must be positive: $low", low.first > 0f)
+            assertTrue("$preset rpm 5->25 must rise: $low -> $mid", mid.first > low.first)
+            assertTrue("$preset rpm 25->60 must rise: $mid -> $high", high.first > mid.first)
         }
-
-        stepAt(5f, blocks = 10)
-        assertEquals(1, engine.currentGear)
-        assertTrue(engine.currentRpm > 2500f)
-
-        stepAt(19f)
-        assertEquals(2, engine.currentGear)
-        // Hysteresis: 15.5 km/h (> 14.0 downshift threshold) stays in Gear 2
-        stepAt(15.5f)
-        assertEquals(2, engine.currentGear)
-
-        stepAt(37f)
-        assertEquals(3, engine.currentGear)
-        stepAt(57f)
-        assertEquals(4, engine.currentGear)
-
-        stepAt(47f)
-        assertEquals(3, engine.currentGear)
-        stepAt(29f)
-        assertEquals(2, engine.currentGear)
-        stepAt(13f)
-        assertEquals(1, engine.currentGear)
     }
 
     @Test
     fun chimeDuringActiveCruiseExceedsTwelveDbAndHonorsCooldown() {
         val sr = SampleScenario.SAMPLE_RATE_HZ
-        val engine = ExhaustSynthEngine(SynthConfig(preset = ExhaustPreset.SCOOTER_SINGLE))
+        val engine = ExhaustSynthEngine(SynthConfig(preset = ExhaustPreset.SF_EV_TURBINE))
         engine.updateControl(
             SynthControlSnapshot(
                 speedKmh = 15f,
                 throttleLoad = 0.30f,
-                preset = ExhaustPreset.SCOOTER_SINGLE,
+                preset = ExhaustPreset.SF_EV_TURBINE,
                 volumeMode = VolumeMode.DAY,
                 userVolume = 0.8f,
                 isExhaustMotionAudible = true,
@@ -108,7 +99,7 @@ class ExhaustSafetyAndFailureQaTest {
 
     @Test
     fun failureQaSanitizesNonFiniteAndNegativeInputsAndPreventsClicksOnMidRampPresetSwitch() {
-        val engine = ExhaustSynthEngine(SynthConfig(preset = ExhaustPreset.SCOOTER_SINGLE))
+        val engine = ExhaustSynthEngine(SynthConfig(preset = ExhaustPreset.SF_EV_TURBINE))
         val blocks = 120
         val audio = FloatArray(blocks * 480)
         val pcmBlock = ShortArray(480)
@@ -122,7 +113,7 @@ class ExhaustSafetyAndFailureQaTest {
                 b < 10 -> SynthControlSnapshot(
                     speedKmh = 18f,
                     throttleLoad = 0.6f,
-                    preset = ExhaustPreset.SCOOTER_SINGLE,
+                    preset = ExhaustPreset.SF_EV_TURBINE,
                     isExhaustMotionAudible = true,
                     masterOutputEnabled = true,
                 )
@@ -131,25 +122,43 @@ class ExhaustSafetyAndFailureQaTest {
                     throttleLoad = Float.POSITIVE_INFINITY,
                     decelOverrun = -50f,
                     userVolume = Float.NaN,
-                    preset = ExhaustPreset.DEEP_V8,
+                    preset = ExhaustPreset.SF_HYPER_ION,
                     isExhaustMotionAudible = true,
                     masterOutputEnabled = true,
                 )
-                b < 22 -> SynthControlSnapshot(
+                b < 35 -> SynthControlSnapshot(
                     speedKmh = Float.POSITIVE_INFINITY,
                     throttleLoad = -50f,
                     decelOverrun = Float.NaN,
                     userVolume = 50f,
-                    preset = ExhaustPreset.STREET_BIKE,
+                    preset = ExhaustPreset.SF_CYBER_PULSE,
                     isExhaustMotionAudible = true,
                     masterOutputEnabled = true,
                 )
-                else -> SynthControlSnapshot(
+                b < 55 -> SynthControlSnapshot(
                     speedKmh = -50f,
                     throttleLoad = 0.8f,
                     decelOverrun = 0.9f,
                     userVolume = 1.0f,
-                    preset = ExhaustPreset.STREET_BIKE,
+                    preset = ExhaustPreset.SF_ORBITAL_WARP,
+                    isExhaustMotionAudible = true,
+                    masterOutputEnabled = true,
+                )
+                b < 80 -> SynthControlSnapshot(
+                    speedKmh = 45f,
+                    throttleLoad = Float.NaN,
+                    decelOverrun = 0.9f,
+                    userVolume = 1.0f,
+                    preset = ExhaustPreset.SF_MECHA_SERVO,
+                    isExhaustMotionAudible = true,
+                    masterOutputEnabled = true,
+                )
+                else -> SynthControlSnapshot(
+                    speedKmh = 65f,
+                    throttleLoad = 0.8f,
+                    decelOverrun = Float.POSITIVE_INFINITY,
+                    userVolume = 1.0f,
+                    preset = ExhaustPreset.SF_STEALTH_GLIDE,
                     isExhaustMotionAudible = true,
                     masterOutputEnabled = true,
                 )
@@ -163,25 +172,34 @@ class ExhaustSafetyAndFailureQaTest {
 
             engine.renderBlockFloat(floatBlock, 480)
             floatBlock.copyInto(audio, b * 480)
-            if (b == 50) {
-                engine.renderBlock(pcmBlock, 480)
-            }
         }
+        engine.renderBlock(pcmBlock, pcmBlock.size)
 
+        assertTrue("PCM path should produce audio", pcmBlock.any { it != 0.toShort() })
         assertTrue("Failure QA audio contains NaN/Inf", SpectralAnalysis.hasAllFinite(audio))
         val peak = SpectralAnalysis.peakAbs(audio)
         val maxDelta = SpectralAnalysis.maxSampleDelta(audio)
+        var maxDeltaIndex = 1
+        var maxDeltaLocal = 0f
+        for (i in 1 until audio.size) {
+            val d = abs(audio[i] - audio[i - 1])
+            if (d > maxDeltaLocal) {
+                maxDeltaLocal = d
+                maxDeltaIndex = i
+            }
+        }
+        val maxDeltaBlock = maxDeltaIndex / 480
         assertTrue("Failure QA peak=$peak > 0.892f", peak <= 0.892f)
-        assertTrue("Failure QA maxDelta=$maxDelta > 0.16f", maxDelta <= 0.16f)
+        assertTrue("Failure QA maxDelta=$maxDelta at index=$maxDeltaIndex block=$maxDeltaBlock > 0.16f", maxDelta <= 0.16f)
         assertTrue("First chime should succeed", firstChime)
         assertFalse("Rapid duplicate chime must be rejected", rapidDupChime)
         assertEquals(1, engine.acceptedChimeCount)
-        println("VERIFY_FAILURE_QA_OUTLIER: peak=%.4f maxDelta=%.4f acceptedChime=%d".format(peak, maxDelta, engine.acceptedChimeCount))
+        println("VERIFY_FAILURE_QA_OUTLIER: peak=%.4f maxDelta=%.4f block=%d acceptedChime=%d".format(peak, maxDelta, maxDeltaBlock, engine.acceptedChimeCount))
     }
 
     @Test
     fun failureQaMasterOutputDisabledSilencesBothExhaustAndChimeAndRejectsChimeTrigger() {
-        val stoppedEngine = ExhaustSynthEngine(SynthConfig(preset = ExhaustPreset.STREET_BIKE))
+        val stoppedEngine = ExhaustSynthEngine(SynthConfig(preset = ExhaustPreset.SF_EV_TURBINE))
         stoppedEngine.updateControl(
             SynthControlSnapshot(
                 speedKmh = 0f,
@@ -195,12 +213,12 @@ class ExhaustSafetyAndFailureQaTest {
         stoppedEngine.renderBlockFloat(stoppedOut, stoppedOut.size)
         assertEquals(0f, SpectralAnalysis.rms(stoppedOut, 0, stoppedOut.size), 0f)
 
-        val movingEngine = ExhaustSynthEngine(SynthConfig(preset = ExhaustPreset.DEEP_V8))
+        val movingEngine = ExhaustSynthEngine(SynthConfig(preset = ExhaustPreset.SF_HYPER_ION))
         movingEngine.updateControl(
             SynthControlSnapshot(
                 speedKmh = 22f,
                 throttleLoad = 0.7f,
-                preset = ExhaustPreset.DEEP_V8,
+                preset = ExhaustPreset.SF_HYPER_ION,
                 isExhaustMotionAudible = true,
                 masterOutputEnabled = false,
             ),

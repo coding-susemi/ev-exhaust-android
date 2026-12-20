@@ -27,6 +27,7 @@ class SyntheticWavVerificationTest {
     fun thirtyFiveSecondScenarioSatisfiesA1ThroughA6AcrossAllPresets() {
         val sr = SampleScenario.SAMPLE_RATE_HZ
         val centroids15Kmh = mutableMapOf<ExhaustPreset, Double>()
+        val spectra15Kmh = mutableMapOf<ExhaustPreset, DoubleArray>()
 
         for (preset in ExhaustPreset.entries) {
             val result = SampleScenario.renderPreset35s(preset)
@@ -80,6 +81,7 @@ class SyntheticWavVerificationTest {
 
             val centroid15 = SpectralAnalysis.spectralCentroidHz(specW15, sr)
             centroids15Kmh[preset] = centroid15
+            spectra15Kmh[preset] = specW15
 
             val summary = (
                 "VERIFY $preset: peak=%.4f maxDelta=%.4f stop1Rms=%.2e stop2Rms=%.2e tunnelRms=%.2e " +
@@ -91,12 +93,82 @@ class SyntheticWavVerificationTest {
             println(summary)
         }
 
-        // A6: spectral centroid ordering at 15 km/h
-        val cV8 = centroids15Kmh.getValue(ExhaustPreset.DEEP_V8)
-        val cBike = centroids15Kmh.getValue(ExhaustPreset.STREET_BIKE)
-        val cScooter = centroids15Kmh.getValue(ExhaustPreset.SCOOTER_SINGLE)
-        assertTrue("A6 failed: C(V8)=$cV8 + 100 >= C(BIKE)=$cBike", cV8 + 100.0 < cBike)
-        assertTrue("A6 failed: C(BIKE)=$cBike + 100 >= C(SCOOTER)=$cScooter", cBike + 100.0 < cScooter)
+        // A6: spectral centroid ordering at 15 km/h across the 6 SF presets
+        val orderedByCentroid = listOf(
+            ExhaustPreset.SF_STEALTH_GLIDE,
+            ExhaustPreset.SF_HYPER_ION,
+            ExhaustPreset.SF_ORBITAL_WARP,
+            ExhaustPreset.SF_EV_TURBINE,
+            ExhaustPreset.SF_CYBER_PULSE,
+            ExhaustPreset.SF_MECHA_SERVO,
+        )
+        for ((low, high) in orderedByCentroid.zipWithNext()) {
+            val cLow = centroids15Kmh.getValue(low)
+            val cHigh = centroids15Kmh.getValue(high)
+            assertTrue("A6 failed: C($low)=$cLow + 30 >= C($high)=$cHigh", cLow + 30.0 < cHigh)
+        }
+
+        var maxPairSimilarity = 0.0
+        var maxPairLabel = ""
+        val binHz = sr.toDouble() / SpectralAnalysis.FFT_SIZE
+        for (i in ExhaustPreset.entries.indices) {
+            for (j in i + 1 until ExhaustPreset.entries.size) {
+                val first = ExhaustPreset.entries[i]
+                val second = ExhaustPreset.entries[j]
+                val similarity = logSpectralCosine(
+                    spectra15Kmh.getValue(first),
+                    spectra15Kmh.getValue(second),
+                    binHz,
+                    40.0,
+                    6000.0,
+                )
+                if (similarity > maxPairSimilarity) {
+                    maxPairSimilarity = similarity
+                    maxPairLabel = "$first/$second"
+                }
+            }
+        }
+        println("VERIFY_A6_SPECTRAL_DISTINCTNESS: maxPairLogCosine=%.4f (%s)".format(maxPairSimilarity, maxPairLabel))
+        assertTrue("A6 spectra too similar: maxPairLogCosine=$maxPairSimilarity ($maxPairLabel)", maxPairSimilarity < 0.85)
+    }
+
+    @Test
+    fun sfSpeedProgressPeaksNearSixtyKmhWithSoftPlateauToEighty() {
+        assertEquals(0f, sfSpeedProgress(0f), 1e-6f)
+        val p50 = sfSpeedProgress(50f)
+        val p55 = sfSpeedProgress(55f)
+        val p60 = sfSpeedProgress(60f)
+        val p65 = sfSpeedProgress(65f)
+        val p80 = sfSpeedProgress(80f)
+        assertTrue("55 km/h progress=$p55 < 0.90", p55 >= 0.90f)
+        assertTrue("60 km/h progress=$p60 < 0.93", p60 >= 0.93f)
+        assertTrue("65 km/h progress=$p65 < 0.95", p65 >= 0.95f)
+        assertTrue("progress must rise 50->55->60->65->80", p50 < p55 && p55 < p60 && p60 < p65 && p65 < p80)
+        assertTrue("60 km/h progress=$p60 must be >= 0.95 of 80 km/h", p60 >= 0.95f * p80)
+        assertTrue("65..60 slope must stay soft plateau", p65 - p60 <= 0.025f)
+        assertEquals(1f, p80, 1e-6f)
+        assertEquals(1f, sfSpeedProgress(100f), 1e-6f)
+        println("VERIFY_SPEED_CURVE: p50=%.4f p55=%.4f p60=%.4f p65=%.4f p80=%.4f".format(p50, p55, p60, p65, p80))
+    }
+
+    @Test
+    fun allSfPresetsReachAtLeastNinetyPercentOfEightyKmhFeelAtSixtyKmh() {
+        for (preset in ExhaustPreset.entries) {
+            val at60 = renderSteadyCapture(preset, 60f)
+            val at80 = renderSteadyCapture(preset, 80f)
+            val rpmRatio = at60.rpm / at80.rpm
+            val rmsRatio = at60.rms / at80.rms
+            val centroidRatio = at60.centroidHz / at80.centroidHz
+            println(
+                ("VERIFY_60KMH $preset: rpmRatio=%.3f rmsRatio=%.3f centroidRatio=%.3f " +
+                    "centroid60=%.1fHz centroid80=%.1fHz rms60=%.4f rms80=%.4f").format(
+                    rpmRatio, rmsRatio, centroidRatio, at60.centroidHz, at80.centroidHz, at60.rms, at80.rms,
+                ),
+            )
+            assertTrue("$preset 60/80 rpm ratio=$rpmRatio < 0.90", rpmRatio >= 0.90f)
+            assertTrue("$preset 60/80 rms ratio=$rmsRatio < 0.85", rmsRatio >= 0.85f)
+            assertTrue("$preset 60/80 centroid ratio=$centroidRatio < 0.85", centroidRatio >= 0.85f)
+        }
     }
 
     @Test
@@ -114,6 +186,118 @@ class SyntheticWavVerificationTest {
 
             println("VERIFY_A7 $preset: nightDropDb=%.2f taperDrop70Db=%.2f".format(nightDropDb, taperDropDb))
         }
+    }
+
+    @Test
+    fun decelOverrunDrivesCyberRegenGlideAndMechaDamperRelease() {
+        val sr = SampleScenario.SAMPLE_RATE_HZ
+        val cyberDry = renderVoiceRms(SfCyberPulseVoice(sr), 20f, 0.35f, 0f, 0.5, 1.0)
+        val cyberRegen = renderVoiceRms(SfCyberPulseVoice(sr), 20f, 0.35f, 0.65f, 0.5, 1.0)
+        println("VERIFY_DECEL_CYBER: dry=%.4f regen=%.4f ratio=%.3f".format(cyberDry, cyberRegen, cyberRegen / cyberDry))
+        assertTrue("CyberPulse regen glide should add energy", cyberRegen >= cyberDry * 1.04f)
+
+        val mechaBurst = renderVoiceRms(SfMechaServoVoice(sr), 20f, 0.35f, 0.65f, 0.0, 0.25)
+        val mechaDry = renderVoiceRms(SfMechaServoVoice(sr), 20f, 0.35f, 0f, 0.0, 0.25)
+        val mechaTailBurst = renderVoiceRms(SfMechaServoVoice(sr), 20f, 0.35f, 0.65f, 0.75, 1.0)
+        val mechaTailDry = renderVoiceRms(SfMechaServoVoice(sr), 20f, 0.35f, 0f, 0.75, 1.0)
+        println(
+            "VERIFY_DECEL_MECHA: burst=%.4f dry=%.4f ratio=%.3f tailRatio=%.3f".format(
+                mechaBurst, mechaDry, mechaBurst / mechaDry, mechaTailBurst / mechaTailDry,
+            ),
+        )
+        assertTrue("MechaServo damper release should add onset energy", mechaBurst >= mechaDry * 1.05f)
+        assertTrue("MechaServo damper release should be a one-shot burst", mechaTailBurst <= mechaTailDry * 1.05f)
+    }
+
+    private fun renderVoiceRms(
+        voice: ExhaustVoice,
+        speedKmh: Float,
+        load: Float,
+        overrun: Float,
+        fromSec: Double,
+        toSec: Double,
+    ): Float {
+        val sr = SampleScenario.SAMPLE_RATE_HZ
+        val total = (toSec * sr).toInt()
+        val samples = FloatArray(total)
+        for (i in 0 until total) {
+            samples[i] = voice.renderSample(speedKmh, load, overrun)
+        }
+        return SpectralAnalysis.rms(samples, (fromSec * sr).toInt(), total)
+    }
+
+    private fun logSpectralCosine(
+        first: DoubleArray,
+        second: DoubleArray,
+        binHz: Double,
+        minHz: Double,
+        maxHz: Double,
+    ): Double {
+        var dot = 0.0
+        var normFirst = 0.0
+        var normSecond = 0.0
+        for (k in first.indices) {
+            val freq = k * binHz
+            if (freq < minHz || freq > maxHz) continue
+            val x = kotlin.math.ln(1.0 + first[k])
+            val y = kotlin.math.ln(1.0 + second[k])
+            dot += x * y
+            normFirst += x * x
+            normSecond += y * y
+        }
+        if (normFirst <= 0.0 || normSecond <= 0.0) return 1.0
+        return dot / kotlin.math.sqrt(normFirst * normSecond)
+    }
+
+    private data class SteadyCapture(
+        val rpm: Float,
+        val rms: Float,
+        val centroidHz: Double,
+    )
+
+    private fun renderSteadyCapture(
+        preset: ExhaustPreset,
+        speedKmh: Float,
+    ): SteadyCapture {
+        val sr = SampleScenario.SAMPLE_RATE_HZ
+        val engine = ExhaustSynthEngine(
+            SynthConfig(
+                sampleRateHz = sr,
+                preset = preset,
+                volumeMode = VolumeMode.DAY,
+                userVolume = 0.8f,
+                highSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
+            ),
+        )
+        engine.updateControl(
+            SynthControlSnapshot(
+                speedKmh = speedKmh,
+                throttleLoad = 0.30f,
+                preset = preset,
+                volumeMode = VolumeMode.DAY,
+                userVolume = 0.8f,
+                highSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
+                isExhaustMotionAudible = true,
+                masterOutputEnabled = true,
+            ),
+        )
+        val total = (1.5 * sr).toInt()
+        val audio = FloatArray(total)
+        val block = FloatArray(480)
+        var offset = 0
+        while (offset < total) {
+            engine.renderBlockFloat(block, block.size)
+            val len = minOf(block.size, total - offset)
+            block.copyInto(audio, offset, 0, len)
+            offset += len
+        }
+        val start = (0.5 * sr).toInt()
+        val spec = SpectralAnalysis.averagedMagnitudeSpectrum(audio, start, total)
+        return SteadyCapture(
+            rpm = engine.currentRpm,
+            rms = SpectralAnalysis.rms(audio, start, total),
+            centroidHz = SpectralAnalysis.spectralCentroidHz(spec, sr),
+        )
     }
 
     private fun renderSteadyCruiseRms(

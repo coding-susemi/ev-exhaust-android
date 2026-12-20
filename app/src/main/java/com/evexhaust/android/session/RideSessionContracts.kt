@@ -40,7 +40,7 @@ internal fun GpsStartResult.toSessionError(): SessionError = when (this) {
 }
 
 data class AudioControlSettings(
-    val preset: ExhaustPreset = ExhaustPreset.STREET_BIKE,
+    val preset: ExhaustPreset = ExhaustPreset.SF_EV_TURBINE,
     val volumeMode: VolumeMode = VolumeMode.DAY,
     val userVolume: Float = 0.8f,
     val highSpeedTaperMode: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,

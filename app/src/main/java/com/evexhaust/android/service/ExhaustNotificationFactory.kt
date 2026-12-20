@@ -47,7 +47,7 @@ object ExhaustServiceActions {
 data class NotificationStatusSnapshot(
     val mode: RideMode = RideMode.GPS_RIDE,
     val speedKmh: Float = 0f,
-    val preset: ExhaustPreset = ExhaustPreset.STREET_BIKE,
+    val preset: ExhaustPreset = ExhaustPreset.SF_EV_TURBINE,
     val routeVerificationState: RouteVerificationState = RouteVerificationState.PROBING_SILENT,
     val isUserMuted: Boolean = false,
     val isSafetyMuted: Boolean = false,
@@ -133,13 +133,12 @@ class ExhaustNotificationFactory(
     }
 
     private fun formatPreset(preset: ExhaustPreset): String = when (preset) {
-        ExhaustPreset.SCOOTER_SINGLE -> "Scooter"
-        ExhaustPreset.STREET_BIKE -> "Street Bike"
-        ExhaustPreset.DEEP_V8 -> "Deep V8"
-        ExhaustPreset.INLINE4_SUPERSPORT -> "Inline-4 Supersport"
-        ExhaustPreset.V_TWIN_CRUISER -> "V-Twin Cruiser"
-        ExhaustPreset.TURBO_POPCORN -> "Turbo Popcorn"
         ExhaustPreset.SF_EV_TURBINE -> "SF EV Turbine"
+        ExhaustPreset.SF_HYPER_ION -> "Hyper Ion Drive"
+        ExhaustPreset.SF_CYBER_PULSE -> "Cyber Pulse"
+        ExhaustPreset.SF_ORBITAL_WARP -> "Orbital Warp"
+        ExhaustPreset.SF_MECHA_SERVO -> "Mecha Servo Drive"
+        ExhaustPreset.SF_STEALTH_GLIDE -> "Stealth Glide"
     }
 
     private fun formatRoute(state: RouteVerificationState): String = when (state) {

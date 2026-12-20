@@ -11,13 +11,12 @@ import kotlin.math.pow
 class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     private val sampleRateHz: Int = config.sampleRateHz
 
-    private val scooterVoice = ScooterSingleVoice(sampleRateHz)
-    private val streetBikeVoice = StreetBikeVoice(sampleRateHz)
-    private val deepV8Voice = DeepV8Voice(sampleRateHz)
-    private val inline4Voice = Inline4SupersportVoice(sampleRateHz)
-    private val vTwinVoice = VTwinCruiserVoice(sampleRateHz)
-    private val turboPopcornVoice = TurboPopcornVoice(sampleRateHz)
     private val sfEvTurbineVoice = SfEvTurbineVoice(sampleRateHz)
+    private val sfHyperIonVoice = SfHyperIonVoice(sampleRateHz)
+    private val sfCyberPulseVoice = SfCyberPulseVoice(sampleRateHz)
+    private val sfOrbitalWarpVoice = SfOrbitalWarpVoice(sampleRateHz)
+    private val sfMechaServoVoice = SfMechaServoVoice(sampleRateHz)
+    private val sfStealthGlideVoice = SfStealthGlideVoice(sampleRateHz)
     private val chimeVoice = PedestrianChimeVoice(sampleRateHz)
 
     private val speedGainSmoother = OnePoleSmoother(SPEED_GAIN_TAU_SEC, sampleRateHz, 0f)
@@ -48,13 +47,12 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
 
     private var exhaustGateProgress: Double = 0.0
     private var masterGateProgress: Double = 0.0
-    private var scooterWeight: Double = if (config.preset == ExhaustPreset.SCOOTER_SINGLE) 1.0 else 0.0
-    private var streetBikeWeight: Double = if (config.preset == ExhaustPreset.STREET_BIKE) 1.0 else 0.0
-    private var deepV8Weight: Double = if (config.preset == ExhaustPreset.DEEP_V8) 1.0 else 0.0
-    private var inline4Weight: Double = if (config.preset == ExhaustPreset.INLINE4_SUPERSPORT) 1.0 else 0.0
-    private var vTwinWeight: Double = if (config.preset == ExhaustPreset.V_TWIN_CRUISER) 1.0 else 0.0
-    private var turboPopcornWeight: Double = if (config.preset == ExhaustPreset.TURBO_POPCORN) 1.0 else 0.0
     private var sfEvTurbineWeight: Double = if (config.preset == ExhaustPreset.SF_EV_TURBINE) 1.0 else 0.0
+    private var sfHyperIonWeight: Double = if (config.preset == ExhaustPreset.SF_HYPER_ION) 1.0 else 0.0
+    private var sfCyberPulseWeight: Double = if (config.preset == ExhaustPreset.SF_CYBER_PULSE) 1.0 else 0.0
+    private var sfOrbitalWarpWeight: Double = if (config.preset == ExhaustPreset.SF_ORBITAL_WARP) 1.0 else 0.0
+    private var sfMechaServoWeight: Double = if (config.preset == ExhaustPreset.SF_MECHA_SERVO) 1.0 else 0.0
+    private var sfStealthGlideWeight: Double = if (config.preset == ExhaustPreset.SF_STEALTH_GLIDE) 1.0 else 0.0
 
     @Volatile
     private var latestRpm: Float = 0f
@@ -116,13 +114,12 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     }
 
     fun reset() {
-        scooterVoice.reset()
-        streetBikeVoice.reset()
-        deepV8Voice.reset()
-        inline4Voice.reset()
-        vTwinVoice.reset()
-        turboPopcornVoice.reset()
         sfEvTurbineVoice.reset()
+        sfHyperIonVoice.reset()
+        sfCyberPulseVoice.reset()
+        sfOrbitalWarpVoice.reset()
+        sfMechaServoVoice.reset()
+        sfStealthGlideVoice.reset()
         chimeVoice.reset()
         speedGainSmoother.reset(0f)
         masterGainSmoother.reset(AvasControlCurves.initialMasterGain(config))
@@ -132,13 +129,12 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         exhaustGateProgress = 0.0
         masterGateProgress = 0.0
         val preset = controlRef.get().preset
-        scooterWeight = if (preset == ExhaustPreset.SCOOTER_SINGLE) 1.0 else 0.0
-        streetBikeWeight = if (preset == ExhaustPreset.STREET_BIKE) 1.0 else 0.0
-        deepV8Weight = if (preset == ExhaustPreset.DEEP_V8) 1.0 else 0.0
-        inline4Weight = if (preset == ExhaustPreset.INLINE4_SUPERSPORT) 1.0 else 0.0
-        vTwinWeight = if (preset == ExhaustPreset.V_TWIN_CRUISER) 1.0 else 0.0
-        turboPopcornWeight = if (preset == ExhaustPreset.TURBO_POPCORN) 1.0 else 0.0
         sfEvTurbineWeight = if (preset == ExhaustPreset.SF_EV_TURBINE) 1.0 else 0.0
+        sfHyperIonWeight = if (preset == ExhaustPreset.SF_HYPER_ION) 1.0 else 0.0
+        sfCyberPulseWeight = if (preset == ExhaustPreset.SF_CYBER_PULSE) 1.0 else 0.0
+        sfOrbitalWarpWeight = if (preset == ExhaustPreset.SF_ORBITAL_WARP) 1.0 else 0.0
+        sfMechaServoWeight = if (preset == ExhaustPreset.SF_MECHA_SERVO) 1.0 else 0.0
+        sfStealthGlideWeight = if (preset == ExhaustPreset.SF_STEALTH_GLIDE) 1.0 else 0.0
         latestRpm = 0f
         latestGear = 1
     }
@@ -178,46 +174,41 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
 
         var blended = 0.0
         var weightSum = 0.0
-        if (scooterWeight > 0.0) {
-            blended += scooterVoice.renderSample(speed, load, overrun) * scooterWeight
-            weightSum += scooterWeight
-        }
-        if (streetBikeWeight > 0.0) {
-            blended += streetBikeVoice.renderSample(speed, load, overrun) * streetBikeWeight
-            weightSum += streetBikeWeight
-        }
-        if (deepV8Weight > 0.0) {
-            blended += deepV8Voice.renderSample(speed, load, overrun) * deepV8Weight
-            weightSum += deepV8Weight
-        }
-        if (inline4Weight > 0.0) {
-            blended += inline4Voice.renderSample(speed, load, overrun) * inline4Weight
-            weightSum += inline4Weight
-        }
-        if (vTwinWeight > 0.0) {
-            blended += vTwinVoice.renderSample(speed, load, overrun) * vTwinWeight
-            weightSum += vTwinWeight
-        }
-        if (turboPopcornWeight > 0.0) {
-            blended += turboPopcornVoice.renderSample(speed, load, overrun) * turboPopcornWeight
-            weightSum += turboPopcornWeight
-        }
         if (sfEvTurbineWeight > 0.0) {
             blended += sfEvTurbineVoice.renderSample(speed, load, overrun) * sfEvTurbineWeight
             weightSum += sfEvTurbineWeight
+        }
+        if (sfHyperIonWeight > 0.0) {
+            blended += sfHyperIonVoice.renderSample(speed, load, overrun) * sfHyperIonWeight
+            weightSum += sfHyperIonWeight
+        }
+        if (sfCyberPulseWeight > 0.0) {
+            blended += sfCyberPulseVoice.renderSample(speed, load, overrun) * sfCyberPulseWeight
+            weightSum += sfCyberPulseWeight
+        }
+        if (sfOrbitalWarpWeight > 0.0) {
+            blended += sfOrbitalWarpVoice.renderSample(speed, load, overrun) * sfOrbitalWarpWeight
+            weightSum += sfOrbitalWarpWeight
+        }
+        if (sfMechaServoWeight > 0.0) {
+            blended += sfMechaServoVoice.renderSample(speed, load, overrun) * sfMechaServoWeight
+            weightSum += sfMechaServoWeight
+        }
+        if (sfStealthGlideWeight > 0.0) {
+            blended += sfStealthGlideVoice.renderSample(speed, load, overrun) * sfStealthGlideWeight
+            weightSum += sfStealthGlideWeight
         }
         if (weightSum <= 0.0) return 0f
         return flushSubnormal((blended / weightSum).toFloat())
     }
 
     private fun advancePresetWeights(targetPreset: ExhaustPreset) {
-        scooterWeight = slewWeight(scooterWeight, if (targetPreset == ExhaustPreset.SCOOTER_SINGLE) 1.0 else 0.0)
-        streetBikeWeight = slewWeight(streetBikeWeight, if (targetPreset == ExhaustPreset.STREET_BIKE) 1.0 else 0.0)
-        deepV8Weight = slewWeight(deepV8Weight, if (targetPreset == ExhaustPreset.DEEP_V8) 1.0 else 0.0)
-        inline4Weight = slewWeight(inline4Weight, if (targetPreset == ExhaustPreset.INLINE4_SUPERSPORT) 1.0 else 0.0)
-        vTwinWeight = slewWeight(vTwinWeight, if (targetPreset == ExhaustPreset.V_TWIN_CRUISER) 1.0 else 0.0)
-        turboPopcornWeight = slewWeight(turboPopcornWeight, if (targetPreset == ExhaustPreset.TURBO_POPCORN) 1.0 else 0.0)
         sfEvTurbineWeight = slewWeight(sfEvTurbineWeight, if (targetPreset == ExhaustPreset.SF_EV_TURBINE) 1.0 else 0.0)
+        sfHyperIonWeight = slewWeight(sfHyperIonWeight, if (targetPreset == ExhaustPreset.SF_HYPER_ION) 1.0 else 0.0)
+        sfCyberPulseWeight = slewWeight(sfCyberPulseWeight, if (targetPreset == ExhaustPreset.SF_CYBER_PULSE) 1.0 else 0.0)
+        sfOrbitalWarpWeight = slewWeight(sfOrbitalWarpWeight, if (targetPreset == ExhaustPreset.SF_ORBITAL_WARP) 1.0 else 0.0)
+        sfMechaServoWeight = slewWeight(sfMechaServoWeight, if (targetPreset == ExhaustPreset.SF_MECHA_SERVO) 1.0 else 0.0)
+        sfStealthGlideWeight = slewWeight(sfStealthGlideWeight, if (targetPreset == ExhaustPreset.SF_STEALTH_GLIDE) 1.0 else 0.0)
     }
 
     private fun slewWeight(current: Double, target: Double): Double =
@@ -247,33 +238,29 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
 
     private fun publishTelemetry(preset: ExhaustPreset) {
         when (preset) {
-            ExhaustPreset.SCOOTER_SINGLE -> {
-                latestRpm = scooterVoice.currentRpm
-                latestGear = scooterVoice.currentGear
-            }
-            ExhaustPreset.STREET_BIKE -> {
-                latestRpm = streetBikeVoice.currentRpm
-                latestGear = streetBikeVoice.currentGear
-            }
-            ExhaustPreset.DEEP_V8 -> {
-                latestRpm = deepV8Voice.currentRpm
-                latestGear = deepV8Voice.currentGear
-            }
-            ExhaustPreset.INLINE4_SUPERSPORT -> {
-                latestRpm = inline4Voice.currentRpm
-                latestGear = inline4Voice.currentGear
-            }
-            ExhaustPreset.V_TWIN_CRUISER -> {
-                latestRpm = vTwinVoice.currentRpm
-                latestGear = vTwinVoice.currentGear
-            }
-            ExhaustPreset.TURBO_POPCORN -> {
-                latestRpm = turboPopcornVoice.currentRpm
-                latestGear = turboPopcornVoice.currentGear
-            }
             ExhaustPreset.SF_EV_TURBINE -> {
                 latestRpm = sfEvTurbineVoice.currentRpm
                 latestGear = sfEvTurbineVoice.currentGear
+            }
+            ExhaustPreset.SF_HYPER_ION -> {
+                latestRpm = sfHyperIonVoice.currentRpm
+                latestGear = sfHyperIonVoice.currentGear
+            }
+            ExhaustPreset.SF_CYBER_PULSE -> {
+                latestRpm = sfCyberPulseVoice.currentRpm
+                latestGear = sfCyberPulseVoice.currentGear
+            }
+            ExhaustPreset.SF_ORBITAL_WARP -> {
+                latestRpm = sfOrbitalWarpVoice.currentRpm
+                latestGear = sfOrbitalWarpVoice.currentGear
+            }
+            ExhaustPreset.SF_MECHA_SERVO -> {
+                latestRpm = sfMechaServoVoice.currentRpm
+                latestGear = sfMechaServoVoice.currentGear
+            }
+            ExhaustPreset.SF_STEALTH_GLIDE -> {
+                latestRpm = sfStealthGlideVoice.currentRpm
+                latestGear = sfStealthGlideVoice.currentGear
             }
         }
     }

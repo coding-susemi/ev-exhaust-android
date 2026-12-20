@@ -1,11 +1,8 @@
 package com.avas.core.dsp
 
-import kotlin.math.min
-import kotlin.math.pow
-
 /**
- * Futuristic sci-fi EV turbine voice with dual detuned harmonic sweeps,
- * resonant air-whoosh bandpass noise, and smooth 0..80 km/h pitch progression.
+ * Sci-fi EV turbine voice: dual detuned harmonic sweeps, resonant air-whoosh
+ * bandpass noise, and a 60 km/h ease-out pitch curve with a soft plateau to 80 km/h.
  */
 class SfEvTurbineVoice(private val sampleRateHz: Int) : ExhaustVoice {
     private val freqSmoother = OnePoleSmoother(tauSec = FREQ_TAU_SEC, sampleRateHz = sampleRateHz, initialValue = BASE_HZ)
@@ -16,7 +13,7 @@ class SfEvTurbineVoice(private val sampleRateHz: Int) : ExhaustVoice {
     private var phase1: Double = 0.0
     private var phase2: Double = 0.0
     private var samplesUntilRefresh: Int = 0
-    private var latestRpm: Float = 1200f
+    private var latestRpm: Float = BASE_HZ * RPM_SCALE
 
     override val currentRpm: Float
         get() = latestRpm
@@ -30,13 +27,12 @@ class SfEvTurbineVoice(private val sampleRateHz: Int) : ExhaustVoice {
     }
 
     override fun renderSample(speedKmh: Float, throttleLoad: Float, decelOverrun: Float): Float {
-        val clampedSpeed = min(speedKmh.coerceAtLeast(0f), MAX_CURVE_SPEED_KMH)
         val clampedLoad = throttleLoad.coerceIn(0f, 1f)
 
-        val norm = (clampedSpeed / MAX_CURVE_SPEED_KMH).toDouble().pow(SWEEP_EXPONENT).toFloat()
+        val norm = sfSpeedProgress(speedKmh)
         val targetHz = BASE_HZ + HZ_SPAN * norm + LOAD_HZ_GAIN * clampedLoad
         val baseHz = freqSmoother.process(targetHz).toDouble()
-        latestRpm = (baseHz * 10.0).toFloat()
+        latestRpm = (baseHz * RPM_SCALE).toFloat()
 
         if (samplesUntilRefresh <= 0) {
             refreshFilters(baseHz, clampedLoad)
@@ -51,7 +47,8 @@ class SfEvTurbineVoice(private val sampleRateHz: Int) : ExhaustVoice {
         val h2 = ChebyshevHarmonics.evaluate(phase2, baseHz * DETUNE_RATIO, HARMONIC_WEIGHTS)
         val turbineTone = (h1 + h2 * 0.65f) * TONE_NORM
 
-        val airWhoosh = airBpf.process(noise.nextFloat()) * (0.03f + 0.05f * clampedLoad)
+        val airLevel = AIR_BASE + AIR_SPEED_GAIN * norm + AIR_LOAD_GAIN * clampedLoad
+        val airWhoosh = airBpf.process(noise.nextFloat()) * airLevel
         val filtered = outputLpf.process(turbineTone + airWhoosh)
         return flushSubnormal(filtered * OUTPUT_GAIN)
     }
@@ -60,7 +57,7 @@ class SfEvTurbineVoice(private val sampleRateHz: Int) : ExhaustVoice {
         phase1 = 0.0
         phase2 = 0.0
         samplesUntilRefresh = 0
-        latestRpm = BASE_HZ * 10f
+        latestRpm = BASE_HZ * RPM_SCALE
         freqSmoother.reset(BASE_HZ)
         airBpf.reset()
         outputLpf.reset()
@@ -74,15 +71,17 @@ class SfEvTurbineVoice(private val sampleRateHz: Int) : ExhaustVoice {
     }
 
     private companion object {
-        const val BASE_HZ = 65f
-        const val HZ_SPAN = 220f
-        const val MAX_CURVE_SPEED_KMH = 80f
-        const val SWEEP_EXPONENT = 0.85
-        const val LOAD_HZ_GAIN = 120f
+        const val BASE_HZ = 58f
+        const val HZ_SPAN = 190f
+        const val LOAD_HZ_GAIN = 55f
         const val FREQ_TAU_SEC = 0.07
+        const val RPM_SCALE = 10f
 
         const val DETUNE_RATIO = 1.007
         const val TONE_NORM = 0.28f
+        const val AIR_BASE = 0.025f
+        const val AIR_SPEED_GAIN = 0.04f
+        const val AIR_LOAD_GAIN = 0.035f
         const val AIR_Q = 2.6
         const val OUTPUT_LPF_HZ = 5200.0
         const val BUTTERWORTH_Q = 0.7071067811865476

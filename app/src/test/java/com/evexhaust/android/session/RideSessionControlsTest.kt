@@ -120,7 +120,7 @@ class RideSessionControlsTest {
         val coordinator = createCoordinator(scope, dispatcher, virtualClock)
 
         val customAudio = AudioControlSettings(
-            preset = ExhaustPreset.DEEP_V8,
+            preset = ExhaustPreset.SF_HYPER_ION,
             volumeMode = VolumeMode.NIGHT,
             userVolume = 0.6f,
             highSpeedTaperMode = HighSpeedTaperMode.STANDARD_TAPER,

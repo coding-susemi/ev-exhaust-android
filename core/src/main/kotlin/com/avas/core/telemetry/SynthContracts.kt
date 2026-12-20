@@ -1,13 +1,12 @@
 package com.avas.core.telemetry
 
 enum class ExhaustPreset {
-    SCOOTER_SINGLE,
-    STREET_BIKE,
-    DEEP_V8,
-    INLINE4_SUPERSPORT,
-    V_TWIN_CRUISER,
-    TURBO_POPCORN,
     SF_EV_TURBINE,
+    SF_HYPER_ION,
+    SF_CYBER_PULSE,
+    SF_ORBITAL_WARP,
+    SF_MECHA_SERVO,
+    SF_STEALTH_GLIDE,
 }
 
 enum class VolumeMode(val gainLinear: Float) {
@@ -24,7 +23,7 @@ enum class HighSpeedTaperMode {
 data class SynthConfig(
     val sampleRateHz: Int = 48_000,
     val blockSizeFrames: Int = 480,
-    val preset: ExhaustPreset = ExhaustPreset.STREET_BIKE,
+    val preset: ExhaustPreset = ExhaustPreset.SF_EV_TURBINE,
     val volumeMode: VolumeMode = VolumeMode.DAY,
     val userVolume: Float = 0.8f,
     val highSpeedTaperMode: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
@@ -34,7 +33,7 @@ data class SynthControlSnapshot(
     val speedKmh: Float = 0f,
     val throttleLoad: Float = 0f,
     val decelOverrun: Float = 0f,
-    val preset: ExhaustPreset = ExhaustPreset.STREET_BIKE,
+    val preset: ExhaustPreset = ExhaustPreset.SF_EV_TURBINE,
     val volumeMode: VolumeMode = VolumeMode.DAY,
     val userVolume: Float = 0.8f,
     val highSpeedTaperMode: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,

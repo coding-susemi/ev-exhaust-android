@@ -149,12 +149,12 @@ class EvExhaustDashboardScreenTest {
         assertEquals(1, takeoffCount)
         assertEquals(true, tunnelToggled)
 
-        // Select Deep V8 preset, Night (-5dB) volume mode, and Standard taper.
-        composeRule.onNodeWithTag(DashboardTestTags.presetCardTag(ExhaustPreset.DEEP_V8))
+        // Select Mecha Servo Drive preset, Night (-5dB) volume mode, and Standard taper.
+        composeRule.onNodeWithTag(DashboardTestTags.presetCardTag(ExhaustPreset.SF_MECHA_SERVO))
             .performScrollTo()
-            .assertTextContains("저음 V8")
+            .assertTextContains("메카 서보 드라이브")
             .performClick()
-        assertEquals(ExhaustPreset.DEEP_V8, selectedPreset)
+        assertEquals(ExhaustPreset.SF_MECHA_SERVO, selectedPreset)
 
         composeRule.onNodeWithTag(DashboardTestTags.VOLUME_MODE_NIGHT_BUTTON)
             .performScrollTo()
@@ -177,10 +177,21 @@ class EvExhaustDashboardScreenTest {
         composeRule.onNodeWithTag(DashboardTestTags.SAMSUNG_GUIDE_CONTENT)
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithTag(DashboardTestTags.OPEN_SOUND_SETTINGS_BUTTON)
+                                        composeRule.onNodeWithTag(DashboardTestTags.OPEN_SOUND_SETTINGS_BUTTON)
             .performScrollTo()
             .assertTextContains("소리 설정 열기")
             .performClick()
         assertEquals(1, soundSettingsCount)
+    }
+
+    @Test
+    fun allSixSfPresetsExposeDistinctKoreanLabelsAndCaptions() {
+        val titles = ExhaustPreset.entries.map { it.toKoreanTitle() }
+        val captions = ExhaustPreset.entries.map { it.toKoreanCaption() }
+        assertEquals(6, ExhaustPreset.entries.size)
+        assertEquals(titles.size, titles.distinct().size)
+        assertEquals(captions.size, captions.distinct().size)
+        assertTrue(titles.all { it.isNotBlank() })
+        assertTrue(captions.all { it.isNotBlank() })
     }
 }

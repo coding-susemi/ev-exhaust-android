@@ -31,13 +31,12 @@ object SampleScenario {
 
     fun fileNameFor(preset: ExhaustPreset): String =
         when (preset) {
-            ExhaustPreset.SCOOTER_SINGLE -> "scooter_single.wav"
-            ExhaustPreset.STREET_BIKE -> "street_bike.wav"
-            ExhaustPreset.DEEP_V8 -> "deep_v8.wav"
-            ExhaustPreset.INLINE4_SUPERSPORT -> "inline4_supersport.wav"
-            ExhaustPreset.V_TWIN_CRUISER -> "v_twin_cruiser.wav"
-            ExhaustPreset.TURBO_POPCORN -> "turbo_popcorn.wav"
             ExhaustPreset.SF_EV_TURBINE -> "sf_ev_turbine.wav"
+            ExhaustPreset.SF_HYPER_ION -> "sf_hyper_ion.wav"
+            ExhaustPreset.SF_CYBER_PULSE -> "sf_cyber_pulse.wav"
+            ExhaustPreset.SF_ORBITAL_WARP -> "sf_orbital_warp.wav"
+            ExhaustPreset.SF_MECHA_SERVO -> "sf_mecha_servo.wav"
+            ExhaustPreset.SF_STEALTH_GLIDE -> "sf_stealth_glide.wav"
         }
 
     fun renderPreset35s(preset: ExhaustPreset): ScenarioRenderResult {
