@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -61,16 +60,16 @@ internal const val GAUGE_SWEEP_ANGLE = 250f
 private const val PEAK_PROGRESS = 0.95
 internal const val GAUGE_PEAK_PROGRESS = 0.95f
 
-internal const val BEZEL_OUTER_RIM_RATIO = 0.9444f
-internal const val BEZEL_SPEED_TRACK_INNER_RATIO = 0.7361f
-internal const val BEZEL_SPEED_TRACK_MID_RATIO = 0.7917f
-internal const val BEZEL_SPEED_TRACK_OUTER_RATIO = 0.8472f
-internal const val BEZEL_PRIMARY_RING_INNER_RATIO = 0.6389f
-internal const val BEZEL_PRIMARY_RING_OUTER_RATIO = 0.7361f
-internal const val BEZEL_INNER_GYRO_INNER_RATIO = 0.5139f
-internal const val BEZEL_INNER_GYRO_MID_RATIO = 0.5764f
-internal const val BEZEL_INNER_GYRO_OUTER_RATIO = 0.6389f
-internal const val BEZEL_INNER_CAVITY_RATIO = 0.4722f
+internal const val BEZEL_OUTER_RIM_RATIO = 0.9500f
+internal const val BEZEL_SPEED_TRACK_INNER_RATIO = 0.7615f
+internal const val BEZEL_SPEED_TRACK_MID_RATIO = 0.8063f
+internal const val BEZEL_SPEED_TRACK_OUTER_RATIO = 0.8511f
+internal const val BEZEL_PRIMARY_RING_INNER_RATIO = 0.5972f
+internal const val BEZEL_PRIMARY_RING_OUTER_RATIO = 0.7615f
+internal const val BEZEL_INNER_GYRO_INNER_RATIO = 0.5151f
+internal const val BEZEL_INNER_GYRO_MID_RATIO = 0.5525f
+internal const val BEZEL_INNER_GYRO_OUTER_RATIO = 0.5972f
+internal const val BEZEL_INNER_CAVITY_RATIO = 0.4965f
 
 internal const val TURBINE_VANE_COUNT = 24
 internal const val TURBINE_VANE_STEP_DEG = 360f / TURBINE_VANE_COUNT
@@ -412,61 +411,61 @@ internal fun CockpitTelemetryGauge(
                 }
 
                 val outerHaloOnPaint = createNeonBloomPaint(
-                    color = extended.accent.copy(alpha = if (night) 0.42f else 0.16f),
-                    strokeWidthPx = 6.dp.toPx(),
-                    blurRadiusPx = 14.dp.toPx(),
+                    color = extended.accent.copy(alpha = if (night) 0.22f else 0.12f),
+                    strokeWidthPx = 2.5.dp.toPx(),
+                    blurRadiusPx = 6.dp.toPx(),
                 )
                 val outerHaloHighPaint = createNeonBloomPaint(
-                    color = extended.accent.copy(alpha = if (night) 0.58f else 0.22f),
-                    strokeWidthPx = 8.dp.toPx(),
-                    blurRadiusPx = 16.dp.toPx(),
+                    color = extended.accent.copy(alpha = if (night) 0.30f else 0.16f),
+                    strokeWidthPx = 3.5.dp.toPx(),
+                    blurRadiusPx = 7.5.dp.toPx(),
                 )
                 val outerHaloStandbyPaint = createNeonBloomPaint(
-                    color = lerp(gyroSecondary, extended.accent, 0.35f).copy(alpha = if (night) 0.28f else 0.12f),
-                    strokeWidthPx = 4.dp.toPx(),
-                    blurRadiusPx = 11.dp.toPx(),
-                )
-                val innerCavityStandbyBloom = createNeonBloomPaint(
-                    color = extended.accent.copy(alpha = if (night) 0.32f else 0.14f),
-                    strokeWidthPx = 2.5.dp.toPx(),
-                    blurRadiusPx = 8.dp.toPx(),
-                )
-                val arcWideBloomPaint = createNeonBloomPaint(
-                    color = extended.accent.copy(alpha = if (night) 0.54f else 0.18f),
-                    strokeWidthPx = trackStrokeWidth * 1.9f,
-                    blurRadiusPx = 14.dp.toPx(),
-                )
-                val arcTightBloomPaint = createNeonBloomPaint(
-                    color = lerp(extended.accent, Color.White, 0.22f).copy(alpha = if (night) 0.76f else 0.28f),
-                    strokeWidthPx = trackStrokeWidth * 1.15f,
+                    color = lerp(gyroSecondary, extended.accent, 0.35f).copy(alpha = if (night) 0.16f else 0.08f),
+                    strokeWidthPx = 2.dp.toPx(),
                     blurRadiusPx = 5.5.dp.toPx(),
                 )
-                val peakBloomPaint = createNeonBloomPaint(
-                    color = extended.gaugePeak60.copy(alpha = if (night) 0.62f else 0.24f),
-                    strokeWidthPx = trackStrokeWidth * 1.45f,
-                    blurRadiusPx = 9.5.dp.toPx(),
+                val innerCavityStandbyBloom = createNeonBloomPaint(
+                    color = extended.accent.copy(alpha = if (night) 0.24f else 0.10f),
+                    strokeWidthPx = 1.8.dp.toPx(),
+                    blurRadiusPx = 4.5.dp.toPx(),
                 )
-                val gyroBloomPaint = createNeonBloomPaint(
-                    color = gyroSecondary.copy(alpha = if (night) 0.58f else 0.20f),
-                    strokeWidthPx = 3.5.dp.toPx(),
+                val arcWideBloomPaint = createNeonBloomPaint(
+                    color = extended.accent.copy(alpha = if (night) 0.36f else 0.12f),
+                    strokeWidthPx = trackStrokeWidth * 1.35f,
+                    blurRadiusPx = 6.5.dp.toPx(),
+                )
+                val arcTightBloomPaint = createNeonBloomPaint(
+                    color = lerp(extended.accent, Color.White, 0.26f).copy(alpha = if (night) 0.68f else 0.24f),
+                    strokeWidthPx = trackStrokeWidth * 1.02f,
+                    blurRadiusPx = 2.6.dp.toPx(),
+                )
+                val peakBloomPaint = createNeonBloomPaint(
+                    color = extended.gaugePeak60.copy(alpha = if (night) 0.48f else 0.20f),
+                    strokeWidthPx = trackStrokeWidth * 1.20f,
                     blurRadiusPx = 5.dp.toPx(),
                 )
+                val gyroBloomPaint = createNeonBloomPaint(
+                    color = gyroSecondary.copy(alpha = if (night) 0.52f else 0.18f),
+                    strokeWidthPx = 2.2.dp.toPx(),
+                    blurRadiusPx = 3.dp.toPx(),
+                )
                 val tipBloomPaint = createNeonBloomPaint(
-                    color = lerp(extended.accent, Color.White, 0.30f).copy(alpha = if (night) 0.88f else 0.34f),
+                    color = lerp(extended.accent, Color.White, 0.34f).copy(alpha = if (night) 0.84f else 0.30f),
                     strokeWidthPx = 0f,
-                    blurRadiusPx = 10.dp.toPx(),
+                    blurRadiusPx = 6.dp.toPx(),
                     style = Paint.Style.FILL,
                 )
                 val ceremonyPulseBloomPaint = createNeonBloomPaint(
-                    color = lerp(extended.accent, Color.White, 0.35f).copy(alpha = if (night) 0.90f else 0.45f),
-                    strokeWidthPx = 4.5.dp.toPx(),
-                    blurRadiusPx = 12.dp.toPx(),
+                    color = lerp(extended.accent, Color.White, 0.38f).copy(alpha = if (night) 0.82f else 0.40f),
+                    strokeWidthPx = 3.2.dp.toPx(),
+                    blurRadiusPx = 7.dp.toPx(),
                     style = Paint.Style.STROKE,
                 )
                 val scannerBeamBloomPaint = createNeonBloomPaint(
-                    color = lerp(gyroSecondary, extended.accent, 0.45f).copy(alpha = if (night) 0.72f else 0.32f),
-                    strokeWidthPx = 2.6.dp.toPx(),
-                    blurRadiusPx = 6.dp.toPx(),
+                    color = lerp(gyroSecondary, extended.accent, 0.45f).copy(alpha = if (night) 0.64f else 0.28f),
+                    strokeWidthPx = 2.dp.toPx(),
+                    blurRadiusPx = 4.dp.toPx(),
                     style = Paint.Style.STROKE,
                     cap = Paint.Cap.ROUND,
                 )
@@ -508,28 +507,28 @@ internal fun CockpitTelemetryGauge(
                     end = Offset(center.x + outerRimRadius * 0.40f, center.y + outerRimRadius * 0.35f),
                 )
 
-                val ambientGlowRadius = (outerRimRadius * 1.16f).coerceAtLeast(1f)
+                val ambientGlowRadius = (outerRimRadius * 1.04f).coerceAtLeast(1f)
                 fun buildAmbientBrush(innerAlpha: Float, secondaryAlpha: Float): Brush = Brush.radialGradient(
                     colorStops = arrayOf(
                         0.00f to gyroSecondary.copy(alpha = secondaryAlpha),
-                        0.52f to extended.accent.copy(alpha = innerAlpha),
-                        0.82f to extended.accent.copy(alpha = innerAlpha * 0.38f),
+                        0.58f to extended.accent.copy(alpha = innerAlpha),
+                        0.85f to extended.accent.copy(alpha = innerAlpha * 0.28f),
                         1.00f to Color.Transparent,
                     ),
                     center = center,
                     radius = ambientGlowRadius,
                 )
                 val hubBrushOff = buildAmbientBrush(
-                    innerAlpha = if (night) 0.09f else 0.02f,
-                    secondaryAlpha = if (night) 0.07f else 0.01f,
+                    innerAlpha = if (night) 0.025f else 0.01f,
+                    secondaryAlpha = if (night) 0.03f else 0.005f,
                 )
                 val hubBrushArmed = buildAmbientBrush(
-                    innerAlpha = if (night) 0.18f else 0.045f,
-                    secondaryAlpha = if (night) 0.12f else 0.02f,
+                    innerAlpha = if (night) 0.055f else 0.02f,
+                    secondaryAlpha = if (night) 0.05f else 0.01f,
                 )
                 val hubBrushHigh = buildAmbientBrush(
-                    innerAlpha = if (night) 0.28f else 0.07f,
-                    secondaryAlpha = if (night) 0.16f else 0.03f,
+                    innerAlpha = if (night) 0.085f else 0.03f,
+                    secondaryAlpha = if (night) 0.065f else 0.015f,
                 )
 
                 val radialTicks = buildGaugeRadialTicks()
@@ -1007,21 +1006,21 @@ internal fun VerticalMicroMeter(
                     val peakCapColor = if (night) lerp(peakColor, Color.White, 0.55f) else peakColor
 
                     val segBloomPaint = createNeonBloomPaint(
-                        color = activeColor.copy(alpha = if (night) 0.65f else 0.20f),
+                        color = activeColor.copy(alpha = if (night) 0.46f else 0.16f),
                         strokeWidthPx = 0f,
-                        blurRadiusPx = 5.5.dp.toPx(),
+                        blurRadiusPx = 3.5.dp.toPx(),
                         style = Paint.Style.FILL,
                     )
                     val peakBloomPaint = createNeonBloomPaint(
-                        color = peakColor.copy(alpha = if (night) 0.70f else 0.22f),
+                        color = peakColor.copy(alpha = if (night) 0.50f else 0.18f),
                         strokeWidthPx = 0f,
-                        blurRadiusPx = 5.5.dp.toPx(),
+                        blurRadiusPx = 3.5.dp.toPx(),
                         style = Paint.Style.FILL,
                     )
                     val peakCapBloomPaint = createNeonBloomPaint(
-                        color = peakCapColor.copy(alpha = if (night) 0.88f else 0.30f),
+                        color = peakCapColor.copy(alpha = if (night) 0.72f else 0.24f),
                         strokeWidthPx = 0f,
-                        blurRadiusPx = 6.dp.toPx(),
+                        blurRadiusPx = 4.dp.toPx(),
                         style = Paint.Style.FILL,
                     )
 
@@ -1107,54 +1106,4 @@ internal fun VerticalMicroMeter(
             textAlign = TextAlign.Center,
         )
     }
-}
-
-internal fun DrawScope.drawCockpitReticles(
-    color: Color,
-    accentColor: Color = color,
-    night: Boolean = true,
-) {
-    val inset = CockpitSpacing.sm.toPx()
-    val armX = 16.dp.toPx()
-    val armY = 14.dp.toPx()
-    val ext = 6.dp.toPx()
-    val bracketStroke = 1.75.dp.toPx()
-    val hairline = CockpitSpacing.hairline.toPx()
-    val pipSize = 2.5.dp.toPx()
-    val glowPaint = if (night) {
-        createNeonBloomPaint(
-            color = accentColor.copy(alpha = 0.55f),
-            strokeWidthPx = 3.dp.toPx(),
-            blurRadiusPx = 6.dp.toPx(),
-            style = Paint.Style.STROKE,
-            cap = Paint.Cap.SQUARE,
-        )
-    } else {
-        null
-    }
-
-    fun bracket(corner: Offset, dirX: Float, dirY: Float) {
-        val hEnd = corner + Offset(dirX * armX, 0f)
-        val vEnd = corner + Offset(0f, dirY * armY)
-        if (glowPaint != null) {
-            drawIntoCanvas { canvas ->
-                canvas.nativeCanvas.drawLine(corner.x, corner.y, hEnd.x, hEnd.y, glowPaint)
-                canvas.nativeCanvas.drawLine(corner.x, corner.y, vEnd.x, vEnd.y, glowPaint)
-            }
-        }
-        drawLine(accentColor, corner, hEnd, bracketStroke, cap = StrokeCap.Square)
-        drawLine(accentColor, corner, vEnd, bracketStroke, cap = StrokeCap.Square)
-        drawLine(color, hEnd + Offset(dirX * 3.dp.toPx(), 0f), hEnd + Offset(dirX * (3.dp.toPx() + ext), 0f), hairline)
-        drawLine(color, vEnd + Offset(0f, dirY * 3.dp.toPx()), vEnd + Offset(0f, dirY * (3.dp.toPx() + ext)), hairline)
-        val pipOffset = Offset(
-            x = corner.x + dirX * 4.dp.toPx() - pipSize / 2f,
-            y = corner.y + dirY * 4.dp.toPx() - pipSize / 2f,
-        )
-        drawRect(accentColor.copy(alpha = if (night) 0.82f else 0.58f), topLeft = pipOffset, size = Size(pipSize, pipSize))
-    }
-
-    bracket(Offset(inset, inset), 1f, 1f)
-    bracket(Offset(size.width - inset, inset), -1f, 1f)
-    bracket(Offset(inset, size.height - inset), 1f, -1f)
-    bracket(Offset(size.width - inset, size.height - inset), -1f, -1f)
 }

@@ -138,8 +138,11 @@ private fun PresetGridCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = CockpitShapes.cutCard,
-        color = if (night) Color(0xCC0A1019) else colors.surface.copy(alpha = 0.94f),
-        border = BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke),
+        color = if (night) Color(0x9E080E18) else colors.surface.copy(alpha = 0.94f),
+        border = BorderStroke(
+            width = if (night) 0.75.dp else CockpitSpacing.hairline,
+            color = if (night) Color(0xFF1F2B3D) else extended.cutCornerStroke,
+        ),
     ) {
         Column(
             modifier = Modifier
@@ -209,11 +212,14 @@ private fun PresetOption(
             .clickable(role = Role.RadioButton, onClick = onSelect)
             .testTag(DashboardTestTags.presetCardTag(preset)),
         shape = CockpitShapes.control,
-        color = if (isSelected) extended.accentContainer else colors.surfaceContainerHigh,
+        color = if (isSelected) extended.accentContainer else if (night) Color(0xFF101622) else colors.surfaceContainerHigh,
         border = if (isSelected) {
-            BorderStroke(1.75.dp, extended.accent)
+            BorderStroke(1.5.dp, extended.accent)
         } else {
-            BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke)
+            BorderStroke(
+                width = if (night) 0.75.dp else CockpitSpacing.hairline,
+                color = if (night) Color(0xFF233044) else extended.cutCornerStroke,
+            )
         },
     ) {
         Box(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -317,8 +323,11 @@ internal fun VolumeAndMuteRowCard(
             .fillMaxWidth()
             .testTag(DashboardTestTags.VOLUME_MUTE_ROW),
         shape = CockpitShapes.cutCard,
-        color = if (night) Color(0xD90B111B) else colors.surface.copy(alpha = 0.95f),
-        border = BorderStroke(if (muted) 1.5.dp else CockpitSpacing.hairline, cardBorderColor),
+        color = if (night) Color(0xB80A101A) else colors.surface.copy(alpha = 0.95f),
+        border = BorderStroke(
+            width = if (muted) 1.4.dp else if (night) 0.75.dp else CockpitSpacing.hairline,
+            color = if (night && !muted) lerp(Color(0xFF233044), extended.accent, 0.22f) else cardBorderColor,
+        ),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Image(
@@ -459,8 +468,11 @@ internal fun IdleEngineSoundRowCard(
             .fillMaxWidth()
             .testTag(DashboardTestTags.IDLE_ENGINE_ROW),
         shape = CockpitShapes.cutCard,
-        color = if (night) Color(0xD90B111B) else colors.surface.copy(alpha = 0.95f),
-        border = BorderStroke(if (enabled) 1.25.dp else CockpitSpacing.hairline, borderColor),
+        color = if (night) Color(0xB80A101A) else colors.surface.copy(alpha = 0.95f),
+        border = BorderStroke(
+            width = if (enabled) 1.15.dp else if (night) 0.75.dp else CockpitSpacing.hairline,
+            color = if (night && !enabled) Color(0xFF233044) else borderColor,
+        ),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Image(

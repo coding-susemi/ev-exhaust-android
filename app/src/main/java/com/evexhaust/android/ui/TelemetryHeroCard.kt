@@ -30,11 +30,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
@@ -63,8 +61,6 @@ import com.evexhaust.android.audio.RouteVerificationState
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val NightCockpitPanelSurface = Color(0xCC060B14)
-
 @Composable
 fun TelemetryHeroCard(
     telemetryState: State<CockpitTelemetrySlice>,
@@ -73,9 +69,6 @@ fun TelemetryHeroCard(
 ) {
     val extended = LocalCockpitExtendedColors.current
     val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val reticle = extended.hudReticle.copy(alpha = if (night) 0.56f else 0.48f)
-    val reticleAccent = extended.accent.copy(alpha = if (night) 0.90f else 0.68f)
-    val frameStrokeColor = lerp(extended.cutCornerStroke, extended.accent, if (night) 0.48f else 0.28f)
     val compact = LocalConfiguration.current.screenHeightDp < 480
     val largeFont = LocalDensity.current.fontScale > 1.15f
     val gaugeHeight = when {
@@ -83,36 +76,24 @@ fun TelemetryHeroCard(
         largeFont -> 186.dp
         else -> 208.dp
     }
-    val cardColor = if (night) NightCockpitPanelSurface else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
+    val cardColor = if (night) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+    val cardBorder = if (night) null else BorderStroke(0.75.dp, extended.cutCornerStroke.copy(alpha = 0.45f))
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag(DashboardTestTags.TELEMETRY_HERO_CARD),
-        shape = CockpitShapes.cutCard,
+        shape = CockpitShapes.card,
         color = cardColor,
-        border = BorderStroke(1.25.dp, frameStrokeColor),
+        border = cardBorder,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .drawBehind {
-                    if (night) {
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colorStops = arrayOf(
-                                    0.0f to extended.accent.copy(alpha = 0.11f),
-                                    0.52f to extended.accent.copy(alpha = 0.03f),
-                                    1.0f to Color.Transparent,
-                                ),
-                                center = Offset(size.width / 2f, size.height * 0.48f),
-                                radius = maxOf(size.width, size.height) * 0.64f,
-                            ),
-                        )
-                    }
-                    drawCockpitReticles(reticle, reticleAccent, night)
-                }
-                .padding(horizontal = CockpitSpacing.md, vertical = if (compact) CockpitSpacing.sm else CockpitSpacing.md),
+                .padding(
+                    horizontal = if (night) CockpitSpacing.xs else CockpitSpacing.md,
+                    vertical = if (compact) CockpitSpacing.xs else CockpitSpacing.sm,
+                ),
             verticalArrangement = Arrangement.spacedBy(if (compact) CockpitSpacing.xs else CockpitSpacing.sm),
         ) {
             TelemetryStatus(telemetryState)

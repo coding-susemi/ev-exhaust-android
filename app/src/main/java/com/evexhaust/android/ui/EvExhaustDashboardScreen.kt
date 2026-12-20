@@ -66,9 +66,9 @@ fun EvExhaustDashboardScreen(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to Color(0x5202050A),
-                                0.45f to Color(0x26040810),
-                                1.0f to Color(0x6602050A),
+                                0.0f to Color(0x2E02050C),
+                                0.45f to Color(0x0D040812),
+                                1.0f to Color(0x3D02050C),
                             ),
                         ),
                     ),
