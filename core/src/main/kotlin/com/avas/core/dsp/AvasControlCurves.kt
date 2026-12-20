@@ -12,6 +12,7 @@ import kotlin.math.roundToInt
  * Pure stateless AVAS gain curves, raised-cosine shaping, snapshot sanitization, and PCM16 conversion.
  */
 internal object AvasControlCurves {
+    const val IDLE_SPEED_GAIN_FLOOR = 0.22f
     const val VOLUME_CURVE_EXP = 1.5f
     private const val MAX_SAFE_SPEED_KMH = 120f
 

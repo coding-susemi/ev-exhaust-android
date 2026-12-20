@@ -85,31 +85,32 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     }
 
     fun renderBlock(out: ShortArray, frameCount: Int) {
-        val count = frameCount.coerceIn(0, out.size)
-        if (count == 0) return
-        val snapshot = controlRef.get()
-        val targetSpeedGain = AvasControlCurves.computeSpeedGain(snapshot.speedKmh, snapshot.highSpeedTaperMode)
-        val targetMasterVol = snapshot.volumeMode.gainLinear *
-            snapshot.userVolume.pow(AvasControlCurves.VOLUME_CURVE_EXP)
-
-        for (i in 0 until count) {
-            val sample = renderSingleSample(snapshot, targetSpeedGain, targetMasterVol)
+        renderSamples(frameCount.coerceIn(0, out.size)) { i, sample ->
             out[i] = AvasControlCurves.floatToPcm16(sample)
         }
-        chimeVoice.advanceCooldown(count)
-        publishTelemetry(snapshot.preset)
     }
 
     fun renderBlockFloat(out: FloatArray, frameCount: Int) {
-        val count = frameCount.coerceIn(0, out.size)
+        renderSamples(frameCount.coerceIn(0, out.size)) { i, sample -> out[i] = sample }
+    }
+
+    private inline fun renderSamples(count: Int, writeSample: (Int, Float) -> Unit) {
         if (count == 0) return
         val snapshot = controlRef.get()
-        val targetSpeedGain = AvasControlCurves.computeSpeedGain(snapshot.speedKmh, snapshot.highSpeedTaperMode)
+        // Non-finite speeds sanitize to zero, so callers must clear idle on stale telemetry.
+        val idleActive = snapshot.idleEngineSoundEnabled && snapshot.masterOutputEnabled &&
+            snapshot.speedKmh <= IDLE_MAX_SPEED_KMH
+        val exhaustAudible = snapshot.isExhaustMotionAudible || idleActive
+        val targetSpeedGain = if (idleActive) {
+            AvasControlCurves.IDLE_SPEED_GAIN_FLOOR
+        } else {
+            AvasControlCurves.computeSpeedGain(snapshot.speedKmh, snapshot.highSpeedTaperMode)
+        }
         val targetMasterVol = snapshot.volumeMode.gainLinear *
             snapshot.userVolume.pow(AvasControlCurves.VOLUME_CURVE_EXP)
 
         for (i in 0 until count) {
-            out[i] = renderSingleSample(snapshot, targetSpeedGain, targetMasterVol)
+            writeSample(i, renderSingleSample(snapshot, exhaustAudible, targetSpeedGain, targetMasterVol))
         }
         chimeVoice.advanceCooldown(count)
         publishTelemetry(snapshot.preset)
@@ -145,11 +146,12 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
 
     private fun renderSingleSample(
         snapshot: SynthControlSnapshot,
+        exhaustAudible: Boolean,
         targetSpeedGain: Float,
         targetMasterVol: Float,
     ): Float {
         advancePresetWeights(snapshot.preset)
-        val exhaustGate = advanceExhaustGate(snapshot.isExhaustMotionAudible)
+        val exhaustGate = advanceExhaustGate(exhaustAudible)
         val masterGate = advanceMasterGate(snapshot.masterOutputEnabled)
         val speedGain = speedGainSmoother.process(targetSpeedGain)
         val masterVol = masterGainSmoother.process(targetMasterVol)
@@ -279,6 +281,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     }
 
     private companion object {
+        const val IDLE_MAX_SPEED_KMH = 2f
         const val EXHAUST_ATTACK_SEC = 0.180
         const val EXHAUST_RELEASE_SEC = 0.260
         const val MASTER_GATE_RAMP_SEC = 0.010

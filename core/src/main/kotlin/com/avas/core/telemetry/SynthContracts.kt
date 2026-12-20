@@ -40,4 +40,5 @@ data class SynthControlSnapshot(
     val highSpeedTaperMode: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
     val isExhaustMotionAudible: Boolean = false,
     val masterOutputEnabled: Boolean = false,
+    val idleEngineSoundEnabled: Boolean = false,
 )
