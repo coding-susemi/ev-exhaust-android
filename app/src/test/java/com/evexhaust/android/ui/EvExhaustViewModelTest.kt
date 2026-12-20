@@ -8,8 +8,14 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
+import com.avas.core.telemetry.MonotonicClock
+import com.avas.core.telemetry.MotionState
+import com.avas.core.telemetry.MotionTelemetry
 import com.avas.core.telemetry.VolumeMode
+import com.evexhaust.android.audio.AudioRoutingState
 import com.evexhaust.android.audio.FakeAudioSink
+import com.evexhaust.android.audio.RouteVerificationState
+import com.evexhaust.android.audio.SafetyAudioState
 import com.evexhaust.android.audio.SafetyMuteReason
 import com.evexhaust.android.audio.createTestAudioDevice
 import com.evexhaust.android.bootstrap.EvExhaustAppContainer
@@ -17,7 +23,11 @@ import com.evexhaust.android.bootstrap.EvExhaustContainerConfig
 import com.evexhaust.android.service.ServiceErrorReason
 import com.evexhaust.android.service.ServiceLifecycleState
 import com.evexhaust.android.service.StartGateResult
+import com.evexhaust.android.session.AudioControlSettings
 import com.evexhaust.android.session.RideMode
+import com.evexhaust.android.session.RideUiTelemetry
+import com.evexhaust.android.storage.CockpitAccentPreset
+import com.evexhaust.android.storage.CockpitThemeMode
 import com.evexhaust.android.storage.ExhaustPreferencesRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,13 +35,17 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -273,5 +287,328 @@ class EvExhaustViewModelTest {
         viewModel.onToggleAllowUsbHeadset(true)
         assertTrue(viewModel.uiState.value.preferences.allowUsbHeadsetAsExternal)
         assertEquals(listOf(45), viewModel.uiState.value.routingState.availableExternalOutputs.map { it.id })
+    }
+
+    @Test
+    fun coldStartSyncAppliesPersistedAllowUsbHeadsetWithNullPreferredDeviceKey() = runBlocking {
+        val usbHeadset = createTestAudioDevice(45, AudioDeviceInfo.TYPE_USB_HEADSET, "USB-C AUX")
+        shadowOf(audioManager).setOutputDevices(listOf(usbHeadset))
+
+        // Case 1: persisted true with preferredDeviceKey == null -> USB headset exposed on cold start
+        val trueFile = File(tempFolder.newFolder("cold_usb_true"), "prefs.preferences_pb")
+        val trueWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val writeRepo = ExhaustPreferencesRepository(
+                PreferenceDataStoreFactory.create(scope = trueWriteScope) { trueFile },
+            )
+            writeRepo.setPreferredDeviceKey(null)
+            writeRepo.setAllowUsbHeadsetAsExternal(true)
+            assertTrue(writeRepo.preferences.first().allowUsbHeadsetAsExternal)
+            assertNull(writeRepo.preferences.first().preferredDeviceKey)
+        } finally {
+            trueWriteScope.cancel()
+        }
+
+        val trueReadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val trueContainer = EvExhaustAppContainer.createDefault(
+            context = appContext,
+            config = EvExhaustContainerConfig(
+                sinkFactory = { FakeAudioSink() },
+                tickDispatcher = Dispatchers.Unconfined,
+                preferencesRepository = ExhaustPreferencesRepository(
+                    PreferenceDataStoreFactory.create(scope = trueReadScope) { trueFile },
+                ),
+                audioManager = audioManager,
+            ),
+        )
+        try {
+            val vmTrue = EvExhaustViewModel(container = trueContainer)
+            val settled = withTimeout(3_000L) {
+                vmTrue.uiState.first { state ->
+                    state.preferences.allowUsbHeadsetAsExternal &&
+                        state.routingState.availableExternalOutputs.map { it.id } == listOf(45)
+                }
+            }
+            assertNull(settled.preferences.preferredDeviceKey)
+            assertEquals(listOf(45), settled.routingState.availableExternalOutputs.map { it.id })
+            assertEquals(
+                listOf(45),
+                trueContainer.routingController.state.value.availableExternalOutputs.map { it.id },
+            )
+        } finally {
+            trueContainer.close()
+            trueReadScope.cancel()
+        }
+
+        // Case 2: persisted false with preferredDeviceKey == null -> USB headset stays excluded
+        val falseFile = File(tempFolder.newFolder("cold_usb_false"), "prefs.preferences_pb")
+        val falseWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val writeRepo = ExhaustPreferencesRepository(
+                PreferenceDataStoreFactory.create(scope = falseWriteScope) { falseFile },
+            )
+            writeRepo.setPreferredDeviceKey(null)
+            writeRepo.setAllowUsbHeadsetAsExternal(false)
+            writeRepo.setSamsungGuideDismissed(true)
+            assertFalse(writeRepo.preferences.first().allowUsbHeadsetAsExternal)
+        } finally {
+            falseWriteScope.cancel()
+        }
+
+        val falseReadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val falseContainer = EvExhaustAppContainer.createDefault(
+            context = appContext,
+            config = EvExhaustContainerConfig(
+                sinkFactory = { FakeAudioSink() },
+                tickDispatcher = Dispatchers.Unconfined,
+                preferencesRepository = ExhaustPreferencesRepository(
+                    PreferenceDataStoreFactory.create(scope = falseReadScope) { falseFile },
+                ),
+                audioManager = audioManager,
+            ),
+        )
+        try {
+            val vmFalse = EvExhaustViewModel(container = falseContainer)
+            val settledFalse = withTimeout(3_000L) {
+                vmFalse.uiState.first { state -> state.preferences.samsungGuideDismissed }
+            }
+            assertFalse(settledFalse.preferences.allowUsbHeadsetAsExternal)
+            assertTrue(settledFalse.routingState.availableExternalOutputs.isEmpty())
+            assertTrue(falseContainer.routingController.state.value.availableExternalOutputs.isEmpty())
+        } finally {
+            falseContainer.close()
+            falseReadScope.cancel()
+        }
+    }
+
+    @Test
+    fun cockpitThemeModePersistsAndLeavesVolumeModeUnchanged() = runBlocking {
+        val viewModel = EvExhaustViewModel(container = container)
+        viewModel.onToggleVolumeMode(VolumeMode.NIGHT)
+        assertEquals(VolumeMode.NIGHT, viewModel.uiState.value.activeVolumeMode)
+
+        viewModel.onSelectCockpitThemeMode(CockpitThemeMode.SYSTEM)
+        assertEquals(CockpitThemeMode.SYSTEM, viewModel.uiState.value.activeCockpitThemeMode)
+
+        viewModel.onSelectCockpitThemeMode(CockpitThemeMode.DAY_HIGH_CONTRAST)
+        assertEquals(CockpitThemeMode.DAY_HIGH_CONTRAST, viewModel.uiState.value.activeCockpitThemeMode)
+        assertEquals(VolumeMode.NIGHT, viewModel.uiState.value.activeVolumeMode)
+        assertEquals(VolumeMode.NIGHT, container.rideSessionCoordinator.telemetry.value.audioSettings.volumeMode)
+
+        val stored = preferencesRepository.preferences.first()
+        assertEquals(CockpitThemeMode.DAY_HIGH_CONTRAST, stored.cockpitThemeMode)
+        assertEquals(VolumeMode.NIGHT, stored.volumeMode)
+    }
+
+    @Test
+    fun accentPresetAndCustomHexNormalizePersistAndRejectInvalidHex() = runBlocking {
+        val viewModel = EvExhaustViewModel(container = container)
+
+        viewModel.onSelectAccentPreset(CockpitAccentPreset.CYBER_BLUE)
+        assertEquals(CockpitAccentPreset.CYBER_BLUE, viewModel.uiState.value.activeAccentPreset)
+        assertEquals(CockpitAccentPreset.CYBER_BLUE, preferencesRepository.preferences.first().accentPreset)
+
+        viewModel.onSelectAccentCustomHex("#ff00aa")
+        assertEquals("#FF00AA", viewModel.uiState.value.activeAccentCustomHex)
+        assertEquals("#FF00AA", preferencesRepository.preferences.first().accentCustomHex)
+
+        viewModel.onSelectAccentCustomHex("blue")
+        assertNull(viewModel.uiState.value.activeAccentCustomHex)
+        assertNull(preferencesRepository.preferences.first().accentCustomHex)
+    }
+
+    @Test
+    fun idleEngineSoundTogglePersistsUpdatesPipelineAndRespectsSnapshotGuards() = runBlocking {
+        val viewModel = EvExhaustViewModel(container = container)
+
+        assertFalse(viewModel.uiState.value.isIdleEngineSoundEnabled)
+        assertFalse(container.rideSessionCoordinator.telemetry.value.audioSettings.idleEngineSoundEnabled)
+
+        viewModel.onToggleIdleEngineSound(true)
+        assertTrue(viewModel.uiState.value.isIdleEngineSoundEnabled)
+        assertTrue(preferencesRepository.preferences.first().idleEngineSoundEnabled)
+        assertTrue(container.rideSessionCoordinator.telemetry.value.audioSettings.idleEngineSoundEnabled)
+
+        val enabledSettings = AudioControlSettings(idleEngineSoundEnabled = true)
+        assertTrue(
+            enabledSettings.toLiveSnapshot(MotionTelemetry.stopped(), masterOutputEnabled = true)
+                .idleEngineSoundEnabled,
+        )
+        assertFalse(
+            enabledSettings.toLiveSnapshot(MotionTelemetry.stopped(), masterOutputEnabled = false)
+                .idleEngineSoundEnabled,
+        )
+        assertFalse(
+            enabledSettings.toLiveSnapshot(
+                MotionTelemetry.stopped().copy(isStale = true),
+                masterOutputEnabled = true,
+            ).idleEngineSoundEnabled,
+        )
+        assertFalse(enabledSettings.toSilencedSnapshot().idleEngineSoundEnabled)
+    }
+
+    @Test
+    fun simulatorPanelToggleFlipsAndBannerSwitchExpandsPanel() {
+        val viewModel = EvExhaustViewModel(container = container)
+
+        assertTrue(viewModel.uiState.value.simulatorPanelExpanded)
+        viewModel.onToggleSimulatorPanel()
+        assertFalse(viewModel.uiState.value.simulatorPanelExpanded)
+        viewModel.onToggleSimulatorPanel()
+        assertTrue(viewModel.uiState.value.simulatorPanelExpanded)
+
+        viewModel.onToggleSimulatorPanel()
+        assertFalse(viewModel.uiState.value.simulatorPanelExpanded)
+        viewModel.onSwitchToSimulatorFromBanner()
+        assertEquals(RideMode.SIMULATOR, viewModel.uiState.value.selectedMode)
+        assertTrue(viewModel.uiState.value.simulatorPanelExpanded)
+    }
+
+    @Test
+    fun safetyMuteTakesPrecedenceOverSimulatorPhoneSpeakerPreviewLabelAndChime() {
+        val safetyStateMuted = RiderDashboardUiState(
+            selectedMode = RideMode.SIMULATOR,
+            allowPhoneSpeakerPreview = true,
+            telemetry = RideUiTelemetry(
+                mode = RideMode.SIMULATOR,
+                isRunning = true,
+                isExternalRouteAllowed = true,
+            ),
+            safetyState = SafetyAudioState(isSafetyMuted = true, reason = SafetyMuteReason.PHONE_CALL),
+        )
+        assertEquals("출력 차단됨", routeVerificationLabel(safetyStateMuted))
+        assertFalse(safetyStateMuted.isChimeEnabled)
+        assertFalse(safetyStateMuted.toCockpitTelemetrySlice().isPhoneSpeakerPreviewActive)
+        assertEquals("출력 차단됨", safetyStateMuted.toCockpitTelemetrySlice().routeStatusLabel)
+
+        val telemetryMuted = RiderDashboardUiState(
+            selectedMode = RideMode.SIMULATOR,
+            allowPhoneSpeakerPreview = true,
+            telemetry = RideUiTelemetry(
+                mode = RideMode.SIMULATOR,
+                isRunning = true,
+                isSafetyMuted = true,
+                safetyMuteReason = SafetyMuteReason.PHONE_CALL.name,
+                isExternalRouteAllowed = true,
+            ),
+            safetyState = SafetyAudioState(isSafetyMuted = false, reason = SafetyMuteReason.NONE),
+        )
+        assertEquals("출력 차단됨", routeVerificationLabel(telemetryMuted))
+        assertFalse(telemetryMuted.isChimeEnabled)
+        assertFalse(telemetryMuted.toCockpitTelemetrySlice().isPhoneSpeakerPreviewActive)
+    }
+
+    @Test
+    fun slowShellStateDoesNotEmitAcross120Fast50HzTicksWhileTrackingSlowChangesAndSlices() = runBlocking {
+        var nowNanos = 1_000_000_000L
+        val tickDispatcher = StandardTestDispatcher()
+        val isolatedPrefsFile = File(tempFolder.newFolder("slow_shell_prefs"), "prefs.preferences_pb")
+        val isolatedScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val isolatedContainer = EvExhaustAppContainer.createDefault(
+            context = appContext,
+            config = EvExhaustContainerConfig(
+                sinkFactory = { FakeAudioSink() },
+                clock = MonotonicClock { nowNanos },
+                tickDispatcher = tickDispatcher,
+                preferencesRepository = ExhaustPreferencesRepository(
+                    PreferenceDataStoreFactory.create(scope = isolatedScope) { isolatedPrefsFile },
+                ),
+                audioManager = audioManager,
+            ),
+        )
+
+        try {
+            val viewModel = EvExhaustViewModel(container = isolatedContainer)
+            viewModel.onSelectMode(RideMode.SIMULATOR)
+            viewModel.onTogglePhoneSpeakerPreview(true)
+            viewModel.onToggleStartStop()
+            // Warm up 20 ticks (400 ms) at 20 km/h to pass unmute hold hysteresis into MOVING, then target 60 km/h.
+            viewModel.onSimulatorSpeedChange(20f)
+            repeat(20) {
+                nowNanos += STEP_20MS_NANOS
+                isolatedContainer.rideSessionCoordinator.stepOnce(nowNanos)
+            }
+            assertEquals(MotionState.MOVING, viewModel.uiState.value.telemetry.motionTelemetry.motionState)
+            viewModel.onSimulatorSpeedChange(60f)
+
+            var uiEmissions = 0
+            var slowEmissions = 0
+            var sliceEmissions = 0
+            val collectorScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            val uiJob = collectorScope.launch { viewModel.uiState.collect { uiEmissions++ } }
+            val slowJob = collectorScope.launch { viewModel.slowShellState.collect { slowEmissions++ } }
+            val sliceJob = collectorScope.launch { viewModel.telemetrySlice.collect { sliceEmissions++ } }
+            try {
+                val uiBefore = uiEmissions
+                val slowBefore = slowEmissions
+                val sliceBefore = sliceEmissions
+
+                // Drive 120 deterministic 50 Hz ticks + synth blocks while speed/RPM/throttle climb toward 60 km/h.
+                val pcmBlock = ShortArray(480)
+                repeat(120) {
+                    nowNanos += STEP_20MS_NANOS
+                    isolatedContainer.rideSessionCoordinator.stepOnce(nowNanos)
+                    isolatedContainer.synthEngine.renderBlock(pcmBlock, pcmBlock.size)
+                }
+                // One more stepOnce reads updated synthEngine.currentRpm/currentGear into telemetry.
+                nowNanos += STEP_20MS_NANOS
+                isolatedContainer.rideSessionCoordinator.stepOnce(nowNanos)
+
+                val uiDelta = uiEmissions - uiBefore
+                val slowDelta = slowEmissions - slowBefore
+                val sliceDelta = sliceEmissions - sliceBefore
+
+                assertTrue("Expected uiState to track fast ticks, got $uiDelta", uiDelta >= 100)
+                assertTrue("Expected telemetrySlice to track fast ticks, got $sliceDelta", sliceDelta >= 100)
+                assertEquals(
+                    "Expected slowShellState to emit 0 times across 120 fast-only ticks, got $slowDelta",
+                    0,
+                    slowDelta,
+                )
+
+                val finalSlice = viewModel.telemetrySlice.value
+                assertTrue("Expected final speed > 55 km/h, got ${finalSlice.speedKmh}", finalSlice.speedKmh > 55f)
+                assertTrue("Expected positive RPM, got ${finalSlice.currentRpm}", finalSlice.currentRpm > 0f)
+                assertEquals(finalSlice.speedKmh, viewModel.uiState.value.telemetry.motionTelemetry.speedKmh, 0.001f)
+
+                // Slow shell change MUST emit on slowShellState.
+                val slowBeforeToggle = slowEmissions
+                viewModel.onToggleSimulatorPanel()
+                assertEquals(slowBeforeToggle + 1, slowEmissions)
+                assertFalse(viewModel.slowShellState.value.simulatorPanelExpanded)
+
+                // Verify all remaining slice mappers & Korean theme short labels.
+                val sampleState = viewModel.slowShellState.value.copy(
+                    routingState = AudioRoutingState(
+                        verificationState = RouteVerificationState.VERIFIED_EXTERNAL,
+                        routedDeviceName = "JBL Flip 6",
+                    ),
+                )
+                assertEquals(sampleState.isRunning, sampleState.toRiderDockSlice().isRunning)
+                assertEquals(sampleState.activeAccentPreset, sampleState.toPresetAndTuningSlice().accentPreset)
+                assertEquals(sampleState.simulatorPanelExpanded, sampleState.toModeAndSimulatorSlice().simulatorPanelExpanded)
+                assertEquals("실내 미리듣기(폰 스피커) · JBL Flip 6", sampleState.toAudioRoutingSlice().routeStatusSummary)
+                val externalRouteState = sampleState.copy(
+                    selectedMode = RideMode.GPS_RIDE,
+                    allowPhoneSpeakerPreview = false,
+                )
+                assertEquals("외부 스피커 확인됨 · JBL Flip 6", externalRouteState.toAudioRoutingSlice().routeStatusSummary)
+                assertEquals("화면 야간", CockpitThemeMode.NIGHT_OLED.toKoreanShortLabel())
+                assertEquals("화면 고대비", CockpitThemeMode.DAY_HIGH_CONTRAST.toKoreanShortLabel())
+                assertEquals("자동", CockpitThemeMode.SYSTEM.toKoreanShortLabel())
+            } finally {
+                uiJob.cancel()
+                slowJob.cancel()
+                sliceJob.cancel()
+                collectorScope.cancel()
+            }
+        } finally {
+            isolatedContainer.close()
+            isolatedScope.cancel()
+        }
+    }
+
+    companion object {
+        private const val STEP_20MS_NANOS = 20_000_000L
     }
 }

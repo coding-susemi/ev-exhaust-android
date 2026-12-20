@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.evexhaust.android.bootstrap.EvExhaustAppContainer
@@ -42,10 +43,15 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            EvExhaustTheme {
+            val actions = remember(viewModel) { buildDashboardActions() }
+            EvExhaustTheme(
+                themeMode = uiState.activeCockpitThemeMode,
+                accentPreset = uiState.activeAccentPreset,
+                accentCustomHex = uiState.activeAccentCustomHex,
+            ) {
                 EvExhaustDashboardScreen(
                     state = uiState,
-                    actions = buildDashboardActions(),
+                    actions = actions,
                 )
             }
         }
@@ -80,6 +86,7 @@ class MainActivity : ComponentActivity() {
         onSimulatorTakeoffPulse = viewModel::onSimulatorTakeoffPulse,
         onSimulatorTunnelToggle = viewModel::onSimulatorTunnelToggle,
         onTogglePhoneSpeakerPreview = viewModel::onTogglePhoneSpeakerPreview,
+        onToggleAllowUsbHeadset = viewModel::onToggleAllowUsbHeadset,
         onSelectPreset = viewModel::onSelectPreset,
         onToggleVolumeMode = viewModel::onToggleVolumeMode,
         onVolumeChange = viewModel::onVolumeChange,
@@ -91,6 +98,11 @@ class MainActivity : ComponentActivity() {
         onOpenSoundSettings = viewModel::onOpenSoundSettings,
         onToggleSamsungGuide = viewModel::onToggleSamsungGuide,
         onSwitchToSimulatorFromBanner = viewModel::onSwitchToSimulatorFromBanner,
+        onSelectCockpitThemeMode = viewModel::onSelectCockpitThemeMode,
+        onSelectAccentPreset = viewModel::onSelectAccentPreset,
+        onSelectAccentCustomHex = viewModel::onSelectAccentCustomHex,
+        onToggleSimulatorPanel = viewModel::onToggleSimulatorPanel,
+        onToggleIdleEngineSound = viewModel::onToggleIdleEngineSound,
     )
 
     private fun requestRuntimePermissions() {

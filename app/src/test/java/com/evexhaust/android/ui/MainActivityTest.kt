@@ -8,6 +8,8 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -161,6 +163,31 @@ class MainActivityTest {
             scenario.moveToState(Lifecycle.State.RESUMED)
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(DashboardTestTags.GPS_PERMISSION_BANNER).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun mainActivityUsbHeadsetToggleClickEnablesExternalOutputChip() {
+        val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val usbHeadset = createTestAudioDevice(45, AudioDeviceInfo.TYPE_USB_HEADSET, "USB-C AUX")
+        shadowOf(audioManager).setOutputDevices(listOf(usbHeadset))
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(DashboardTestTags.outputDeviceChipTag(45)).assertDoesNotExist()
+
+            composeRule.onNodeWithTag(DashboardTestTags.USB_HEADSET_TOGGLE_SWITCH)
+                .performScrollTo()
+                .assertIsOff()
+                .performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag(DashboardTestTags.USB_HEADSET_TOGGLE_SWITCH)
+                .performScrollTo()
+                .assertIsOn()
+            composeRule.onNodeWithTag(DashboardTestTags.outputDeviceChipTag(45))
+                .performScrollTo()
+                .assertIsDisplayed()
         }
     }
 }

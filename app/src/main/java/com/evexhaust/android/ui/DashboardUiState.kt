@@ -1,6 +1,8 @@
 package com.evexhaust.android.ui
 
 import android.media.AudioDeviceInfo
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MotionState
@@ -15,7 +17,11 @@ import com.evexhaust.android.service.ServiceLifecycleState
 import com.evexhaust.android.session.RideMode
 import com.evexhaust.android.session.RideUiTelemetry
 import com.evexhaust.android.session.SessionError
+import com.evexhaust.android.storage.CockpitAccentPreset
+import com.evexhaust.android.storage.CockpitThemeMode
 import com.evexhaust.android.storage.ExhaustPreferences
+
+internal val LocalCockpitRecompositionObserver = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 data class RiderDashboardUiState(
     val selectedMode: RideMode = RideMode.GPS_RIDE,
@@ -29,6 +35,7 @@ data class RiderDashboardUiState(
     val notificationPermissionDenied: Boolean = false,
     val allowPhoneSpeakerPreview: Boolean = false,
     val samsungGuideExpanded: Boolean = true,
+    val simulatorPanelExpanded: Boolean = true,
 ) {
     val isRunning: Boolean
         get() = telemetry.isRunning || serviceLifecycleState is ServiceLifecycleState.Running
@@ -92,8 +99,133 @@ data class RiderDashboardUiState(
 
     val activeHighSpeedTaper: HighSpeedTaperMode
         get() = preferences.highSpeedTaper
+
+    val activeCockpitThemeMode: CockpitThemeMode
+        get() = preferences.cockpitThemeMode
+
+    val activeAccentPreset: CockpitAccentPreset
+        get() = preferences.accentPreset
+
+    val activeAccentCustomHex: String?
+        get() = preferences.accentCustomHex
+
+    val isIdleEngineSoundEnabled: Boolean
+        get() = preferences.idleEngineSoundEnabled
 }
 
+@Immutable
+data class CockpitTelemetrySlice(
+    val speedKmh: Float = 0f,
+    val throttleLoad: Float = 0f,
+    val decelOverrun: Float = 0f,
+    val currentRpm: Float = 0f,
+    val currentGear: Int = 1,
+    val motionState: MotionState = MotionState.STOPPED_MUTED,
+    val activePreset: ExhaustPreset = ExhaustPreset.SF_EV_TURBINE,
+    val isRunning: Boolean = false,
+    val isSafetyMuted: Boolean = false,
+    val isUserMuted: Boolean = false,
+    val routeVerificationState: RouteVerificationState = RouteVerificationState.PROBING_SILENT,
+    val isPhoneSpeakerPreviewActive: Boolean = false,
+    val routeStatusLabel: String = "",
+)
+
+@Immutable
+data class RiderDockSlice(
+    val isActiveOrStarting: Boolean = false,
+    val isRunning: Boolean = false,
+    val isUserMuted: Boolean = false,
+    val isChimeEnabled: Boolean = false,
+)
+
+@Immutable
+data class PresetAndTuningSlice(
+    val activePreset: ExhaustPreset = ExhaustPreset.SF_EV_TURBINE,
+    val activeVolumeMode: VolumeMode = VolumeMode.DAY,
+    val activeVolume: Float = 0.8f,
+    val activeHighSpeedTaper: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
+    val accentPreset: CockpitAccentPreset = CockpitAccentPreset.NEON_GREEN,
+    val accentCustomHex: String? = null,
+    val idleEngineSoundEnabled: Boolean = false,
+)
+
+@Immutable
+data class ModeAndSimulatorSlice(
+    val selectedMode: RideMode = RideMode.GPS_RIDE,
+    val allowPhoneSpeakerPreview: Boolean = false,
+    val simulatorTargetKmh: Float = 0f,
+    val simulatorTunnelStale: Boolean = false,
+    val simulatorPanelExpanded: Boolean = true,
+)
+
+@Immutable
+data class AudioRoutingSlice(
+    val availableExternalOutputs: List<AudioOutputDevice> = emptyList(),
+    val preferredDeviceId: Int? = null,
+    val routedDeviceName: String? = null,
+    val routeVerificationState: RouteVerificationState = RouteVerificationState.PROBING_SILENT,
+    val routeStatusSummary: String = "",
+    val allowUsbHeadsetAsExternal: Boolean = false,
+    val samsungGuideExpanded: Boolean = true,
+)
+
+fun RiderDashboardUiState.toCockpitTelemetrySlice(): CockpitTelemetrySlice = CockpitTelemetrySlice(
+    speedKmh = telemetry.motionTelemetry.speedKmh,
+    throttleLoad = telemetry.motionTelemetry.throttleLoad,
+    decelOverrun = telemetry.motionTelemetry.decelOverrun,
+    currentRpm = telemetry.currentRpm,
+    currentGear = telemetry.currentGear,
+    motionState = telemetry.motionTelemetry.motionState,
+    activePreset = activePreset,
+    isRunning = isRunning,
+    isSafetyMuted = isSafetyMuted,
+    isUserMuted = telemetry.isUserMuted,
+    routeVerificationState = routingState.verificationState,
+    isPhoneSpeakerPreviewActive = selectedMode == RideMode.SIMULATOR && allowPhoneSpeakerPreview && !isSafetyMuted,
+    routeStatusLabel = routeVerificationLabel(this),
+)
+
+fun RiderDashboardUiState.toRiderDockSlice(): RiderDockSlice = RiderDockSlice(
+    isActiveOrStarting = isActiveOrStarting,
+    isRunning = isRunning,
+    isUserMuted = telemetry.isUserMuted,
+    isChimeEnabled = isChimeEnabled,
+)
+
+fun RiderDashboardUiState.toPresetAndTuningSlice(): PresetAndTuningSlice = PresetAndTuningSlice(
+    activePreset = activePreset,
+    activeVolumeMode = activeVolumeMode,
+    activeVolume = activeVolume,
+    activeHighSpeedTaper = activeHighSpeedTaper,
+    accentPreset = activeAccentPreset,
+    accentCustomHex = activeAccentCustomHex,
+    idleEngineSoundEnabled = isIdleEngineSoundEnabled,
+)
+
+fun RiderDashboardUiState.toModeAndSimulatorSlice(): ModeAndSimulatorSlice = ModeAndSimulatorSlice(
+    selectedMode = selectedMode,
+    allowPhoneSpeakerPreview = allowPhoneSpeakerPreview,
+    simulatorTargetKmh = telemetry.simulatorTargetKmh,
+    simulatorTunnelStale = telemetry.simulatorTunnelStale,
+    simulatorPanelExpanded = simulatorPanelExpanded,
+)
+
+fun RiderDashboardUiState.toAudioRoutingSlice(): AudioRoutingSlice {
+    val routedName = routingState.routedDeviceName?.trim()?.takeIf { it.isNotEmpty() }
+    val base = routeVerificationLabel(this)
+    val summary = if (routedName != null) "$base · $routedName" else base
+    return AudioRoutingSlice(
+        availableExternalOutputs = routingState.availableExternalOutputs,
+        preferredDeviceId = routingState.preferredDeviceId,
+        routedDeviceName = routedName,
+        routeVerificationState = routingState.verificationState,
+        routeStatusSummary = summary,
+        allowUsbHeadsetAsExternal = preferences.allowUsbHeadsetAsExternal,
+        samsungGuideExpanded = samsungGuideExpanded,
+    )
+}
+
+@Immutable
 data class DashboardActions(
     val onToggleStartStop: () -> Unit = {},
     val onRequestGpsPermission: () -> Unit = {},
@@ -115,6 +247,11 @@ data class DashboardActions(
     val onOpenSoundSettings: () -> Unit = {},
     val onToggleSamsungGuide: () -> Unit = {},
     val onSwitchToSimulatorFromBanner: () -> Unit = {},
+    val onSelectCockpitThemeMode: (CockpitThemeMode) -> Unit = {},
+    val onSelectAccentPreset: (CockpitAccentPreset) -> Unit = {},
+    val onSelectAccentCustomHex: (String?) -> Unit = {},
+    val onToggleSimulatorPanel: () -> Unit = {},
+    val onToggleIdleEngineSound: (Boolean) -> Unit = {},
 )
 
 object DashboardTestTags {
@@ -159,9 +296,26 @@ object DashboardTestTags {
     const val SAMSUNG_GUIDE_CONTENT = "samsung_guide_content"
     const val OPEN_SOUND_SETTINGS_BUTTON = "open_sound_settings_button"
 
+    const val THEME_MODE_SELECTOR = "theme_mode_selector"
+    const val COCKPIT_GAUGE_CANVAS = "cockpit_gauge_canvas"
+    const val ACTIVE_PRESET_BADGE = "active_preset_badge"
+    const val RIDER_ACTION_DOCK = "rider_action_dock"
+    const val SIMULATOR_PANEL_TOGGLE = "simulator_panel_toggle"
+    const val ACCENT_COLOR_SELECTOR = "accent_color_selector"
+    const val ACCENT_CUSTOM_HEX_FIELD = "accent_custom_hex_field"
+    const val IDLE_ENGINE_SOUND_SWITCH = "idle_engine_sound_switch"
+
     fun presetCardTag(preset: ExhaustPreset): String = "preset_${preset.name}"
     fun taperChipTag(mode: HighSpeedTaperMode): String = "taper_${mode.name}"
     fun outputDeviceChipTag(deviceId: Int): String = "output_device_$deviceId"
+    fun themeModeButtonTag(mode: CockpitThemeMode): String = "theme_mode_${mode.name}"
+    fun accentSwatchTag(preset: CockpitAccentPreset): String = "accent_swatch_${preset.name}"
+}
+
+fun CockpitThemeMode.toKoreanShortLabel(): String = when (this) {
+    CockpitThemeMode.NIGHT_OLED -> "화면 야간"
+    CockpitThemeMode.DAY_HIGH_CONTRAST -> "화면 고대비"
+    CockpitThemeMode.SYSTEM -> "자동"
 }
 
 fun MotionState.toKoreanLabel(): String = when (this) {
@@ -214,9 +368,9 @@ fun AudioOutputDevice.toDisplayLabel(): String {
 fun routeVerificationLabel(
     state: RiderDashboardUiState,
 ): String = when {
+    state.isSafetyMuted -> "출력 차단됨"
     state.selectedMode == RideMode.SIMULATOR && state.allowPhoneSpeakerPreview ->
         "실내 미리듣기(폰 스피커)"
-    state.isSafetyMuted -> "출력 차단됨"
     else -> when (state.routingState.verificationState) {
         RouteVerificationState.PROBING_SILENT -> "무음 경로 확인 중"
         RouteVerificationState.VERIFIED_EXTERNAL -> "외부 스피커 확인됨"

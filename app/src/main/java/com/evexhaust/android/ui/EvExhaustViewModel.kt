@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
+import com.avas.core.telemetry.MotionState
+import com.avas.core.telemetry.MotionTelemetry
 import com.avas.core.telemetry.VolumeMode
 import com.evexhaust.android.audio.AudioRoutingState
 import com.evexhaust.android.audio.SafetyAudioState
@@ -15,14 +17,19 @@ import com.evexhaust.android.session.AudioControlSettings
 import com.evexhaust.android.session.RideMode
 import com.evexhaust.android.session.RideUiTelemetry
 import com.evexhaust.android.session.SessionError
+import com.evexhaust.android.storage.CockpitAccentPreset
+import com.evexhaust.android.storage.CockpitThemeMode
 import com.evexhaust.android.storage.ExhaustPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 private data class LocalUiFlags(
     val selectedMode: RideMode = RideMode.GPS_RIDE,
@@ -30,10 +37,34 @@ private data class LocalUiFlags(
     val gpsPermissionGranted: Boolean = false,
     val notificationPermissionDenied: Boolean = false,
     val samsungGuideExpanded: Boolean = true,
+    val simulatorPanelExpanded: Boolean = true,
 )
 
 private data class CoreRuntimeSnapshot(
     val telemetry: RideUiTelemetry,
+    val routingState: AudioRoutingState,
+    val safetyState: SafetyAudioState,
+    val serviceLifecycleState: ServiceLifecycleState,
+    val allowPhoneSpeakerPreview: Boolean,
+)
+
+private data class SlowTelemetryProjection(
+    val mode: RideMode,
+    val isRunning: Boolean,
+    val isUserMuted: Boolean,
+    val isSafetyMuted: Boolean,
+    val isExternalRouteAllowed: Boolean,
+    val sessionError: SessionError,
+    val safetyMuteReason: String?,
+    val simulatorTargetKmh: Float,
+    val simulatorTunnelStale: Boolean,
+    val motionState: MotionState,
+    val isStale: Boolean,
+    val isExhaustMotionAudible: Boolean,
+)
+
+private data class SlowRuntimeSnapshot(
+    val slowTelemetry: SlowTelemetryProjection,
     val routingState: AudioRoutingState,
     val safetyState: SafetyAudioState,
     val serviceLifecycleState: ServiceLifecycleState,
@@ -98,6 +129,7 @@ class EvExhaustViewModel(
             notificationPermissionDenied = flags.notificationPermissionDenied,
             allowPhoneSpeakerPreview = runtime.allowPhoneSpeakerPreview,
             samsungGuideExpanded = flags.samsungGuideExpanded,
+            simulatorPanelExpanded = flags.simulatorPanelExpanded,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -109,6 +141,68 @@ class EvExhaustViewModel(
             serviceLifecycleState = container.serviceLifecycleState.value,
             preferences = latestPreferences.value,
             allowPhoneSpeakerPreview = container.allowPhoneSpeakerPreview.value,
+            simulatorPanelExpanded = localFlags.value.simulatorPanelExpanded,
+        ),
+    )
+
+    val telemetrySlice: StateFlow<CockpitTelemetrySlice> = uiState
+        .map { it.toCockpitTelemetrySlice() }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = uiState.value.toCockpitTelemetrySlice(),
+        )
+
+    private val slowTelemetryFlow = container.telemetry
+        .map { it.toSlowTelemetryProjection() }
+        .distinctUntilChanged()
+
+    private val slowRuntime = combine(
+        slowTelemetryFlow,
+        container.routingState,
+        container.safetyState,
+        container.serviceLifecycleState,
+        container.allowPhoneSpeakerPreview,
+    ) { slowTelemetry, routing, safety, lifecycle, allowPreview ->
+        SlowRuntimeSnapshot(slowTelemetry, routing, safety, lifecycle, allowPreview)
+    }
+
+    val slowShellState: StateFlow<RiderDashboardUiState> = combine(
+        slowRuntime,
+        latestPreferences,
+        localFlags,
+    ) { runtime, prefs, flags ->
+        RiderDashboardUiState(
+            selectedMode = flags.selectedMode,
+            telemetry = runtime.slowTelemetry.toSlowRideUiTelemetry(),
+            routingState = runtime.routingState,
+            safetyState = runtime.safetyState,
+            serviceLifecycleState = runtime.serviceLifecycleState,
+            preferences = prefs,
+            gpsPermissionDenied = flags.gpsPermissionDenied,
+            gpsPermissionGranted = flags.gpsPermissionGranted,
+            notificationPermissionDenied = flags.notificationPermissionDenied,
+            allowPhoneSpeakerPreview = runtime.allowPhoneSpeakerPreview,
+            samsungGuideExpanded = flags.samsungGuideExpanded,
+            simulatorPanelExpanded = flags.simulatorPanelExpanded,
+        )
+    }.distinctUntilChanged().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = RiderDashboardUiState(
+            selectedMode = localFlags.value.selectedMode,
+            telemetry = container.telemetry.value.toSlowTelemetryProjection().toSlowRideUiTelemetry(),
+            routingState = container.routingState.value,
+            safetyState = container.safetyState.value,
+            serviceLifecycleState = container.serviceLifecycleState.value,
+            preferences = latestPreferences.value,
+            gpsPermissionDenied = localFlags.value.gpsPermissionDenied,
+            gpsPermissionGranted = localFlags.value.gpsPermissionGranted,
+            notificationPermissionDenied = localFlags.value.notificationPermissionDenied,
+            allowPhoneSpeakerPreview = container.allowPhoneSpeakerPreview.value,
+            samsungGuideExpanded = localFlags.value.samsungGuideExpanded,
+            simulatorPanelExpanded = localFlags.value.simulatorPanelExpanded,
         ),
     )
 
@@ -185,7 +279,17 @@ class EvExhaustViewModel(
     }
 
     fun onSwitchToSimulatorFromBanner() {
-        localFlags.update { it.copy(selectedMode = RideMode.SIMULATOR, gpsPermissionDenied = false) }
+        localFlags.update {
+            it.copy(
+                selectedMode = RideMode.SIMULATOR,
+                gpsPermissionDenied = false,
+                simulatorPanelExpanded = true,
+            )
+        }
+    }
+
+    fun onToggleSimulatorPanel() {
+        localFlags.update { it.copy(simulatorPanelExpanded = !it.simulatorPanelExpanded) }
     }
 
     fun onSimulatorSpeedChange(targetKmh: Float) {
@@ -223,6 +327,27 @@ class EvExhaustViewModel(
     fun onHighSpeedTaperChange(mode: HighSpeedTaperMode) {
         updateAudioPreferences { copy(highSpeedTaper = mode) }
         viewModelScope.launch { container.preferencesRepository.setHighSpeedTaper(mode) }
+    }
+
+    fun onSelectCockpitThemeMode(mode: CockpitThemeMode) {
+        latestPreferences.update { it.copy(cockpitThemeMode = mode) }
+        viewModelScope.launch { container.preferencesRepository.setCockpitThemeMode(mode) }
+    }
+
+    fun onSelectAccentPreset(preset: CockpitAccentPreset) {
+        latestPreferences.update { it.copy(accentPreset = preset) }
+        viewModelScope.launch { container.preferencesRepository.setAccentPreset(preset) }
+    }
+
+    fun onSelectAccentCustomHex(hex: String?) {
+        val normalized = normalizeCustomHex(hex)
+        latestPreferences.update { it.copy(accentCustomHex = normalized) }
+        viewModelScope.launch { container.preferencesRepository.setAccentCustomHex(normalized) }
+    }
+
+    fun onToggleIdleEngineSound(enabled: Boolean) {
+        updateAudioPreferences { copy(idleEngineSoundEnabled = enabled) }
+        viewModelScope.launch { container.preferencesRepository.setIdleEngineSound(enabled) }
     }
 
     fun onTriggerChime() { container.triggerChime() }
@@ -264,6 +389,7 @@ class EvExhaustViewModel(
 
     private fun applyPreferencesToContainer(prefs: ExhaustPreferences) {
         container.updateAudioSettings(prefs.toAudioControlSettings())
+        container.routingController.setAllowUsbHeadsetAsExternal(prefs.allowUsbHeadsetAsExternal)
         val savedKey = prefs.preferredDeviceKey ?: return
         val matched = container.routingController.listExternalOutputDevices().firstOrNull { device ->
             "${device.type}:${device.productName?.toString().orEmpty().trim()}" == savedKey
@@ -274,7 +400,13 @@ class EvExhaustViewModel(
     }
 
     private fun ExhaustPreferences.toAudioControlSettings(): AudioControlSettings =
-        AudioControlSettings(preset, volumeMode, userVolume, highSpeedTaper)
+        AudioControlSettings(
+            preset = preset,
+            volumeMode = volumeMode,
+            userVolume = userVolume,
+            highSpeedTaperMode = highSpeedTaper,
+            idleEngineSoundEnabled = idleEngineSoundEnabled,
+        )
 
     class Factory(
         private val container: EvExhaustAppContainer,
@@ -290,5 +422,46 @@ class EvExhaustViewModel(
 
     companion object {
         const val MAX_SIMULATOR_KMH = 80f
+        private val CUSTOM_HEX_REGEX = Regex("^#[0-9A-Fa-f]{6}$")
+
+        private fun normalizeCustomHex(raw: String?): String? {
+            val trimmed = raw?.trim() ?: return null
+            if (!CUSTOM_HEX_REGEX.matches(trimmed)) return null
+            return trimmed.uppercase(Locale.US)
+        }
+
+        private fun RideUiTelemetry.toSlowTelemetryProjection(): SlowTelemetryProjection =
+            SlowTelemetryProjection(
+                mode = mode,
+                isRunning = isRunning,
+                isUserMuted = isUserMuted,
+                isSafetyMuted = isSafetyMuted,
+                isExternalRouteAllowed = isExternalRouteAllowed,
+                sessionError = sessionError,
+                safetyMuteReason = safetyMuteReason,
+                simulatorTargetKmh = simulatorTargetKmh,
+                simulatorTunnelStale = simulatorTunnelStale,
+                motionState = motionTelemetry.motionState,
+                isStale = motionTelemetry.isStale,
+                isExhaustMotionAudible = motionTelemetry.isExhaustMotionAudible,
+            )
+
+        private fun SlowTelemetryProjection.toSlowRideUiTelemetry(): RideUiTelemetry =
+            RideUiTelemetry(
+                mode = mode,
+                isRunning = isRunning,
+                motionTelemetry = MotionTelemetry.stopped(sourceKind = mode.speedSourceKind()).copy(
+                    motionState = motionState,
+                    isStale = isStale,
+                    isExhaustMotionAudible = isExhaustMotionAudible,
+                ),
+                isUserMuted = isUserMuted,
+                isExternalRouteAllowed = isExternalRouteAllowed,
+                isSafetyMuted = isSafetyMuted,
+                safetyMuteReason = safetyMuteReason,
+                sessionError = sessionError,
+                simulatorTargetKmh = simulatorTargetKmh,
+                simulatorTunnelStale = simulatorTunnelStale,
+            )
     }
 }
