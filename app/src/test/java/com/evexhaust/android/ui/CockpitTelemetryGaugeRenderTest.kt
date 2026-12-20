@@ -1,0 +1,96 @@
+package com.evexhaust.android.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.avas.core.telemetry.MotionState
+import com.evexhaust.android.storage.CockpitAccentPreset
+import com.evexhaust.android.storage.CockpitThemeMode
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w360dp-h640dp-mdpi")
+class CockpitTelemetryGaugeRenderTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun rendersAcrossAllFiveAccentsNightDayAndLargeFontWithoutOverlap() {
+        val themeState = mutableStateOf(CockpitThemeMode.NIGHT_OLED)
+        val accentState = mutableStateOf(CockpitAccentPreset.NEON_GREEN)
+        val customHexState = mutableStateOf<String?>("#00FFCC")
+        val telemetryState = mutableStateOf(
+            CockpitTelemetrySlice(
+                speedKmh = 0f,
+                currentRpm = 850f,
+                currentGear = 1,
+                motionState = MotionState.STOPPED_MUTED,
+                isRunning = true,
+                isIdleEngineSoundAudible = true,
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1.3f)) {
+                EvExhaustTheme(
+                    themeMode = themeState.value,
+                    accentPreset = accentState.value,
+                    accentCustomHex = customHexState.value,
+                ) {
+                    Box(Modifier.requiredSize(360.dp, 640.dp)) {
+                        TelemetryHeroCard(telemetryState = telemetryState)
+                    }
+                }
+            }
+        }
+
+        val speeds = listOf(0f, 48f, 60f, 80f)
+        for (mode in listOf(CockpitThemeMode.NIGHT_OLED, CockpitThemeMode.DAY_HIGH_CONTRAST)) {
+            for (preset in CockpitAccentPreset.entries) {
+                val speed = speeds[preset.ordinal % speeds.size]
+                composeRule.runOnIdle {
+                    themeState.value = mode
+                    accentState.value = preset
+                    telemetryState.value = telemetryState.value.copy(
+                        speedKmh = speed,
+                        currentRpm = 900f + speed * 75f,
+                        currentGear = if (speed >= 55f) 4 else if (speed >= 30f) 3 else 1,
+                        motionState = if (speed > 0f) MotionState.MOVING else MotionState.STOPPED_MUTED,
+                    )
+                }
+                composeRule.waitForIdle()
+                val gaugeNode = composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS)
+                val speedNode = composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT)
+                gaugeNode.assertIsDisplayed()
+                speedNode.assertIsDisplayed()
+                speedNode.assertTextContains(String.format(java.util.Locale.US, "%.1f", speed))
+
+                val gaugeBounds = gaugeNode.getUnclippedBoundsInRoot()
+                val speedBounds = speedNode.getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Speed readout horizontally outside gauge for $mode/$preset: $speedBounds vs $gaugeBounds",
+                    speedBounds.left >= gaugeBounds.left && speedBounds.right <= gaugeBounds.right,
+                )
+                assertTrue(
+                    "Speed readout vertically outside gauge for $mode/$preset: $speedBounds vs $gaugeBounds",
+                    speedBounds.top >= gaugeBounds.top && speedBounds.bottom <= gaugeBounds.bottom,
+                )
+            }
+        }
+    }
+}

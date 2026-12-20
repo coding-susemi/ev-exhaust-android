@@ -2,6 +2,7 @@ package com.evexhaust.android.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +27,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -49,7 +53,9 @@ fun TelemetryHeroCard(
 ) {
     val extended = LocalCockpitExtendedColors.current
     val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val reticle = extended.hudReticle.copy(alpha = if (night) 0.45f else 0.40f)
+    val reticle = extended.hudReticle.copy(alpha = if (night) 0.52f else 0.46f)
+    val reticleAccent = extended.accent.copy(alpha = if (night) 0.80f else 0.65f)
+    val frameStrokeColor = lerp(extended.cutCornerStroke, extended.accent, if (night) 0.36f else 0.24f)
     val compact = LocalConfiguration.current.screenHeightDp < 480
     val gaugeHeight = if (compact) 140.dp else 210.dp
     val flankGauge = compact && LocalDensity.current.fontScale <= 1f
@@ -60,12 +66,12 @@ fun TelemetryHeroCard(
             .testTag(DashboardTestTags.TELEMETRY_HERO_CARD),
         shape = CockpitShapes.cutCard,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke),
+        border = BorderStroke(1.25.dp, frameStrokeColor),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .drawBehind { drawCockpitReticles(reticle) }
+                .drawBehind { drawCockpitReticles(reticle, reticleAccent, night) }
                 .padding(CockpitSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(if (compact) CockpitSpacing.xs else CockpitSpacing.sm),
         ) {
@@ -76,9 +82,8 @@ fun TelemetryHeroCard(
                     telemetryState = telemetryState,
                     compact = compact,
                     modifier = Modifier
-                        .offset(y = CockpitSpacing.sm)
-                        .padding(horizontal = CockpitSpacing.lg * 4)
-                        .widthIn(max = gaugeHeight - CockpitSpacing.xl * 2),
+                        .offset(y = if (compact) 6.dp else 10.dp)
+                        .widthIn(max = if (compact) 76.dp else 108.dp),
                 )
                 if (flankGauge) {
                     LoadCues(
@@ -112,17 +117,31 @@ private fun SpeedReadout(
     modifier: Modifier,
 ) {
     val slice = telemetryState.value
+    val extended = LocalCockpitExtendedColors.current
+    val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val formattedSpeed = remember(slice.speedKmh) {
         String.format(Locale.US, "%.1f", slice.speedKmh.coerceAtLeast(0f))
     }
     val display = MaterialTheme.typography.displayLarge.withTabularNumerals()
+    val glowShadow = if (night) {
+        Shadow(
+            color = extended.accent.copy(alpha = 0.45f),
+            offset = Offset.Zero,
+            blurRadius = 18f,
+        )
+    } else {
+        null
+    }
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = formattedSpeed,
-            style = display.copy(lineHeight = if (compact) (60f / 56f).em else (68f / 64f).em),
+            style = display.copy(
+                lineHeight = if (compact) (60f / 56f).em else (68f / 64f).em,
+                shadow = glowShadow,
+            ),
             autoSize = TextAutoSize.StepBased(
                 minFontSize = MaterialTheme.typography.labelSmall.fontSize,
-                maxFontSize = if (compact) 56.sp else display.fontSize,
+                maxFontSize = if (compact) 38.sp else 52.sp,
             ),
             maxLines = 1,
             color = MaterialTheme.colorScheme.onSurface,
@@ -130,7 +149,7 @@ private fun SpeedReadout(
         )
         Text(
             text = "km/h",
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.08.em),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -298,7 +317,7 @@ private fun TelemetryMetrics(telemetryState: State<CockpitTelemetrySlice>) {
             Text(
                 text = "G${slice.currentGear.coerceIn(1, 4)}",
                 style = type.titleLarge.withTabularNumerals(),
-                color = colors.onSurface,
+                color = colors.primary,
                 modifier = Modifier.testTag(DashboardTestTags.GEAR_READOUT),
             )
         }
@@ -308,6 +327,8 @@ private fun TelemetryMetrics(telemetryState: State<CockpitTelemetrySlice>) {
 
 @Composable
 private fun ActivePresetBadge(title: String, modifier: Modifier) {
+    val extended = LocalCockpitExtendedColors.current
+    val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = "LIVE SYNTH",
@@ -322,6 +343,11 @@ private fun ActivePresetBadge(title: String, modifier: Modifier) {
             modifier = Modifier
                 .testTag(DashboardTestTags.ACTIVE_PRESET_BADGE)
                 .background(MaterialTheme.colorScheme.primaryContainer, CockpitShapes.control)
+                .border(
+                    width = 1.dp,
+                    color = extended.accent.copy(alpha = if (night) 0.55f else 0.42f),
+                    shape = CockpitShapes.control,
+                )
                 .padding(horizontal = CockpitSpacing.sm, vertical = CockpitSpacing.xs),
         )
     }
