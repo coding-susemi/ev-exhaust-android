@@ -1,6 +1,7 @@
 package com.evexhaust.android.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,37 +9,50 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import com.evexhaust.android.audio.AudioOutputDevice
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.evexhaust.android.audio.RouteVerificationState
 
 @Composable
 fun AudioRoutingSamsungCard(
-    state: RiderDashboardUiState,
+    slice: AudioRoutingSlice,
     actions: DashboardActions,
     modifier: Modifier = Modifier,
 ) {
-    val routing = state.routingState
-    val routedName = routing.routedDeviceName?.trim()?.takeIf { it.isNotEmpty() }
+    LocalCockpitRecompositionObserver.current?.invoke("AudioRoutingSamsungCard")
+    val colors = MaterialTheme.colorScheme
+    val extended = LocalCockpitExtendedColors.current
+    val (statusContainer, statusContent) = when (slice.routeVerificationState) {
+        RouteVerificationState.VERIFIED_EXTERNAL -> colors.secondaryContainer to colors.onSecondaryContainer
+        RouteVerificationState.BLOCKED_UNVERIFIED_OR_MISMATCH -> colors.errorContainer to colors.onErrorContainer
+        RouteVerificationState.PROBING_SILENT -> colors.tertiaryContainer to colors.onTertiaryContainer
+    }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag(DashboardTestTags.AUDIO_ROUTING_CARD),
-        shape = CockpitShapes.card,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(CockpitSpacing.hairline, MaterialTheme.colorScheme.outlineVariant),
+        shape = CockpitShapes.cutCard,
+        color = colors.surface,
+        border = BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke),
     ) {
         Column(
             modifier = Modifier
@@ -49,90 +63,118 @@ fun AudioRoutingSamsungCard(
             Text(
                 text = "외부 스피커 오디오 라우팅",
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = colors.onSurface,
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs)) {
-                Text(
-                    text = buildRoutingStatusSummary(state = state, routedName = routedName),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.testTag(DashboardTestTags.ROUTING_STATUS_TEXT),
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(statusContainer, CockpitShapes.control)
+                        .heightIn(min = CockpitSpacing.controlTargetMin)
+                        .padding(horizontal = CockpitSpacing.md, vertical = CockpitSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = slice.routeStatusSummary,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = statusContent,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(DashboardTestTags.ROUTING_STATUS_TEXT),
+                    )
+                }
                 Text(
                     text = "GPS 실주행은 실제 오디오 출력이 외부 스피커(BT A2DP · BLE · USB-C · AUX)로 확인될 때까지 무음으로 유지됩니다.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm)) {
+            Column(
+                modifier = Modifier.selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+            ) {
                 OutputDeviceChip(
                     label = "시스템 기본(분리 재생 권장)",
-                    selected = routing.preferredDeviceId == null,
+                    selected = slice.preferredDeviceId == null,
                     testTag = DashboardTestTags.OUTPUT_SYSTEM_DEFAULT_CHIP,
                     onClick = { actions.onSelectOutputDevice(null) },
                 )
 
-                routing.availableExternalOutputs.forEach { device: AudioOutputDevice ->
-                    OutputDeviceChip(
-                        label = device.toDisplayLabel(),
-                        selected = routing.preferredDeviceId == device.id,
-                        testTag = DashboardTestTags.outputDeviceChipTag(device.id),
-                        onClick = { actions.onSelectOutputDevice(device.id) },
-                    )
+                slice.availableExternalOutputs.forEach { device ->
+                    key(device.id) {
+                        OutputDeviceChip(
+                            label = device.toDisplayLabel(),
+                            selected = slice.preferredDeviceId == device.id,
+                            testTag = DashboardTestTags.outputDeviceChipTag(device.id),
+                            onClick = { actions.onSelectOutputDevice(device.id) },
+                        )
+                    }
                 }
 
-                if (routing.availableExternalOutputs.isEmpty()) {
+                if (slice.availableExternalOutputs.isEmpty()) {
                     Text(
                         text = "연결된 외부 스피커가 감지되지 않았습니다. 블루투스 스피커 또는 USB-C/AUX 스피커를 먼저 연결하세요.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.onSurfaceVariant,
                     )
                 }
             }
 
             HorizontalDivider(
                 thickness = CockpitSpacing.hairline,
-                color = MaterialTheme.colorScheme.outlineVariant,
+                color = colors.outlineVariant,
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "USB-C AUX 젠더 허용",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = colors.onSurface,
                     )
                     Text(
                         text = "DAC 젠더가 헤드셋으로 인식될 때만 켜기 · 기본 꺼짐",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.onSurfaceVariant,
                     )
                 }
-                androidx.compose.material3.Switch(
-                    checked = state.preferences.allowUsbHeadsetAsExternal,
+                Switch(
+                    checked = slice.allowUsbHeadsetAsExternal,
                     onCheckedChange = actions.onToggleAllowUsbHeadset,
-                    modifier = Modifier.testTag(DashboardTestTags.USB_HEADSET_TOGGLE_SWITCH),
+                    modifier = Modifier
+                        .heightIn(min = CockpitSpacing.controlTargetMin)
+                        .testTag(DashboardTestTags.USB_HEADSET_TOGGLE_SWITCH)
+                        .semantics { contentDescription = "USB-C AUX 젠더 허용" },
                 )
             }
 
             HorizontalDivider(
                 thickness = CockpitSpacing.hairline,
-                color = MaterialTheme.colorScheme.outlineVariant,
+                color = colors.outlineVariant,
             )
 
             SamsungGuideSection(
-                expanded = state.samsungGuideExpanded,
+                expanded = slice.samsungGuideExpanded,
                 onToggle = actions.onToggleSamsungGuide,
                 onOpenSoundSettings = actions.onOpenSoundSettings,
             )
         }
     }
+}
+
+@Composable
+fun AudioRoutingSamsungCard(
+    state: RiderDashboardUiState,
+    actions: DashboardActions,
+    modifier: Modifier = Modifier,
+) {
+    AudioRoutingSamsungCard(slice = state.toAudioRoutingSlice(), actions = actions, modifier = modifier)
 }
 
 @Composable
@@ -142,6 +184,7 @@ private fun OutputDeviceChip(
     testTag: String,
     onClick: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -150,38 +193,32 @@ private fun OutputDeviceChip(
             .clickable(role = Role.RadioButton, onClick = onClick)
             .testTag(testTag),
         shape = CockpitShapes.control,
-        color = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
+        color = if (selected) colors.primaryContainer else colors.surfaceVariant,
+        contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface,
+        border = if (selected) {
+            BorderStroke(2.dp, colors.primary)
         } else {
-            MaterialTheme.colorScheme.surfaceVariant
+            BorderStroke(CockpitSpacing.hairline, colors.outline)
         },
-        border = BorderStroke(
-            CockpitSpacing.hairline,
-            MaterialTheme.colorScheme.outlineVariant,
-        ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = CockpitSpacing.md, vertical = CockpitSpacing.sm),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             if (selected) {
                 Text(
                     text = "지정됨",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary,
                 )
             }
         }
@@ -200,8 +237,9 @@ private fun SamsungGuideSection(
                 .fillMaxWidth()
                 .heightIn(min = CockpitSpacing.controlTargetMin)
                 .clickable(role = Role.Button, onClick = onToggle)
+                .semantics { stateDescription = if (expanded) "펼쳐짐" else "접힘" }
                 .testTag(DashboardTestTags.SAMSUNG_GUIDE_TOGGLE),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -213,7 +251,7 @@ private fun SamsungGuideSection(
             Text(
                 text = if (expanded) "접기" else "펼치기",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
@@ -256,8 +294,8 @@ private fun SamsungGuideSection(
                 .testTag(DashboardTestTags.OPEN_SOUND_SETTINGS_BUTTON),
             shape = CockpitShapes.control,
             colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurface,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ),
         ) {
             Text(
@@ -266,12 +304,4 @@ private fun SamsungGuideSection(
             )
         }
     }
-}
-
-private fun buildRoutingStatusSummary(
-    state: RiderDashboardUiState,
-    routedName: String?,
-): String {
-    val base = routeVerificationLabel(state)
-    return if (routedName != null) "$base · $routedName" else base
 }
