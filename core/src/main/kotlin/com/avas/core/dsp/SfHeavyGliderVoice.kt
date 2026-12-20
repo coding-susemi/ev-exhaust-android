@@ -14,7 +14,7 @@ class SfHeavyGliderVoice(private val sampleRateHz: Int) : ExhaustVoice {
     private var samplesUntilRefresh = 0
 
     init {
-        body.setPeakingEq(112.0, 0.95, 3.0)
+        body.setPeakingEq(124.0, 0.9, 4.5)
         output.setLowPass(300.0, 0.7071067811865476)
     }
 
@@ -38,14 +38,14 @@ class SfHeavyGliderVoice(private val sampleRateHz: Int) : ExhaustVoice {
         val lower = ChebyshevHarmonics.evaluate(lowerPhase, hz * LOWER, WING)
         val upper = ChebyshevHarmonics.evaluate(upperPhase, hz * UPPER, WING)
         val swell = 0.32f * load + 0.44f * coast
-        val rumble = body.process(core + 0.19f * (lower + upper)) * 0.19f * (1f + swell)
+        val rumble = body.process(core + 0.21f * (lower + upper)) * 0.275f * (1f + swell)
 
         if (samplesUntilRefresh == 0) {
-            air.setBandPassZeroPeak(85.0 + 105.0 * progress + 24.0 * load, 1.25)
+            air.setBandPassZeroPeak(88.0 + 105.0 * progress + 25.0 * load, 1.25)
             samplesUntilRefresh = CONTROL_REFRESH_INTERVAL
         }
         samplesUntilRefresh--
-        val rush = air.process(noise.nextFloat()) * (0.075f + 0.09f * progress + 0.12f * swell)
+        val rush = air.process(noise.nextFloat()) * (0.115f + 0.14f * progress + 0.17f * swell)
         return flushSubnormal(output.process(rumble + rush))
     }
 
@@ -68,7 +68,7 @@ class SfHeavyGliderVoice(private val sampleRateHz: Int) : ExhaustVoice {
         const val LOWER = 0.9965
         const val UPPER = 1.0035
         const val AIR_SEED = 0x4A27_8E31
-        val CORE = floatArrayOf(1f, 0.68f, 0.42f, 0.22f, 0.10f, 0.055f, 0.03f, 0.016f)
-        val WING = floatArrayOf(1f, 0.53f, 0.24f, 0.10f)
+        val CORE = floatArrayOf(1f, 0.90f, 0.56f, 0.22f, 0.09f, 0.04f, 0.018f, 0.008f)
+        val WING = floatArrayOf(1f, 0.58f, 0.26f, 0.10f)
     }
 }

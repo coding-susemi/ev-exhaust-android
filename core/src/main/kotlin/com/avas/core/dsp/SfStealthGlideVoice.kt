@@ -85,8 +85,8 @@ class SfStealthGlideVoice(private val sampleRateHz: Int) : ExhaustVoice {
         const val RPM_SCALE = 10f
 
         const val SHADOW_DETUNE = 1.0025
-        const val SHADOW_MIX = 0.38f
-        const val SUB_NORM = 0.36f
+        const val SHADOW_MIX = 0.42f
+        const val SUB_NORM = 0.58f
         const val LFO_BASE_HZ = 0.25
         const val LFO_SPEED_HZ = 0.35
 
@@ -94,15 +94,15 @@ class SfStealthGlideVoice(private val sampleRateHz: Int) : ExhaustVoice {
         const val AIR_SPEED_HZ = 260.0
         const val AIR_LOAD_HZ = 50.0
         const val AIR_Q = 0.8
-        const val AIR_LEVEL_BASE = 0.022f
-        const val AIR_LEVEL_SPEED = 0.022f
-        const val AIR_LEVEL_LOAD = 0.015f
+        const val AIR_LEVEL_BASE = 0.044f
+        const val AIR_LEVEL_SPEED = 0.046f
+        const val AIR_LEVEL_LOAD = 0.030f
 
         const val OUTPUT_LPF_HZ = 1300.0
         const val BUTTERWORTH_Q = 0.7071067811865476
-        const val OUTPUT_GAIN = 0.52f
+        const val OUTPUT_GAIN = 0.62f
 
-        val SUB_HARMONICS = floatArrayOf(1.00f, 0.22f, 0.07f)
-        val SHADOW_HARMONICS = floatArrayOf(1.00f, 0.16f)
+        val SUB_HARMONICS = floatArrayOf(1.00f, 0.30f, 0.16f)
+        val SHADOW_HARMONICS = floatArrayOf(1.00f, 0.20f)
     }
 }
