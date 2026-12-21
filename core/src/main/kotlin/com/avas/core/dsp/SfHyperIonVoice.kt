@@ -1,5 +1,7 @@
 package com.avas.core.dsp
 
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
 
 /**
@@ -10,6 +12,8 @@ class SfHyperIonVoice(private val sampleRateHz: Int) : ExhaustVoice {
     private val subSmoother = OnePoleSmoother(PITCH_TAU_SEC, sampleRateHz, SUB_BASE_HZ)
     private val plasmaEnv = OnePoleSmoother(PLASMA_ENV_TAU_SEC, sampleRateHz, 0f)
     private val outputLpf = BiquadFilter(sampleRateHz)
+    private val regenAttackAlpha: Double = computeOnePoleAlpha(REGEN_ATTACK_TAU_SEC, sampleRateHz)
+    private val regenReleaseAlpha: Double = computeOnePoleAlpha(REGEN_RELEASE_TAU_SEC, sampleRateHz)
 
     private var subPhase: Double = 0.0
     private var octAPhase: Double = 0.0
@@ -17,6 +21,7 @@ class SfHyperIonVoice(private val sampleRateHz: Int) : ExhaustVoice {
     private var fifthAPhase: Double = 0.0
     private var fifthBPhase: Double = 0.0
     private var plasmaPhase: Double = 0.0
+    private var regenEnv: Double = 0.0
     private var latestRpm: Float = SUB_BASE_HZ * 2f * RPM_SCALE
 
     override val currentRpm: Float
@@ -30,7 +35,14 @@ class SfHyperIonVoice(private val sampleRateHz: Int) : ExhaustVoice {
     }
 
     override fun renderAtProgress(norm: Float, throttleLoad: Float, decelOverrun: Float): Float {
-        val load = throttleLoad.coerceIn(0f, 1f)
+        val load = if (throttleLoad.isFinite()) throttleLoad.coerceIn(0f, 1f) else 0f
+        val cleanOverrun = if (decelOverrun.isFinite()) decelOverrun.coerceIn(0f, 1f) else 0f
+        val eTarget = ((cleanOverrun - OVERRUN_DEADZONE) / OVERRUN_ACTIVE_SPAN).coerceIn(0f, 1f) *
+            (1f - OVERRUN_LOAD_ATTEN * load)
+        val regenAlpha = if (eTarget.toDouble() > regenEnv) regenAttackAlpha else regenReleaseAlpha
+        regenEnv += (eTarget.toDouble() - regenEnv) * regenAlpha
+        if (regenEnv < REGEN_ENV_FLUSH) regenEnv = 0.0
+        val e = regenEnv.toFloat()
 
         val subTarget = SUB_BASE_HZ + SUB_SPAN_HZ * norm + SUB_LOAD_HZ * load
         val subHz = subSmoother.process(subTarget).toDouble()
@@ -63,7 +75,15 @@ class SfHyperIonVoice(private val sampleRateHz: Int) : ExhaustVoice {
                 PLASMA_H2_MIX * sin(2.0 * PI_PHASE * (plasmaPhase * 2.0)).toFloat()
             ) * plasmaLevel
 
-        val filtered = outputLpf.process(subStack + octChorus + fifthChorus + plasma)
+        val mixed = if (e > 0f) {
+            val regenFifth = fifthChorus * (1f + REGEN_FIFTH_BOOST * e)
+            val regenPlasma = plasma * (1f - REGEN_PLASMA_CUT * e)
+            val regenHarmonic = (REGEN_H3_GAIN * e.toDouble() * cos(6.0 * PI_PHASE * subPhase)).toFloat()
+            subStack + octChorus + regenFifth + regenPlasma + regenHarmonic
+        } else {
+            subStack + octChorus + fifthChorus + plasma
+        }
+        val filtered = outputLpf.process(mixed)
         return flushSubnormal(filtered * OUTPUT_GAIN)
     }
 
@@ -74,6 +94,7 @@ class SfHyperIonVoice(private val sampleRateHz: Int) : ExhaustVoice {
         fifthAPhase = 0.0
         fifthBPhase = 0.0
         plasmaPhase = 0.0
+        regenEnv = 0.0
         latestRpm = SUB_BASE_HZ * 2f * RPM_SCALE
         subSmoother.reset(SUB_BASE_HZ)
         plasmaEnv.reset(0f)
@@ -105,6 +126,16 @@ class SfHyperIonVoice(private val sampleRateHz: Int) : ExhaustVoice {
         const val PLASMA_ENV_TAU_SEC = 0.045
         const val PLASMA_H2_MIX = 0.56f
 
+        const val OVERRUN_DEADZONE = 0.02f
+        const val OVERRUN_ACTIVE_SPAN = 0.98f
+        const val OVERRUN_LOAD_ATTEN = 0.65f
+        const val REGEN_ATTACK_TAU_SEC = 0.045
+        const val REGEN_RELEASE_TAU_SEC = 0.120
+        const val REGEN_ENV_FLUSH = 1e-5
+        const val REGEN_FIFTH_BOOST = 0.16f
+        const val REGEN_PLASMA_CUT = 0.65f
+        const val REGEN_H3_GAIN = 0.055
+
         const val OUTPUT_LPF_HZ = 4800.0
         const val BUTTERWORTH_Q = 0.7071067811865476
         const val OUTPUT_GAIN = 0.42f
@@ -112,5 +143,10 @@ class SfHyperIonVoice(private val sampleRateHz: Int) : ExhaustVoice {
         val SUB_HARMONICS = floatArrayOf(1.00f, 0.55f, 0.32f, 0.18f)
         val OCT_HARMONICS = floatArrayOf(1.00f, 0.45f, 0.22f)
         val FIFTH_HARMONICS = floatArrayOf(1.00f, 0.35f)
+
+        fun computeOnePoleAlpha(tauSec: Double, sampleRateHz: Int): Double {
+            if (tauSec <= 0.0 || sampleRateHz <= 0) return 1.0
+            return 1.0 - exp(-1.0 / (tauSec * sampleRateHz.toDouble()))
+        }
     }
 }

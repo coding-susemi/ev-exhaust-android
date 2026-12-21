@@ -1,5 +1,6 @@
 package com.avas.core.dsp
 
+import kotlin.math.exp
 import kotlin.math.sin
 
 /**
@@ -13,9 +14,12 @@ class SfOrbitalWarpVoice(private val sampleRateHz: Int) : ExhaustVoice {
     private val shimmerBpf = BiquadFilter(sampleRateHz)
     private val outputLpf = BiquadFilter(sampleRateHz)
     private val noise = Xorshift32Noise(Xorshift32Noise.DEFAULT_SEED xor 0x3B7D_9F21)
+    private val regenAttackAlpha: Double = computeOnePoleAlpha(REGEN_ATTACK_TAU_SEC, sampleRateHz)
+    private val regenReleaseAlpha: Double = computeOnePoleAlpha(REGEN_RELEASE_TAU_SEC, sampleRateHz)
 
     private var corePhase: Double = 0.0
     private var shimmerPhase: Double = 0.0
+    private var regenEnv: Double = 0.0
     private var samplesUntilRefresh: Int = 0
     private var latestRpm: Float = BASE_HZ * RPM_SCALE
 
@@ -28,17 +32,25 @@ class SfOrbitalWarpVoice(private val sampleRateHz: Int) : ExhaustVoice {
     init {
         shimmerBpf.setBandPassZeroPeak(SHIMMER_BPF_HZ, SHIMMER_Q)
         outputLpf.setLowPass(OUTPUT_LPF_HZ, BUTTERWORTH_Q)
-        refreshFilters(BASE_HZ.toDouble(), 0f, 0f)
+        refreshFilters(BASE_HZ.toDouble(), 0f, 0f, 0f)
     }
 
     override fun renderAtProgress(norm: Float, throttleLoad: Float, decelOverrun: Float): Float {
-        val load = throttleLoad.coerceIn(0f, 1f)
+        val load = if (throttleLoad.isFinite()) throttleLoad.coerceIn(0f, 1f) else 0f
+        val cleanOverrun = if (decelOverrun.isFinite()) decelOverrun.coerceIn(0f, 1f) else 0f
+        val eTarget = ((cleanOverrun - OVERRUN_DEADZONE) / OVERRUN_ACTIVE_SPAN).coerceIn(0f, 1f) *
+            (1f - OVERRUN_LOAD_ATTEN * load)
+        val regenAlpha = if (eTarget.toDouble() > regenEnv) regenAttackAlpha else regenReleaseAlpha
+        regenEnv += (eTarget.toDouble() - regenEnv) * regenAlpha
+        if (regenEnv < REGEN_ENV_FLUSH) regenEnv = 0.0
+        val e = regenEnv.toFloat()
+
         val targetHz = BASE_HZ + HZ_SPAN * norm + LOAD_HZ_GAIN * load
         val coreHz = pitchSmoother.process(targetHz).toDouble()
         latestRpm = (coreHz * RPM_SCALE).toFloat()
 
         if (samplesUntilRefresh <= 0) {
-            refreshFilters(coreHz, norm, load)
+            refreshFilters(coreHz, norm, load, e)
             samplesUntilRefresh = CONTROL_REFRESH_INTERVAL
         }
         samplesUntilRefresh--
@@ -58,13 +70,21 @@ class SfOrbitalWarpVoice(private val sampleRateHz: Int) : ExhaustVoice {
             shimmerBpf.process(noiseSample) * SHIMMER_NOISE_MIX
         val shimmer = shimmerTone * (SHIMMER_LEVEL * shimmerAmt)
 
-        val filtered = outputLpf.process(coreHum + formant * FORMANT_NORM + shimmer)
+        val mixed = if (e > 0f) {
+            coreHum +
+                formant * FORMANT_NORM * (1f + REGEN_FORMANT_BOOST * e) +
+                shimmer * (1f - REGEN_SHIMMER_CUT * e)
+        } else {
+            coreHum + formant * FORMANT_NORM + shimmer
+        }
+        val filtered = outputLpf.process(mixed)
         return flushSubnormal(filtered * OUTPUT_GAIN)
     }
 
     override fun reset() {
         corePhase = 0.0
         shimmerPhase = 0.0
+        regenEnv = 0.0
         samplesUntilRefresh = 0
         latestRpm = BASE_HZ * RPM_SCALE
         pitchSmoother.reset(BASE_HZ)
@@ -73,12 +93,16 @@ class SfOrbitalWarpVoice(private val sampleRateHz: Int) : ExhaustVoice {
         shimmerBpf.reset()
         outputLpf.reset()
         noise.reset(Xorshift32Noise.DEFAULT_SEED xor 0x3B7D_9F21)
-        refreshFilters(BASE_HZ.toDouble(), 0f, 0f)
+        refreshFilters(BASE_HZ.toDouble(), 0f, 0f, 0f)
     }
 
-    private fun refreshFilters(coreHz: Double, norm: Float, load: Float) {
-        val fc1 = (FORMANT1_BASE_HZ + FORMANT1_SPEED_HZ * norm + FORMANT_LOAD_HZ * load).coerceIn(220.0, 4800.0)
-        val fc2 = (FORMANT2_BASE_HZ + FORMANT2_SPEED_HZ * norm + FORMANT2_LOAD_HZ * load).coerceIn(400.0, 6400.0)
+    private fun refreshFilters(coreHz: Double, norm: Float, load: Float, regenEnv: Float) {
+        val baseFc1 = FORMANT1_BASE_HZ + FORMANT1_SPEED_HZ * norm + FORMANT_LOAD_HZ * load
+        val baseFc2 = FORMANT2_BASE_HZ + FORMANT2_SPEED_HZ * norm + FORMANT2_LOAD_HZ * load
+        val fc1 = (if (regenEnv > 0f) baseFc1 * (1.0 - REGEN_FORMANT1_FC_DROP * regenEnv.toDouble()) else baseFc1)
+            .coerceIn(220.0, 4800.0)
+        val fc2 = (if (regenEnv > 0f) baseFc2 * (1.0 - REGEN_FORMANT2_FC_DROP * regenEnv.toDouble()) else baseFc2)
+            .coerceIn(400.0, 6400.0)
         formant1.setBandPassZeroPeak(fc1, FORMANT1_Q)
         formant2.setBandPassZeroPeak(fc2, FORMANT2_Q)
     }
@@ -113,6 +137,17 @@ class SfOrbitalWarpVoice(private val sampleRateHz: Int) : ExhaustVoice {
         const val SHIMMER_NOISE_MIX = 0.8f
         const val SHIMMER_LEVEL = 0.06f
 
+        const val OVERRUN_DEADZONE = 0.02f
+        const val OVERRUN_ACTIVE_SPAN = 0.98f
+        const val OVERRUN_LOAD_ATTEN = 0.65f
+        const val REGEN_ATTACK_TAU_SEC = 0.045
+        const val REGEN_RELEASE_TAU_SEC = 0.120
+        const val REGEN_ENV_FLUSH = 1e-5
+        const val REGEN_FORMANT1_FC_DROP = 0.18
+        const val REGEN_FORMANT2_FC_DROP = 0.25
+        const val REGEN_FORMANT_BOOST = 0.35f
+        const val REGEN_SHIMMER_CUT = 0.60f
+
         const val OUTPUT_LPF_HZ = 4400.0
         const val BUTTERWORTH_Q = 0.7071067811865476
         const val OUTPUT_GAIN = 0.50f
@@ -122,5 +157,10 @@ class SfOrbitalWarpVoice(private val sampleRateHz: Int) : ExhaustVoice {
             1.00f, 0.85f, 0.72f, 0.60f, 0.50f, 0.42f, 0.36f,
             0.31f, 0.27f, 0.24f, 0.21f, 0.19f, 0.17f, 0.15f,
         )
+
+        fun computeOnePoleAlpha(tauSec: Double, sampleRateHz: Int): Double {
+            if (tauSec <= 0.0 || sampleRateHz <= 0) return 1.0
+            return 1.0 - exp(-1.0 / (tauSec * sampleRateHz.toDouble()))
+        }
     }
 }
