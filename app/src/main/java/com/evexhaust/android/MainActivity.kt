@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
         onSelectAccentCustomHex = viewModel::onSelectAccentCustomHex,
         onToggleSimulatorPanel = viewModel::onToggleSimulatorPanel,
         onToggleIdleEngineSound = viewModel::onToggleIdleEngineSound,
-        onToggleOutputBoost = viewModel::onToggleOutputBoost,
+        onOutputBoostMultiplierChange = viewModel::onOutputBoostMultiplierChange,
     )
 
     private fun requestRuntimePermissions() {

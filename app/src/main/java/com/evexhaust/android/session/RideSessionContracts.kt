@@ -5,6 +5,7 @@ import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MonotonicClock
 import com.avas.core.telemetry.MotionTelemetry
+import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.SpeedSourceKind
 import com.avas.core.telemetry.SynthConfig
@@ -47,7 +48,7 @@ data class AudioControlSettings(
     val highSpeedTaperMode: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
     val idleEngineSoundEnabled: Boolean = false,
     val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
-    val outputBoostEnabled: Boolean = true,
+    val outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
 ) {
     fun toLiveSnapshot(
         motion: MotionTelemetry,
@@ -64,7 +65,7 @@ data class AudioControlSettings(
         isExhaustMotionAudible = motion.isExhaustMotionAudible,
         masterOutputEnabled = masterOutputEnabled,
         idleEngineSoundEnabled = this.idleEngineSoundEnabled && masterOutputEnabled && !motion.isStale,
-        outputBoostEnabled = outputBoostEnabled,
+        outputBoostMultiplier = outputBoostMultiplier,
     )
 
     fun toSilencedSnapshot(): SynthControlSnapshot = SynthControlSnapshot(
@@ -79,7 +80,7 @@ data class AudioControlSettings(
         isExhaustMotionAudible = false,
         masterOutputEnabled = false,
         idleEngineSoundEnabled = false,
-        outputBoostEnabled = outputBoostEnabled,
+        outputBoostMultiplier = outputBoostMultiplier,
     )
 
     companion object {
@@ -88,7 +89,7 @@ data class AudioControlSettings(
             volumeMode = config.volumeMode,
             userVolume = config.userVolume,
             highSpeedTaperMode = config.highSpeedTaperMode,
-            outputBoostEnabled = config.outputBoostEnabled,
+            outputBoostMultiplier = config.outputBoostMultiplier,
         )
     }
 }

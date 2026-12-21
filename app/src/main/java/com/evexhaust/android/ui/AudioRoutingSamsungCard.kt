@@ -84,6 +84,18 @@ fun AudioRoutingSamsungCard(
                         modifier = Modifier.testTag(DashboardTestTags.ROUTING_STATUS_TEXT),
                     )
                 }
+                if (slice.routeDiagnosticLine.isNotEmpty()) {
+                    Text(
+                        text = slice.routeDiagnosticLine,
+                        style = MaterialTheme.typography.labelSmall.withKoreanPhraseWrap(),
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(DashboardTestTags.ROUTING_DIAGNOSTIC_TEXT),
+                    )
+                }
                 Text(
                     text = "GPS 실주행은 실제 오디오 출력이 외부 스피커(BT A2DP · BLE · USB-C · AUX)로 확인될 때까지 무음으로 유지됩니다.",
                     style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
@@ -139,7 +151,7 @@ fun AudioRoutingSamsungCard(
                         color = colors.onSurface,
                     )
                     Text(
-                        text = "DAC 젠더가 헤드셋으로 인식될 때만 켜기 · 기본 꺼짐",
+                        text = "USB-C AUX 젠더를 외부 스피커로 허용 · 기본 켜짐",
                         style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
                         color = colors.onSurfaceVariant,
                     )

@@ -19,7 +19,7 @@ class AudioRoutingController(
     private val mutableState = MutableStateFlow(AudioRoutingState())
 
     private var started = false
-    private var allowUsbHeadsetAsExternal = false
+    private var allowUsbHeadsetAsExternal = DEFAULT_ALLOW_USB_HEADSET
     private var preferredDevice: AudioDeviceInfo? = null
     private var attachedRouting: AudioRouting? = null
 
@@ -32,6 +32,10 @@ class AudioRoutingController(
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
             refreshAvailableOutputs()
+            val routing = synchronized(stateLock) { attachedRouting }
+            if (routing != null) {
+                evaluateRoutedDevice(routing.routedDevice, allowNullDuringProbe = true)
+            }
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
@@ -90,7 +94,8 @@ class AudioRoutingController(
     }
 
     fun refreshAvailableOutputs(): List<AudioOutputDevice> {
-        val externals = listExternalOutputDevices().map { it.toAudioOutputDevice() }
+        val allowUsbHeadset = synchronized(stateLock) { allowUsbHeadsetAsExternal }
+        val externals = listExternalOutputDevices().map { it.toAudioOutputDevice(allowUsbHeadset) }
         updateState { it.copy(availableExternalOutputs = externals) }
         return externals
     }
@@ -109,7 +114,11 @@ class AudioRoutingController(
                 blockCause = RouteBlockCause.NONE,
             )
         }
-        return routing?.setPreferredDevice(device) ?: true
+        val applied = routing?.setPreferredDevice(device) ?: true
+        if (routing != null) {
+            evaluateRoutedDevice(routing.routedDevice, allowNullDuringProbe = true)
+        }
+        return applied
     }
 
     fun attachRouting(routing: AudioRouting) {
@@ -159,13 +168,27 @@ class AudioRoutingController(
 
     private fun handleDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
         val removedIds = removedDevices.map { it.id }.toSet()
-        val externals = listExternalOutputDevices().map { it.toAudioOutputDevice() }
+        val allowUsbHeadset: Boolean
+        val routingToUnpin: AudioRouting?
+        synchronized(stateLock) {
+            allowUsbHeadset = allowUsbHeadsetAsExternal
+            if (preferredDevice?.id in removedIds) {
+                preferredDevice = null
+                routingToUnpin = attachedRouting
+            } else {
+                routingToUnpin = null
+            }
+        }
+        routingToUnpin?.setPreferredDevice(null)
+        val externals = listExternalOutputDevices().map { it.toAudioOutputDevice(allowUsbHeadset) }
         updateState { current ->
             val removedActiveRoute = current.routedDeviceId != null && current.routedDeviceId in removedIds
             val removedPinnedDevice = current.preferredDeviceId != null && current.preferredDeviceId in removedIds
             if (removedActiveRoute || removedPinnedDevice) {
                 current.copy(
                     availableExternalOutputs = externals,
+                    preferredDeviceId = if (removedPinnedDevice) null else current.preferredDeviceId,
+                    preferredDeviceName = if (removedPinnedDevice) null else current.preferredDeviceName,
                     routedDeviceId = if (removedActiveRoute) null else current.routedDeviceId,
                     routedDeviceType = if (removedActiveRoute) null else current.routedDeviceType,
                     routedDeviceName = if (removedActiveRoute) null else current.routedDeviceName,
@@ -245,14 +268,22 @@ class AudioRoutingController(
     }
 
     companion object {
+        const val DEFAULT_ALLOW_USB_HEADSET = true
+
         private val ALLOWED_EXTERNAL_TYPES: Set<Int> = setOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
             AudioDeviceInfo.TYPE_BLE_SPEAKER,
             AudioDeviceInfo.TYPE_USB_DEVICE,
             AudioDeviceInfo.TYPE_AUX_LINE,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_LINE_ANALOG,
         )
 
-        fun isAllowedExternalType(deviceType: Int, allowUsbHeadset: Boolean = false): Boolean =
+        fun isAllowedExternalType(
+            deviceType: Int,
+            allowUsbHeadset: Boolean = DEFAULT_ALLOW_USB_HEADSET,
+        ): Boolean =
             deviceType in ALLOWED_EXTERNAL_TYPES ||
                 (allowUsbHeadset && deviceType == AudioDeviceInfo.TYPE_USB_HEADSET)
 
@@ -260,7 +291,7 @@ class AudioRoutingController(
             routedDeviceId: Int,
             routedDeviceType: Int,
             preferredDeviceId: Int?,
-            allowUsbHeadset: Boolean = false,
+            allowUsbHeadset: Boolean = DEFAULT_ALLOW_USB_HEADSET,
         ): Boolean =
             isAllowedExternalType(routedDeviceType, allowUsbHeadset) &&
                 (preferredDeviceId == null || routedDeviceId == preferredDeviceId)

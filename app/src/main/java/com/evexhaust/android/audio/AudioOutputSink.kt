@@ -9,7 +9,7 @@ import android.media.audiofx.LoudnessEnhancer
 data class AudioTrackConfig(
     val sampleRateHz: Int = DEFAULT_SAMPLE_RATE_HZ,
     val blockSizeFrames: Int = DEFAULT_BLOCK_SIZE_FRAMES,
-    val channelMask: Int = AudioFormat.CHANNEL_OUT_MONO,
+    val channelMask: Int = AudioFormat.CHANNEL_OUT_STEREO,
     val encoding: Int = AudioFormat.ENCODING_PCM_16BIT,
     val usage: Int = AudioAttributes.USAGE_MEDIA,
     val contentType: Int = AudioAttributes.CONTENT_TYPE_MUSIC,
@@ -17,8 +17,14 @@ data class AudioTrackConfig(
     val performanceMode: Int = AudioTrack.PERFORMANCE_MODE_LOW_LATENCY,
     val bufferMultiplierBlocks: Int = DEFAULT_BUFFER_BLOCKS,
 ) {
+    val channelCount: Int
+        get() = when (channelMask) {
+            AudioFormat.CHANNEL_OUT_STEREO -> 2
+            else -> 1
+        }
+
     fun computeBufferSizeBytes(minBufferSizeBytes: Int): Int {
-        val targetBytes = blockSizeFrames * Short.SIZE_BYTES * bufferMultiplierBlocks
+        val targetBytes = blockSizeFrames * channelCount * Short.SIZE_BYTES * bufferMultiplierBlocks
         val safeMin = if (minBufferSizeBytes > 0) minBufferSizeBytes else 0
         return maxOf(safeMin, targetBytes)
     }
@@ -68,8 +74,13 @@ private class AndroidLoudnessEnhancerEffect(
 class AndroidAudioTrackSink internal constructor(
     override val config: AudioTrackConfig = AudioTrackConfig(),
     private val loudnessEffectFactory: (Int) -> OutputLoudnessEffect? = ::createDefaultLoudnessEffect,
+    private val trackFactory: (AudioTrackConfig, Int, Int) -> AudioTrack = ::buildDefaultAudioTrack,
 ) : AudioSink {
-    constructor(config: AudioTrackConfig = AudioTrackConfig()) : this(config, ::createDefaultLoudnessEffect)
+    constructor(config: AudioTrackConfig = AudioTrackConfig()) : this(
+        config = config,
+        loudnessEffectFactory = ::createDefaultLoudnessEffect,
+        trackFactory = ::buildDefaultAudioTrack,
+    )
 
     private val minBufferSize = AudioTrack.getMinBufferSize(
         config.sampleRateHz,
@@ -79,24 +90,18 @@ class AndroidAudioTrackSink internal constructor(
 
     override val bufferSizeBytes: Int = config.computeBufferSizeBytes(minBufferSize)
 
-    val audioTrack: AudioTrack = AudioTrack.Builder()
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(config.usage)
-                .setContentType(config.contentType)
-                .build(),
+    val effectivePerformanceMode: Int
+    val audioTrack: AudioTrack
+
+    init {
+        val (resolvedTrack, resolvedMode) = createAudioTrackWithFallback(
+            config = config,
+            bufferSizeBytes = bufferSizeBytes,
+            trackFactory = trackFactory,
         )
-        .setAudioFormat(
-            AudioFormat.Builder()
-                .setSampleRate(config.sampleRateHz)
-                .setChannelMask(config.channelMask)
-                .setEncoding(config.encoding)
-                .build(),
-        )
-        .setTransferMode(config.transferMode)
-        .setPerformanceMode(config.performanceMode)
-        .setBufferSizeInBytes(bufferSizeBytes)
-        .build()
+        audioTrack = resolvedTrack
+        effectivePerformanceMode = resolvedMode
+    }
 
     private val effectLock = Any()
     private var loudnessEffect: OutputLoudnessEffect? = null
@@ -187,7 +192,58 @@ class AndroidAudioTrackSink internal constructor(
     }
 
     companion object {
-        const val MAX_LOUDNESS_GAIN_MB = 600
+        const val MAX_LOUDNESS_GAIN_MB = 1400
+
+        private fun buildDefaultAudioTrack(
+            config: AudioTrackConfig,
+            bufferSizeBytes: Int,
+            performanceMode: Int,
+        ): AudioTrack = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(config.usage)
+                    .setContentType(config.contentType)
+                    .build(),
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(config.sampleRateHz)
+                    .setChannelMask(config.channelMask)
+                    .setEncoding(config.encoding)
+                    .build(),
+            )
+            .setTransferMode(config.transferMode)
+            .setPerformanceMode(performanceMode)
+            .setBufferSizeInBytes(bufferSizeBytes)
+            .build()
+
+        private fun createAudioTrackWithFallback(
+            config: AudioTrackConfig,
+            bufferSizeBytes: Int,
+            trackFactory: (AudioTrackConfig, Int, Int) -> AudioTrack,
+        ): Pair<AudioTrack, Int> {
+            val primaryMode = config.performanceMode
+            if (primaryMode == AudioTrack.PERFORMANCE_MODE_NONE) {
+                return trackFactory(config, bufferSizeBytes, primaryMode) to primaryMode
+            }
+            val primaryTrack = try {
+                trackFactory(config, bufferSizeBytes, primaryMode)
+            } catch (_: RuntimeException) {
+                null
+            }
+            if (primaryTrack != null && primaryTrack.state == AudioTrack.STATE_INITIALIZED) {
+                return primaryTrack to primaryMode
+            }
+            if (primaryTrack != null) {
+                try {
+                    primaryTrack.release()
+                } catch (_: Throwable) {
+                    // Best-effort cleanup of uninitialized low-latency track before fallback.
+                }
+            }
+            val fallbackTrack = trackFactory(config, bufferSizeBytes, AudioTrack.PERFORMANCE_MODE_NONE)
+            return fallbackTrack to AudioTrack.PERFORMANCE_MODE_NONE
+        }
 
         private fun createDefaultLoudnessEffect(audioSessionId: Int): OutputLoudnessEffect? =
             try {

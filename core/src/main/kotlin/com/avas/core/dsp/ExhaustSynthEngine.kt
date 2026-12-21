@@ -33,6 +33,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     private val satDeltaLpf = BiquadFilter(sampleRateHz)
     private val dcBlocker = DcBlocker(DcBlocker.DEFAULT_R)
     private val outputHpf = BiquadFilter(sampleRateHz)
+    private val postBoostDcBlocker = DcBlocker(DcBlocker.DEFAULT_R)
     private val peakLimiter = PeakLimiter(sampleRateHz)
 
     private val controlRef = AtomicReference(
@@ -43,7 +44,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             highSpeedTaperMode = config.highSpeedTaperMode,
             isExhaustMotionAudible = false,
             masterOutputEnabled = false,
-            outputBoostEnabled = config.outputBoostEnabled,
+            outputBoostMultiplier = AvasControlCurves.boostDriveForMultiplier(config.outputBoostMultiplier),
         ),
     )
 
@@ -107,11 +108,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         }
         val targetMasterVol = snapshot.volumeMode.gainLinear *
             snapshot.userVolume.pow(AvasControlCurves.VOLUME_CURVE_EXP)
-        val targetBoostDrive = if (snapshot.outputBoostEnabled) {
-            AvasControlCurves.MAKEUP_DRIVE_BOOST
-        } else {
-            AvasControlCurves.MAKEUP_DRIVE_NORMAL
-        }
+        val targetBoostDrive = AvasControlCurves.boostDriveForMultiplier(snapshot.outputBoostMultiplier)
 
         val progress = sfSpeedProgress(snapshot.speedKmh, snapshot.peakSpeedKmh)
         for (i in 0 until count) {
@@ -144,6 +141,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         satDeltaLpf.reset()
         dcBlocker.reset()
         outputHpf.reset()
+        postBoostDcBlocker.reset()
         peakLimiter.reset()
         exhaustGateProgress = 0.0
         masterGateProgress = 0.0
@@ -180,17 +178,35 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             satDeltaLpf.process(0f)
             dcBlocker.process(0f)
             outputHpf.process(0f)
+            postBoostDcBlocker.process(0f)
             peakLimiter.process(0f)
             return 0f
         }
 
-        val driven = exhaustRaw * boostDrive
+        val baseDrive = boostDrive.coerceAtMost(AvasControlCurves.MAKEUP_DRIVE_BOOST)
+        val extraDrive = (boostDrive / baseDrive).coerceAtLeast(1.0f)
+
+        val driven = exhaustRaw * baseDrive
         val saturated = AvasControlCurves.softSaturate(driven)
         val shaped = driven + satDeltaLpf.process(saturated - driven)
         val mixed = shaped * exhaustGate.toFloat() * speedGain * masterVol
         val dcCleaned = dcBlocker.process(mixed)
         val hpfOut = outputHpf.process(dcCleaned)
-        val gated = hpfOut * masterGate.toFloat()
+        val boosted = if (extraDrive > 1.0f) {
+            val extraDriven = hpfOut * extraDrive
+            val highSat = AvasControlCurves.softSaturate(
+                extraDriven,
+                knee = AvasControlCurves.HIGH_BOOST_KNEE,
+                ceiling = AvasControlCurves.HIGH_BOOST_CEILING,
+            )
+            val satBlend = ((extraDrive - 1.0f) / AvasControlCurves.HIGH_BOOST_BLEND_SPAN).coerceIn(0f, 1f)
+            val shapedHigh = extraDriven + satBlend * (highSat - extraDriven)
+            postBoostDcBlocker.process(shapedHigh)
+        } else {
+            postBoostDcBlocker.process(hpfOut)
+            hpfOut
+        }
+        val gated = boosted * masterGate.toFloat()
         return peakLimiter.process(gated)
     }
 

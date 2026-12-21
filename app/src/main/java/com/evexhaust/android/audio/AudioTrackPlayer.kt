@@ -2,9 +2,14 @@ package com.evexhaust.android.audio
 
 import android.os.Process
 import com.avas.core.dsp.ExhaustSynthEngine
+import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.SynthControlSnapshot
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
 
 enum class PlaybackMode {
     GPS_RIDE,
@@ -19,14 +24,16 @@ class AudioTrackPlayer(
     private val lifecycleLock = Any()
     private val running = AtomicBoolean(false)
     private val verifiedOutputGate = AtomicBoolean(false)
+    private val mutableOutputGateOpen = MutableStateFlow(false)
     private val safetyMuted = AtomicBoolean(false)
     @Volatile
     private var playbackMode: PlaybackMode = PlaybackMode.GPS_RIDE
     private val allowPhoneSpeakerPreviewRef = AtomicBoolean(false)
     private val desiredControlRef = AtomicReference(SynthControlSnapshot())
 
-    private val renderBuffer = ShortArray(AudioTrackConfig.DEFAULT_BLOCK_SIZE_FRAMES)
-    private val silenceBuffer = ShortArray(AudioTrackConfig.DEFAULT_BLOCK_SIZE_FRAMES)
+    private val monoRenderBuffer = ShortArray(AudioTrackConfig.DEFAULT_BLOCK_SIZE_FRAMES)
+    private val stereoRenderBuffer = ShortArray(AudioTrackConfig.DEFAULT_BLOCK_SIZE_FRAMES * 2)
+    private val stereoSilenceBuffer = ShortArray(AudioTrackConfig.DEFAULT_BLOCK_SIZE_FRAMES * 2)
 
     @Volatile
     private var activeSink: AudioSink? = null
@@ -46,6 +53,8 @@ class AudioTrackPlayer(
 
     val isOutputGateOpen: Boolean
         get() = verifiedOutputGate.get()
+
+    val outputGateOpen: StateFlow<Boolean> = mutableOutputGateOpen.asStateFlow()
 
     val isMasterOutputEnabled: Boolean
         get() = desiredControlRef.get().masterOutputEnabled && verifiedOutputGate.get()
@@ -93,7 +102,7 @@ class AudioTrackPlayer(
             if (running.get()) return
             val sink = sinkFactory()
             activeSink = sink
-            verifiedOutputGate.set(false)
+            setOutputGateOpen(false)
             pushEffectiveControl()
             routingController.addStateListener(routingListener)
             routingController.attachRouting(sink.routing)
@@ -113,7 +122,7 @@ class AudioTrackPlayer(
         val sinkToRelease: AudioSink?
         synchronized(lifecycleLock) {
             if (!running.getAndSet(false) && activeSink == null) return
-            verifiedOutputGate.set(false)
+            setOutputGateOpen(false)
             pushEffectiveControl()
             routingController.removeStateListener(routingListener)
             routingController.detachRouting()
@@ -134,18 +143,30 @@ class AudioTrackPlayer(
     private fun runAudioLoop(sink: AudioSink) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         sink.play()
-        val blockFrames = renderBuffer.size
+        val blockFrames = monoRenderBuffer.size
+        val stereoOutput = sink.config.channelCount == 2
+        val writeShorts = if (stereoOutput) blockFrames * 2 else blockFrames
         while (running.get() && !Thread.currentThread().isInterrupted) {
             val written = if (verifiedOutputGate.get()) {
-                engine.renderBlock(renderBuffer, blockFrames)
-                sink.write(renderBuffer, 0, blockFrames)
+                engine.renderBlock(monoRenderBuffer, blockFrames)
+                if (stereoOutput) {
+                    duplicateMonoToStereo(monoRenderBuffer, stereoRenderBuffer, blockFrames)
+                    sink.write(stereoRenderBuffer, 0, writeShorts)
+                } else {
+                    sink.write(monoRenderBuffer, 0, blockFrames)
+                }
             } else {
-                sink.write(silenceBuffer, 0, blockFrames)
+                sink.write(stereoSilenceBuffer, 0, writeShorts)
             }
             if (written < 0) {
                 break
             }
         }
+    }
+
+    private fun setOutputGateOpen(open: Boolean) {
+        verifiedOutputGate.set(open)
+        mutableOutputGateOpen.value = open
     }
 
     private fun recomputeOutputGate() {
@@ -158,7 +179,7 @@ class AudioTrackPlayer(
                     routeState.verificationState == RouteVerificationState.VERIFIED_EXTERNAL
         }
         val gateOpen = !safetyMuted.get() && routeAllowed
-        verifiedOutputGate.set(gateOpen)
+        setOutputGateOpen(gateOpen)
         pushEffectiveControl()
     }
 
@@ -173,10 +194,15 @@ class AudioTrackPlayer(
             },
         )
         val sink = activeSink ?: return
-        val externalBoostActive = effectiveMaster &&
-            desired.outputBoostEnabled &&
+        val externalBoostGainMb = if (
+            effectiveMaster &&
             routingController.state.value.verificationState == RouteVerificationState.VERIFIED_EXTERNAL
-        sink.setOutputBoostGainMb(if (externalBoostActive) EXTERNAL_LOUDNESS_BOOST_MB else 0)
+        ) {
+            loudnessGainMbForMultiplier(desired.outputBoostMultiplier)
+        } else {
+            0
+        }
+        sink.setOutputBoostGainMb(externalBoostGainMb)
     }
 
     private fun releaseSinkSafely(sink: AudioSink) {
@@ -192,8 +218,30 @@ class AudioTrackPlayer(
     }
 
     companion object {
+        const val LOUDNESS_BOOST_MB_PER_X = 350f
         const val EXTERNAL_LOUDNESS_BOOST_MB = 350
         private const val AUDIO_THREAD_NAME = "ev-exhaust-audio-track"
         private const val STOP_JOIN_TIMEOUT_MS = 1_500L
+
+        fun loudnessGainMbForMultiplier(multiplier: Float): Int {
+            val sanitized = OutputBoost.sanitize(multiplier)
+            return ((sanitized - OutputBoost.MIN_MULTIPLIER) * LOUDNESS_BOOST_MB_PER_X)
+                .roundToInt()
+                .coerceIn(0, AndroidAudioTrackSink.MAX_LOUDNESS_GAIN_MB)
+        }
+
+        internal fun duplicateMonoToStereo(
+            mono: ShortArray,
+            stereoOut: ShortArray,
+            frameCount: Int,
+        ) {
+            var outIndex = 0
+            for (i in 0 until frameCount) {
+                val sample = mono[i]
+                stereoOut[outIndex] = sample
+                stereoOut[outIndex + 1] = sample
+                outIndex += 2
+            }
+        }
     }
 }

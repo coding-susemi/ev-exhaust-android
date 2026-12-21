@@ -6,13 +6,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MotionState
+import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.VolumeMode
 import com.evexhaust.android.audio.AudioOutputDevice
 import com.evexhaust.android.audio.AudioRoutingState
+import com.evexhaust.android.audio.RouteBlockCause
 import com.evexhaust.android.audio.RouteVerificationState
 import com.evexhaust.android.audio.SafetyAudioState
 import com.evexhaust.android.audio.SafetyMuteReason
+import com.evexhaust.android.audio.audioDeviceTypeDiagnosticName
 import com.evexhaust.android.service.ServiceErrorReason
 import com.evexhaust.android.service.ServiceLifecycleState
 import com.evexhaust.android.session.RideMode
@@ -36,6 +39,7 @@ data class RiderDashboardUiState(
     val gpsPermissionGranted: Boolean = false,
     val notificationPermissionDenied: Boolean = false,
     val allowPhoneSpeakerPreview: Boolean = false,
+    val audioOutputGateOpen: Boolean? = null,
     val samsungGuideExpanded: Boolean = true,
     val simulatorPanelExpanded: Boolean = true,
 ) {
@@ -100,11 +104,14 @@ data class RiderDashboardUiState(
     val activeAccentCustomHex: String?
         get() = preferences.accentCustomHex
 
+    val effectiveOutputGateOpen: Boolean
+        get() = audioOutputGateOpen ?: (!isSafetyMuted && isRouteVerifiedForCurrentMode)
+
     val isIdleEngineSoundEnabled: Boolean
         get() = preferences.idleEngineSoundEnabled
 
-    val isOutputBoostEnabled: Boolean
-        get() = preferences.outputBoostEnabled
+    val activeOutputBoostMultiplier: Float
+        get() = preferences.outputBoostMultiplier
 }
 
 @Immutable
@@ -146,7 +153,7 @@ data class PresetAndTuningSlice(
     val accentPreset: CockpitAccentPreset = ExhaustPreferences.DEFAULT_ACCENT_PRESET,
     val accentCustomHex: String? = null,
     val idleEngineSoundEnabled: Boolean = false,
-    val outputBoostEnabled: Boolean = ExhaustPreferences.DEFAULT_OUTPUT_BOOST_ENABLED,
+    val outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
     val isUserMuted: Boolean = false,
 )
 
@@ -167,7 +174,8 @@ data class AudioRoutingSlice(
     val routedDeviceName: String? = null,
     val routeVerificationState: RouteVerificationState = RouteVerificationState.PROBING_SILENT,
     val routeStatusSummary: String = "",
-    val allowUsbHeadsetAsExternal: Boolean = false,
+    val routeDiagnosticLine: String = "",
+    val allowUsbHeadsetAsExternal: Boolean = ExhaustPreferences.DEFAULT_ALLOW_USB_HEADSET,
     val samsungGuideExpanded: Boolean = true,
 )
 
@@ -213,7 +221,7 @@ fun RiderDashboardUiState.toPresetAndTuningSlice(): PresetAndTuningSlice = Prese
     accentPreset = activeAccentPreset,
     accentCustomHex = activeAccentCustomHex,
     idleEngineSoundEnabled = isIdleEngineSoundEnabled,
-    outputBoostEnabled = isOutputBoostEnabled,
+    outputBoostMultiplier = activeOutputBoostMultiplier,
     isUserMuted = telemetry.isUserMuted,
 )
 
@@ -236,6 +244,7 @@ fun RiderDashboardUiState.toAudioRoutingSlice(): AudioRoutingSlice {
         routedDeviceName = routedName,
         routeVerificationState = routingState.verificationState,
         routeStatusSummary = summary,
+        routeDiagnosticLine = routeDiagnosticLine(this),
         allowUsbHeadsetAsExternal = preferences.allowUsbHeadsetAsExternal,
         samsungGuideExpanded = samsungGuideExpanded,
     )
@@ -267,7 +276,7 @@ data class DashboardActions(
     val onSelectAccentCustomHex: (String?) -> Unit = {},
     val onToggleSimulatorPanel: () -> Unit = {},
     val onToggleIdleEngineSound: (Boolean) -> Unit = {},
-    val onToggleOutputBoost: (Boolean) -> Unit = {},
+    val onOutputBoostMultiplierChange: (Float) -> Unit = {},
 )
 
 object DashboardTestTags {
@@ -310,6 +319,7 @@ object DashboardTestTags {
 
     const val AUDIO_ROUTING_CARD = "audio_routing_card"
     const val ROUTING_STATUS_TEXT = "routing_status_text"
+    const val ROUTING_DIAGNOSTIC_TEXT = "routing_diagnostic_text"
     const val OUTPUT_SYSTEM_DEFAULT_CHIP = "output_system_default_chip"
     const val SAMSUNG_GUIDE_TOGGLE = "samsung_guide_toggle"
     const val SAMSUNG_GUIDE_CONTENT = "samsung_guide_content"
@@ -323,7 +333,8 @@ object DashboardTestTags {
     const val ACCENT_CUSTOM_HEX_FIELD = "accent_custom_hex_field"
     const val IDLE_ENGINE_SOUND_SWITCH = "idle_engine_sound_switch"
     const val OUTPUT_BOOST_CARD = "output_boost_card"
-    const val OUTPUT_BOOST_SWITCH = "output_boost_switch"
+    const val OUTPUT_BOOST_VALUE_TEXT = "output_boost_value_text"
+    const val OUTPUT_BOOST_SLIDER = "output_boost_slider"
     const val THROTTLE_VERTICAL_METER = "throttle_vertical_meter"
     const val AUDIO_OUTPUT_VERTICAL_METER = "audio_output_vertical_meter"
     const val VOLUME_MUTE_ROW = "volume_mute_row"
@@ -337,6 +348,7 @@ object DashboardTestTags {
     fun taperChipTag(mode: HighSpeedTaperMode): String = "taper_${mode.name}"
     fun outputDeviceChipTag(deviceId: Int): String = "output_device_$deviceId"
     fun accentSwatchTag(preset: CockpitAccentPreset): String = "accent_swatch_${preset.name}"
+    fun outputBoostPresetTag(multiplierInt: Int): String = "output_boost_${multiplierInt}x"
 }
 
 fun MotionState.toKoreanLabel(): String = when (this) {
@@ -380,10 +392,40 @@ fun AudioOutputDevice.toDisplayLabel(): String {
         AudioDeviceInfo.TYPE_USB_DEVICE -> "USB-C"
         AudioDeviceInfo.TYPE_USB_HEADSET -> "USB-C AUX"
         AudioDeviceInfo.TYPE_AUX_LINE -> "AUX"
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "유선 AUX"
+        AudioDeviceInfo.TYPE_WIRED_HEADSET -> "유선 헤드셋"
+        AudioDeviceInfo.TYPE_LINE_ANALOG -> "아날로그 AUX"
         else -> "외부 출력"
     }
     val name = productName.trim().ifEmpty { typeTag }
     return "$name ($typeTag)"
+}
+
+fun routeDiagnosticLine(
+    state: RiderDashboardUiState,
+): String {
+    val routing = state.routingState
+    val typeName = audioDeviceTypeDiagnosticName(routing.routedDeviceType)
+    val deviceName = routing.routedDeviceName?.trim()?.takeIf { it.isNotEmpty() }
+    val devicePart = if (deviceName != null) "$deviceName ($typeName)" else typeName
+    val verificationPart = when (routing.verificationState) {
+        RouteVerificationState.VERIFIED_EXTERNAL -> "VERIFIED_EXTERNAL"
+        RouteVerificationState.PROBING_SILENT -> "PROBING_SILENT"
+        RouteVerificationState.BLOCKED_UNVERIFIED_OR_MISMATCH ->
+            if (routing.blockCause != RouteBlockCause.NONE) {
+                "BLOCKED: ${routing.blockCause.name}"
+            } else {
+                "BLOCKED"
+            }
+    }
+    val gatePart = if (state.effectiveOutputGateOpen) "outputGateOpen=true" else "outputGateOpen=false"
+    val mutePart = if (state.isSafetyMuted) {
+        val reason = state.effectiveSafetyMuteReason
+        if (reason != SafetyMuteReason.NONE) "safetyMuted=true(${reason.name})" else "safetyMuted=true"
+    } else {
+        "safetyMuted=false"
+    }
+    return "$devicePart · $verificationPart · $gatePart · $mutePart"
 }
 
 fun routeVerificationLabel(

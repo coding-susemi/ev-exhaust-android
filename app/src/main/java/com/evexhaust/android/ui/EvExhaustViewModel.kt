@@ -7,6 +7,7 @@ import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MotionState
 import com.avas.core.telemetry.MotionTelemetry
+import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.VolumeMode
 import com.evexhaust.android.audio.AudioRoutingState
@@ -46,6 +47,7 @@ private data class CoreRuntimeSnapshot(
     val safetyState: SafetyAudioState,
     val serviceLifecycleState: ServiceLifecycleState,
     val allowPhoneSpeakerPreview: Boolean,
+    val outputGateOpen: Boolean,
 )
 
 private data class SlowTelemetryProjection(
@@ -69,6 +71,7 @@ private data class SlowRuntimeSnapshot(
     val safetyState: SafetyAudioState,
     val serviceLifecycleState: ServiceLifecycleState,
     val allowPhoneSpeakerPreview: Boolean,
+    val outputGateOpen: Boolean,
 )
 
 class EvExhaustViewModel(
@@ -103,13 +106,18 @@ class EvExhaustViewModel(
     }
 
     private val coreRuntime = combine(
-        container.telemetry,
-        container.routingState,
-        container.safetyState,
-        container.serviceLifecycleState,
-        container.allowPhoneSpeakerPreview,
-    ) { telemetry, routing, safety, lifecycle, allowPreview ->
-        CoreRuntimeSnapshot(telemetry, routing, safety, lifecycle, allowPreview)
+        combine(
+            container.telemetry,
+            container.routingState,
+            container.safetyState,
+            container.serviceLifecycleState,
+            container.allowPhoneSpeakerPreview,
+        ) { telemetry, routing, safety, lifecycle, allowPreview ->
+            CoreRuntimeSnapshot(telemetry, routing, safety, lifecycle, allowPreview, false)
+        },
+        container.outputGateOpen,
+    ) { snapshot, gateOpen ->
+        snapshot.copy(outputGateOpen = gateOpen)
     }
 
     val uiState: StateFlow<RiderDashboardUiState> = combine(
@@ -128,6 +136,7 @@ class EvExhaustViewModel(
             gpsPermissionGranted = flags.gpsPermissionGranted,
             notificationPermissionDenied = flags.notificationPermissionDenied,
             allowPhoneSpeakerPreview = runtime.allowPhoneSpeakerPreview,
+            audioOutputGateOpen = runtime.outputGateOpen,
             samsungGuideExpanded = flags.samsungGuideExpanded,
             simulatorPanelExpanded = flags.simulatorPanelExpanded,
         )
@@ -141,6 +150,7 @@ class EvExhaustViewModel(
             serviceLifecycleState = container.serviceLifecycleState.value,
             preferences = latestPreferences.value,
             allowPhoneSpeakerPreview = container.allowPhoneSpeakerPreview.value,
+            audioOutputGateOpen = container.outputGateOpen.value,
             simulatorPanelExpanded = localFlags.value.simulatorPanelExpanded,
         ),
     )
@@ -159,13 +169,18 @@ class EvExhaustViewModel(
         .distinctUntilChanged()
 
     private val slowRuntime = combine(
-        slowTelemetryFlow,
-        container.routingState,
-        container.safetyState,
-        container.serviceLifecycleState,
-        container.allowPhoneSpeakerPreview,
-    ) { slowTelemetry, routing, safety, lifecycle, allowPreview ->
-        SlowRuntimeSnapshot(slowTelemetry, routing, safety, lifecycle, allowPreview)
+        combine(
+            slowTelemetryFlow,
+            container.routingState,
+            container.safetyState,
+            container.serviceLifecycleState,
+            container.allowPhoneSpeakerPreview,
+        ) { slowTelemetry, routing, safety, lifecycle, allowPreview ->
+            SlowRuntimeSnapshot(slowTelemetry, routing, safety, lifecycle, allowPreview, false)
+        },
+        container.outputGateOpen,
+    ) { snapshot, gateOpen ->
+        snapshot.copy(outputGateOpen = gateOpen)
     }
 
     val slowShellState: StateFlow<RiderDashboardUiState> = combine(
@@ -184,6 +199,7 @@ class EvExhaustViewModel(
             gpsPermissionGranted = flags.gpsPermissionGranted,
             notificationPermissionDenied = flags.notificationPermissionDenied,
             allowPhoneSpeakerPreview = runtime.allowPhoneSpeakerPreview,
+            audioOutputGateOpen = runtime.outputGateOpen,
             samsungGuideExpanded = flags.samsungGuideExpanded,
             simulatorPanelExpanded = flags.simulatorPanelExpanded,
         )
@@ -201,6 +217,7 @@ class EvExhaustViewModel(
             gpsPermissionGranted = localFlags.value.gpsPermissionGranted,
             notificationPermissionDenied = localFlags.value.notificationPermissionDenied,
             allowPhoneSpeakerPreview = container.allowPhoneSpeakerPreview.value,
+            audioOutputGateOpen = container.outputGateOpen.value,
             samsungGuideExpanded = localFlags.value.samsungGuideExpanded,
             simulatorPanelExpanded = localFlags.value.simulatorPanelExpanded,
         ),
@@ -304,7 +321,7 @@ class EvExhaustViewModel(
 
     fun onToggleAllowUsbHeadset(allowed: Boolean) {
         updateAudioPreferences { copy(allowUsbHeadsetAsExternal = allowed) }
-        container.routingController.setAllowUsbHeadsetAsExternal(allowed)
+        container.setAllowUsbHeadsetAsExternal(allowed)
         viewModelScope.launch { container.preferencesRepository.setAllowUsbHeadsetAsExternal(allowed) }
     }
 
@@ -345,9 +362,10 @@ class EvExhaustViewModel(
         viewModelScope.launch { container.preferencesRepository.setIdleEngineSound(enabled) }
     }
 
-    fun onToggleOutputBoost(enabled: Boolean) {
-        updateAudioPreferences { copy(outputBoostEnabled = enabled) }
-        viewModelScope.launch { container.preferencesRepository.setOutputBoostEnabled(enabled) }
+    fun onOutputBoostMultiplierChange(multiplier: Float) {
+        val snapped = OutputBoost.snapToStep(multiplier)
+        updateAudioPreferences { copy(outputBoostMultiplier = snapped) }
+        viewModelScope.launch { container.preferencesRepository.setOutputBoostMultiplier(snapped) }
     }
 
     fun onPeakSpeedChange(speed: Int) {
@@ -392,7 +410,7 @@ class EvExhaustViewModel(
 
     private fun applyPreferencesToContainer(prefs: ExhaustPreferences) {
         container.updateAudioSettings(prefs.toAudioControlSettings())
-        container.routingController.setAllowUsbHeadsetAsExternal(prefs.allowUsbHeadsetAsExternal)
+        container.setAllowUsbHeadsetAsExternal(prefs.allowUsbHeadsetAsExternal)
         val savedKey = prefs.preferredDeviceKey ?: return
         val matched = container.routingController.listExternalOutputDevices().firstOrNull { device ->
             "${device.type}:${device.productName?.toString().orEmpty().trim()}" == savedKey
@@ -410,7 +428,7 @@ class EvExhaustViewModel(
             highSpeedTaperMode = highSpeedTaper,
             peakSpeedKmh = peakSpeedKmh,
             idleEngineSoundEnabled = idleEngineSoundEnabled,
-            outputBoostEnabled = outputBoostEnabled,
+            outputBoostMultiplier = outputBoostMultiplier,
         )
 
     class Factory(

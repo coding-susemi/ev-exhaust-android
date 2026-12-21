@@ -318,17 +318,27 @@ class EvExhaustDashboardScreenTest {
     }
 
     @Test
-    fun outputBoostSettingToggleDefaultsOnAndSwitchesBetween2xAnd1x() {
-        var state by mutableStateOf(RiderDashboardUiState())
-        val toggled = mutableListOf<Boolean>()
+    fun outputBoostSettingDefaultsTo2xAndSupportsQuickButtonsSliderAndRoutingDiagnostics() {
+        var state by mutableStateOf(
+            RiderDashboardUiState(
+                routingState = AudioRoutingState(
+                    routedDeviceId = 88,
+                    routedDeviceType = AudioDeviceInfo.TYPE_USB_HEADSET,
+                    routedDeviceName = "USB-C AUX DAC",
+                    verificationState = RouteVerificationState.VERIFIED_EXTERNAL,
+                ),
+                audioOutputGateOpen = true,
+            ),
+        )
+        val changed = mutableListOf<Float>()
         composeRule.setContent {
             EvExhaustTheme {
                 EvExhaustDashboardScreen(
                     state = state,
                     actions = DashboardActions(
-                        onToggleOutputBoost = { enabled ->
-                            toggled += enabled
-                            state = state.copy(preferences = state.preferences.copy(outputBoostEnabled = enabled))
+                        onOutputBoostMultiplierChange = { value ->
+                            changed += value
+                            state = state.copy(preferences = state.preferences.copy(outputBoostMultiplier = value))
                         },
                     ),
                 )
@@ -338,14 +348,34 @@ class EvExhaustDashboardScreenTest {
         composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_CARD)
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNode(
-            hasText("2× 부스트 (+6dB)") and hasAnyAncestor(hasTestTag(DashboardTestTags.OUTPUT_BOOST_CARD)),
-        ).assertIsDisplayed()
-        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_SWITCH).performClick()
-        composeRule.onNode(
-            hasText("1× 일반") and hasAnyAncestor(hasTestTag(DashboardTestTags.OUTPUT_BOOST_CARD)),
-        ).assertIsDisplayed()
-        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_SWITCH).assertIsOff()
-        assertEquals(listOf(false), toggled)
+        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_VALUE_TEXT)
+            .assertTextContains("2.0× 부스트 (+6.0dB)")
+        composeRule.onNodeWithTag(DashboardTestTags.outputBoostPresetTag(2))
+            .assertIsSelected()
+
+        composeRule.onNodeWithTag(DashboardTestTags.outputBoostPresetTag(5))
+            .performClick()
+            .assertIsSelected()
+        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_VALUE_TEXT)
+            .assertTextContains("5.0× 부스트 (+14.0dB)")
+
+        composeRule.onNodeWithTag(DashboardTestTags.outputBoostPresetTag(1))
+            .performClick()
+            .assertIsSelected()
+        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_VALUE_TEXT)
+            .assertTextContains("1.0× 일반")
+
+        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_SLIDER)
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(3.5f)) }
+        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_VALUE_TEXT)
+            .assertTextContains("3.5× 부스트 (+10.9dB)")
+        assertEquals(listOf(5.0f, 1.0f, 3.5f), changed)
+
+        composeRule.onNodeWithTag(DashboardTestTags.ROUTING_DIAGNOSTIC_TEXT)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("USB_HEADSET", substring = true)
+            .assertTextContains("VERIFIED_EXTERNAL", substring = true)
+            .assertTextContains("outputGateOpen=true", substring = true)
     }
 }

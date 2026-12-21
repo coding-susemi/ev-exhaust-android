@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
+import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.VolumeMode
 import kotlinx.coroutines.flow.Flow
@@ -39,16 +40,16 @@ data class ExhaustPreferences(
     val highSpeedTaper: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
     val preferredDeviceKey: String? = null,
     val samsungGuideDismissed: Boolean = false,
-    val allowUsbHeadsetAsExternal: Boolean = false,
+    val allowUsbHeadsetAsExternal: Boolean = DEFAULT_ALLOW_USB_HEADSET,
     val accentPreset: CockpitAccentPreset = DEFAULT_ACCENT_PRESET,
     val accentCustomHex: String? = null,
     val idleEngineSoundEnabled: Boolean = false,
     val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
-    val outputBoostEnabled: Boolean = DEFAULT_OUTPUT_BOOST_ENABLED,
+    val outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
 ) {
     companion object {
         const val DEFAULT_USER_VOLUME = 0.8f
-        const val DEFAULT_OUTPUT_BOOST_ENABLED = true
+        const val DEFAULT_ALLOW_USB_HEADSET = true
         val DEFAULT_ACCENT_PRESET = CockpitAccentPreset.NEON_GREEN
     }
 }
@@ -142,9 +143,11 @@ class ExhaustPreferencesRepository(
         }
     }
 
-    suspend fun setOutputBoostEnabled(enabled: Boolean) {
+    suspend fun setOutputBoostMultiplier(multiplier: Float) {
+        val sanitized = OutputBoost.sanitize(multiplier)
         dataStore.edit { prefs ->
-            prefs[Keys.OUTPUT_BOOST_ENABLED] = enabled
+            prefs[Keys.OUTPUT_BOOST_MULTIPLIER] = sanitized
+            prefs.remove(Keys.OUTPUT_BOOST_ENABLED)
         }
     }
 
@@ -160,11 +163,18 @@ class ExhaustPreferencesRepository(
         val taper = parseEnum(this[Keys.HIGH_SPEED_TAPER], HighSpeedTaperMode.GENTLE_PLATEAU)
         val deviceKey = this[Keys.PREFERRED_DEVICE_KEY]?.trim()?.takeIf { it.isNotEmpty() }
         val dismissed = this[Keys.SAMSUNG_GUIDE_DISMISSED] ?: false
-        val allowUsbHeadset = this[Keys.ALLOW_USB_HEADSET_AS_EXTERNAL] ?: false
+        val allowUsbHeadset = this[Keys.ALLOW_USB_HEADSET_AS_EXTERNAL] ?: ExhaustPreferences.DEFAULT_ALLOW_USB_HEADSET
         val accentPreset = parseEnum(this[Keys.ACCENT_PRESET], ExhaustPreferences.DEFAULT_ACCENT_PRESET)
         val accentCustomHex = sanitizeCustomHex(this[Keys.ACCENT_CUSTOM_HEX])
         val idleEngineSoundEnabled = this[Keys.IDLE_ENGINE_SOUND_ENABLED] ?: false
-        val outputBoostEnabled = this[Keys.OUTPUT_BOOST_ENABLED] ?: ExhaustPreferences.DEFAULT_OUTPUT_BOOST_ENABLED
+        val rawMultiplier = this[Keys.OUTPUT_BOOST_MULTIPLIER]
+        val legacyBoostEnabled = this[Keys.OUTPUT_BOOST_ENABLED]
+        val outputBoostMultiplier = when {
+            rawMultiplier != null && rawMultiplier.isFinite() -> OutputBoost.sanitize(rawMultiplier)
+            legacyBoostEnabled != null ->
+                if (legacyBoostEnabled) OutputBoost.DEFAULT_MULTIPLIER else OutputBoost.MIN_MULTIPLIER
+            else -> OutputBoost.DEFAULT_MULTIPLIER
+        }
 
         return ExhaustPreferences(
             preset = preset,
@@ -178,7 +188,7 @@ class ExhaustPreferencesRepository(
             accentCustomHex = accentCustomHex,
             idleEngineSoundEnabled = idleEngineSoundEnabled,
             peakSpeedKmh = this[Keys.PEAK_SPEED_KMH]?.takeIf { it in SoundPeak.rangeKmh } ?: SoundPeak.DEFAULT_KMH,
-            outputBoostEnabled = outputBoostEnabled,
+            outputBoostMultiplier = outputBoostMultiplier,
         )
     }
 
@@ -195,6 +205,7 @@ class ExhaustPreferencesRepository(
         val ACCENT_CUSTOM_HEX = stringPreferencesKey("cockpit_accent_custom_hex")
         val IDLE_ENGINE_SOUND_ENABLED = booleanPreferencesKey("idle_engine_sound_enabled")
         val OUTPUT_BOOST_ENABLED = booleanPreferencesKey("output_boost_enabled")
+        val OUTPUT_BOOST_MULTIPLIER = floatPreferencesKey("output_boost_multiplier")
     }
 
     companion object {

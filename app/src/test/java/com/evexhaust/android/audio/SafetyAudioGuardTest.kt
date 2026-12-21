@@ -154,6 +154,69 @@ class SafetyAudioGuardTest {
     }
 
     @Test
+    fun unverifiedAndBtDisconnectedAutoClearWhenNewAuxVerifiedButNeverDuringPhoneCall() {
+        val builtInSpeaker = createTestAudioDevice(801, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Phone Speaker")
+        val btSpeaker = createTestAudioDevice(802, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Car BT")
+        val usbAux = createTestAudioDevice(803, AudioDeviceInfo.TYPE_USB_HEADSET, "USB-C AUX")
+        val wiredAux = createTestAudioDevice(804, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, "3.5mm AUX")
+        shadowOf(audioManager).setOutputDevices(listOf(builtInSpeaker, btSpeaker, usbAux, wiredAux))
+
+        routingController.start()
+        guard.start()
+        player.start()
+
+        // 1. Built-in speaker latches UNVERIFIED_OR_MISMATCHED_ROUTE.
+        sink.fakeRouting.emitRoutingChanged(builtInSpeaker)
+        assertTrue(guard.isSafetyMuted)
+        assertEquals(SafetyMuteReason.UNVERIFIED_OR_MISMATCHED_ROUTE, guard.muteReason)
+        assertFalse(player.isOutputGateOpen)
+
+        // Switching to verified USB-C AUX auto-clears UNVERIFIED_OR_MISMATCHED_ROUTE.
+        sink.fakeRouting.emitRoutingChanged(usbAux)
+        assertFalse(guard.isSafetyMuted)
+        assertEquals(SafetyMuteReason.NONE, guard.muteReason)
+        assertTrue(player.isOutputGateOpen)
+        assertTrue(player.isMasterOutputEnabled)
+        assertTrue(sink.permitAndAwaitWrites(4).any { block -> block.any { it != 0.toShort() } })
+
+        // 2. Active BT disconnects -> latches BT_DISCONNECTED; switching to NEW AUX device auto-clears.
+        sink.fakeRouting.emitRoutingChanged(btSpeaker)
+        shadowOf(audioManager).removeOutputDevice(btSpeaker, true)
+        assertTrue(guard.isSafetyMuted)
+        assertEquals(SafetyMuteReason.BT_DISCONNECTED, guard.muteReason)
+        assertFalse(player.isOutputGateOpen)
+
+        sink.fakeRouting.emitRoutingChanged(wiredAux)
+        assertFalse(guard.isSafetyMuted)
+        assertEquals(SafetyMuteReason.NONE, guard.muteReason)
+        assertTrue(player.isOutputGateOpen)
+
+        // 3. During PHONE_CALL, neither AUX routing nor clearNonCallLatchIfRouteReady may clear the latch.
+        audioManager.mode = AudioManager.MODE_IN_CALL
+        assertTrue(guard.isSafetyMuted)
+        assertEquals(SafetyMuteReason.PHONE_CALL, guard.muteReason)
+        assertFalse(player.isOutputGateOpen)
+
+        sink.fakeRouting.emitRoutingChanged(usbAux)
+        assertFalse(guard.clearNonCallLatchIfRouteReady())
+        assertTrue(guard.isSafetyMuted)
+        assertEquals(SafetyMuteReason.PHONE_CALL, guard.muteReason)
+        assertFalse(player.isOutputGateOpen)
+
+        // Even after call ends, PHONE_CALL still requires explicit requestResume(), not auto-clear.
+        audioManager.mode = AudioManager.MODE_NORMAL
+        sink.fakeRouting.emitRoutingChanged(wiredAux)
+        assertFalse(guard.clearNonCallLatchIfRouteReady())
+        assertTrue(guard.isSafetyMuted)
+        assertEquals(SafetyMuteReason.PHONE_CALL, guard.muteReason)
+        assertFalse(player.isOutputGateOpen)
+
+        assertTrue(guard.requestResume())
+        assertFalse(guard.isSafetyMuted)
+        assertTrue(player.isOutputGateOpen)
+    }
+
+    @Test
     fun stopUnregistersNoisyReceiverAndModeListenerCleanlyAndIsIdempotent() {
         val app = RuntimeEnvironment.getApplication()
         routingController.start()

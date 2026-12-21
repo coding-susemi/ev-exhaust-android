@@ -1,7 +1,9 @@
 package com.evexhaust.android.storage
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.avas.core.telemetry.ExhaustPreset
@@ -47,12 +49,13 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(HighSpeedTaperMode.GENTLE_PLATEAU, loaded.highSpeedTaper)
             assertNull(loaded.preferredDeviceKey)
             assertFalse(loaded.samsungGuideDismissed)
+            assertTrue(loaded.allowUsbHeadsetAsExternal)
             assertEquals(ExhaustPreferences().accentPreset, loaded.accentPreset)
             assertEquals(CockpitAccentPreset.NEON_GREEN, loaded.accentPreset)
             assertNull(loaded.accentCustomHex)
             assertFalse(loaded.idleEngineSoundEnabled)
             assertEquals(60, loaded.peakSpeedKmh)
-            assertTrue(loaded.outputBoostEnabled)
+            assertEquals(2.0f, loaded.outputBoostMultiplier, 0.0001f)
         } finally {
             scope.cancel()
         }
@@ -74,10 +77,11 @@ class ExhaustPreferencesRepositoryTest {
             writerRepo.setHighSpeedTaper(HighSpeedTaperMode.STANDARD_TAPER)
             writerRepo.setPreferredDeviceKey("8:JBL Flip 6")
             writerRepo.setSamsungGuideDismissed(true)
+            writerRepo.setAllowUsbHeadsetAsExternal(false)
             writerRepo.setAccentPreset(CockpitAccentPreset.CUSTOM)
             writerRepo.setAccentCustomHex(" #ff00aa ")
             writerRepo.setIdleEngineSound(true)
-            writerRepo.setOutputBoostEnabled(false)
+            writerRepo.setOutputBoostMultiplier(3.5f)
 
             val written = writerRepo.preferences.first()
             assertEquals(ExhaustPreset.SF_HYPER_ION, written.preset)
@@ -86,10 +90,11 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(HighSpeedTaperMode.STANDARD_TAPER, written.highSpeedTaper)
             assertEquals("8:JBL Flip 6", written.preferredDeviceKey)
             assertTrue(written.samsungGuideDismissed)
+            assertFalse(written.allowUsbHeadsetAsExternal)
             assertEquals(CockpitAccentPreset.CUSTOM, written.accentPreset)
             assertEquals("#FF00AA", written.accentCustomHex)
             assertTrue(written.idleEngineSoundEnabled)
-            assertFalse(written.outputBoostEnabled)
+            assertEquals(3.5f, written.outputBoostMultiplier, 0.0001f)
         } finally {
             writerScope.cancel()
         }
@@ -107,10 +112,11 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(HighSpeedTaperMode.STANDARD_TAPER, reloaded.highSpeedTaper)
             assertEquals("8:JBL Flip 6", reloaded.preferredDeviceKey)
             assertTrue(reloaded.samsungGuideDismissed)
+            assertFalse(reloaded.allowUsbHeadsetAsExternal)
             assertEquals(CockpitAccentPreset.CUSTOM, reloaded.accentPreset)
             assertEquals("#FF00AA", reloaded.accentCustomHex)
             assertTrue(reloaded.idleEngineSoundEnabled)
-            assertFalse(reloaded.outputBoostEnabled)
+            assertEquals(3.5f, reloaded.outputBoostMultiplier, 0.0001f)
         } finally {
             readerScope.cancel()
         }
@@ -132,6 +138,31 @@ class ExhaustPreferencesRepositoryTest {
 
             repository.setUserVolume(Float.NaN)
             assertEquals(ExhaustPreferences.DEFAULT_USER_VOLUME, repository.preferences.first().userVolume, 0.0001f)
+
+            repository.setOutputBoostMultiplier(0.2f)
+            assertEquals(1.0f, repository.preferences.first().outputBoostMultiplier, 0.0001f)
+            repository.setOutputBoostMultiplier(9.5f)
+            assertEquals(5.0f, repository.preferences.first().outputBoostMultiplier, 0.0001f)
+            repository.setOutputBoostMultiplier(Float.NaN)
+            assertEquals(2.0f, repository.preferences.first().outputBoostMultiplier, 0.0001f)
+
+            // Legacy output_boost_enabled migration compatibility: false -> 1.0f, true -> 2.0f.
+            store.edit { raw ->
+                raw.remove(floatPreferencesKey("output_boost_multiplier"))
+                raw[booleanPreferencesKey("output_boost_enabled")] = false
+            }
+            assertEquals(1.0f, repository.preferences.first().outputBoostMultiplier, 0.0001f)
+
+            store.edit { raw ->
+                raw.remove(floatPreferencesKey("output_boost_multiplier"))
+                raw[booleanPreferencesKey("output_boost_enabled")] = true
+            }
+            assertEquals(2.0f, repository.preferences.first().outputBoostMultiplier, 0.0001f)
+
+            store.edit { raw ->
+                raw[floatPreferencesKey("output_boost_multiplier")] = 4.5f
+            }
+            assertEquals(4.5f, repository.preferences.first().outputBoostMultiplier, 0.0001f)
 
             repository.setPreferredDeviceKey("8:Helmet Speaker")
             assertEquals("8:Helmet Speaker", repository.preferences.first().preferredDeviceKey)
@@ -220,13 +251,15 @@ class ExhaustPreferencesRepositoryTest {
     }
 
     @Test
-    fun allowUsbHeadsetAsExternalDefaultsFalseAndRoundTrips() = runBlocking {
+    fun allowUsbHeadsetAsExternalDefaultsTrueAndRoundTrips() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val file = tempFolder.newFile("usb_headset_prefs.preferences_pb")
             val store = PreferenceDataStoreFactory.create(scope = scope) { file }
             val repository = ExhaustPreferencesRepository(store)
 
+            assertEquals(true, repository.preferences.first().allowUsbHeadsetAsExternal)
+            repository.setAllowUsbHeadsetAsExternal(false)
             assertEquals(false, repository.preferences.first().allowUsbHeadsetAsExternal)
             repository.setAllowUsbHeadsetAsExternal(true)
             assertEquals(true, repository.preferences.first().allowUsbHeadsetAsExternal)

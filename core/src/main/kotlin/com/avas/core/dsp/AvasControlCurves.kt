@@ -1,6 +1,7 @@
 package com.avas.core.dsp
 
 import com.avas.core.telemetry.HighSpeedTaperMode
+import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.SynthConfig
 import com.avas.core.telemetry.SynthControlSnapshot
 import kotlin.math.PI
@@ -20,6 +21,9 @@ internal object AvasControlCurves {
     const val MAKEUP_DRIVE_NORMAL = 1.0f
     const val SOFT_SAT_KNEE = 0.80
     const val SOFT_SAT_CEILING = 1.46
+    const val HIGH_BOOST_KNEE = 0.72
+    const val HIGH_BOOST_CEILING = 0.955
+    const val HIGH_BOOST_BLEND_SPAN = 0.5f
     private const val MAX_SAFE_SPEED_KMH = 120f
 
     fun raisedCosine(progress: Double): Double =
@@ -75,8 +79,11 @@ internal object AvasControlCurves {
         return flushSubnormal(signed.toFloat())
     }
 
+    fun boostDriveForMultiplier(multiplier: Float): Float =
+        OutputBoost.sanitize(multiplier)
+
     fun initialBoostDrive(config: SynthConfig): Float =
-        if (config.outputBoostEnabled) MAKEUP_DRIVE_BOOST else MAKEUP_DRIVE_NORMAL
+        boostDriveForMultiplier(config.outputBoostMultiplier)
 
     fun sanitizeUnit(value: Float): Float =
         if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
@@ -89,11 +96,13 @@ internal object AvasControlCurves {
         val cleanLoad = sanitizeUnit(snapshot.throttleLoad)
         val cleanOverrun = sanitizeUnit(snapshot.decelOverrun)
         val cleanVol = sanitizeUnit(snapshot.userVolume)
+        val cleanBoost = OutputBoost.sanitize(snapshot.outputBoostMultiplier)
         if (
             cleanSpeed == snapshot.speedKmh &&
             cleanLoad == snapshot.throttleLoad &&
             cleanOverrun == snapshot.decelOverrun &&
-            cleanVol == snapshot.userVolume
+            cleanVol == snapshot.userVolume &&
+            cleanBoost == snapshot.outputBoostMultiplier
         ) {
             return snapshot
         }
@@ -102,6 +111,7 @@ internal object AvasControlCurves {
             throttleLoad = cleanLoad,
             decelOverrun = cleanOverrun,
             userVolume = cleanVol,
+            outputBoostMultiplier = cleanBoost,
         )
     }
 

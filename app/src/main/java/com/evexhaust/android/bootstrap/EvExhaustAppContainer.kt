@@ -89,6 +89,7 @@ class EvExhaustAppContainer(
     val safetyState: StateFlow<SafetyAudioState> = safetyAudioGuard.state
     val serviceLifecycleState: StateFlow<ServiceLifecycleState> = foregroundServiceGate.lifecycleState
     val allowPhoneSpeakerPreview: StateFlow<Boolean> = mutableAllowPhoneSpeakerPreview.asStateFlow()
+    val outputGateOpen: StateFlow<Boolean> = audioTrackPlayer.outputGateOpen
 
     private val routingListener: (AudioRoutingState) -> Unit = { syncAudioPipeline() }
     private val safetyListener: (SafetyAudioState) -> Unit = { syncAudioPipeline() }
@@ -161,8 +162,17 @@ class EvExhaustAppContainer(
         syncPlayerControlFromCoordinator()
     }
 
+    fun setAllowUsbHeadsetAsExternal(allowed: Boolean) = synchronized(controlLock) {
+        routingController.setAllowUsbHeadsetAsExternal(allowed)
+        if (allowed) {
+            safetyAudioGuard.clearNonCallLatchIfRouteReady()
+        }
+        syncAudioPipeline()
+    }
+
     fun selectPreferredOutputDevice(device: AudioDeviceInfo?): Boolean = synchronized(controlLock) {
         val applied = routingController.setPreferredDevice(device)
+        safetyAudioGuard.clearNonCallLatchIfRouteReady()
         syncAudioPipeline()
         applied
     }

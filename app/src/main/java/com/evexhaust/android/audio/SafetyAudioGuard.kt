@@ -40,6 +40,8 @@ class SafetyAudioGuard(
 
     private var started = false
     private var modeChangedListener: AudioManager.OnModeChangedListener? = null
+    private var lastVerifiedExternalDeviceId: Int? = null
+    private var latchedBtDisconnectedDeviceId: Int? = null
 
     val state: StateFlow<SafetyAudioState> = mutableState.asStateFlow()
 
@@ -121,6 +123,24 @@ class SafetyAudioGuard(
                 currentRoute.verificationState == RouteVerificationState.VERIFIED_EXTERNAL)
     }
 
+    fun clearNonCallLatchIfRouteReady(): Boolean {
+        if (isCallAudioMode(audioManager.mode)) {
+            latchMute(SafetyMuteReason.PHONE_CALL, overwriteExisting = true)
+            return false
+        }
+        val current = mutableState.value
+        if (!current.isSafetyMuted) return true
+        if (current.reason == SafetyMuteReason.PHONE_CALL) return false
+        val currentRoute = routingController.state.value
+        val routeReady = !externalRouteRequiredProvider() ||
+            currentRoute.verificationState == RouteVerificationState.VERIFIED_EXTERNAL ||
+            currentRoute.verificationState == RouteVerificationState.PROBING_SILENT
+        if (routeReady) {
+            clearLatch()
+        }
+        return routeReady
+    }
+
     internal fun reevaluateCurrentRoute() {
         handleRoutingState(routingController.state.value)
     }
@@ -144,8 +164,35 @@ class SafetyAudioGuard(
 
     private fun handleRoutingState(routeState: AudioRoutingState) {
         when (routeState.verificationState) {
-            RouteVerificationState.PROBING_SILENT,
-            RouteVerificationState.VERIFIED_EXTERNAL -> Unit
+            RouteVerificationState.PROBING_SILENT -> Unit
+            RouteVerificationState.VERIFIED_EXTERNAL -> {
+                if (isCallAudioMode(audioManager.mode)) {
+                    latchMute(SafetyMuteReason.PHONE_CALL, overwriteExisting = true)
+                    return
+                }
+                val routedId = routeState.routedDeviceId
+                val shouldAutoClear = synchronized(stateLock) {
+                    val current = mutableState.value
+                    val canClear = when {
+                        !current.isSafetyMuted -> false
+                        current.reason == SafetyMuteReason.PHONE_CALL -> false
+                        current.reason == SafetyMuteReason.UNVERIFIED_OR_MISMATCHED_ROUTE -> true
+                        current.reason == SafetyMuteReason.BT_DISCONNECTED ->
+                            routedId != null && routedId != latchedBtDisconnectedDeviceId
+                        else -> false
+                    }
+                    if (routedId != null) {
+                        lastVerifiedExternalDeviceId = routedId
+                    }
+                    if (canClear) {
+                        latchedBtDisconnectedDeviceId = null
+                    }
+                    canClear
+                }
+                if (shouldAutoClear) {
+                    clearLatch()
+                }
+            }
             RouteVerificationState.BLOCKED_UNVERIFIED_OR_MISMATCH -> {
                 when (routeState.blockCause) {
                     RouteBlockCause.EXTERNAL_DEVICE_REMOVED ->
@@ -166,13 +213,22 @@ class SafetyAudioGuard(
             if (current.isSafetyMuted && !overwriteExisting) {
                 current
             } else {
+                if (reason == SafetyMuteReason.BT_DISCONNECTED) {
+                    latchedBtDisconnectedDeviceId =
+                        lastVerifiedExternalDeviceId ?: routingController.state.value.routedDeviceId
+                } else {
+                    latchedBtDisconnectedDeviceId = null
+                }
                 SafetyAudioState(isSafetyMuted = true, reason = reason)
             }
         }
     }
 
     private fun clearLatch() {
-        updateState { SafetyAudioState(isSafetyMuted = false, reason = SafetyMuteReason.NONE) }
+        updateState {
+            latchedBtDisconnectedDeviceId = null
+            SafetyAudioState(isSafetyMuted = false, reason = SafetyMuteReason.NONE)
+        }
     }
 
     private fun updateState(transform: (SafetyAudioState) -> SafetyAudioState) {

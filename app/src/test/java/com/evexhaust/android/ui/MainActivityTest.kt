@@ -171,7 +171,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun mainActivityUsbHeadsetToggleClickEnablesExternalOutputChip() {
+    fun mainActivityUsbHeadsetEnabledByDefaultAndToggleControlsExternalOutputChip() {
         val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val usbHeadset = createTestAudioDevice(45, AudioDeviceInfo.TYPE_USB_HEADSET, "USB-C AUX")
         shadowOf(audioManager).setOutputDevices(listOf(usbHeadset))
@@ -179,11 +179,25 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
-            composeRule.onNodeWithTag(DashboardTestTags.outputDeviceChipTag(45)).assertDoesNotExist()
+            composeRule.onNodeWithTag(DashboardTestTags.USB_HEADSET_TOGGLE_SWITCH)
+                .performScrollTo()
+                .assertIsOn()
+            composeRule.onNodeWithTag(DashboardTestTags.outputDeviceChipTag(45))
+                .performScrollTo()
+                .assertIsDisplayed()
+
+            composeRule.onNodeWithTag(DashboardTestTags.USB_HEADSET_TOGGLE_SWITCH)
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
 
             composeRule.onNodeWithTag(DashboardTestTags.USB_HEADSET_TOGGLE_SWITCH)
                 .performScrollTo()
                 .assertIsOff()
+            composeRule.onNodeWithTag(DashboardTestTags.outputDeviceChipTag(45)).assertDoesNotExist()
+
+            composeRule.onNodeWithTag(DashboardTestTags.USB_HEADSET_TOGGLE_SWITCH)
+                .performScrollTo()
                 .performClick()
             composeRule.waitForIdle()
 

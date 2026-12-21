@@ -1,10 +1,29 @@
 package com.avas.core.telemetry
 
+import kotlin.math.round
+
 object SoundPeak {
     const val DEFAULT_KMH = 60
     const val CAP_KMH = 80
     // Keep the knee clear of takeoff and reserve at least 5 km/h for the plateau.
     val rangeKmh = 20..(CAP_KMH - 5)
+}
+
+object OutputBoost {
+    const val MIN_MULTIPLIER = 1.0f
+    const val MAX_MULTIPLIER = 5.0f
+    const val DEFAULT_MULTIPLIER = 2.0f
+    const val STEP_MULTIPLIER = 0.5f
+    val QUICK_PRESETS = listOf(1.0f, 2.0f, 3.0f, 4.0f, 5.0f)
+
+    fun sanitize(value: Float): Float =
+        if (value.isFinite()) value.coerceIn(MIN_MULTIPLIER, MAX_MULTIPLIER) else DEFAULT_MULTIPLIER
+
+    fun snapToStep(value: Float): Float {
+        val clamped = sanitize(value)
+        return (round(clamped / STEP_MULTIPLIER) * STEP_MULTIPLIER)
+            .coerceIn(MIN_MULTIPLIER, MAX_MULTIPLIER)
+    }
 }
 
 enum class ExhaustPreset {
@@ -35,7 +54,7 @@ data class SynthConfig(
     val volumeMode: VolumeMode = VolumeMode.DAY,
     val userVolume: Float = 0.8f,
     val highSpeedTaperMode: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
-    val outputBoostEnabled: Boolean = true,
+    val outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
 )
 
 data class SynthControlSnapshot(
@@ -50,5 +69,5 @@ data class SynthControlSnapshot(
     val masterOutputEnabled: Boolean = false,
     val idleEngineSoundEnabled: Boolean = false,
     val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
-    val outputBoostEnabled: Boolean = true,
+    val outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
 )

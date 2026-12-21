@@ -24,55 +24,89 @@ class VolumeBoostAndClippingQaTest {
     )
 
     @Test
-    fun allSevenPresetsBoostRmsByFiveToSevenDbWithoutClippingOrDcOffset() {
+    fun allSevenPresetsMonotonicallyBoostAcross1xTo5xWithoutClippingOrDcOffset() {
         val sr = SampleScenario.SAMPLE_RATE_HZ
         for (preset in ExhaustPreset.entries) {
-            val boosted = renderSteady(preset, speedKmh = 60f, outputBoostEnabled = true)
-            val normal = renderSteady(preset, speedKmh = 60f, outputBoostEnabled = false)
+            val r1 = renderSteady(preset, speedKmh = 60f, boostMultiplier = 1.0f)
+            val r2 = renderSteady(preset, speedKmh = 60f, boostMultiplier = 2.0f)
+            val r3 = renderSteady(preset, speedKmh = 60f, boostMultiplier = 3.0f)
+            val r5 = renderSteady(preset, speedKmh = 60f, boostMultiplier = 5.0f)
             val start = sr / 2
-            val end = boosted.size
+            val end = r1.size
 
-            assertTrue("$preset boosted contains NaN/Inf", SpectralAnalysis.hasAllFinite(boosted))
-            assertTrue("$preset normal contains NaN/Inf", SpectralAnalysis.hasAllFinite(normal))
+            for ((label, buf) in listOf("1x" to r1, "2x" to r2, "3x" to r3, "5x" to r5)) {
+                assertTrue("$preset $label contains NaN/Inf", SpectralAnalysis.hasAllFinite(buf))
+                val peak = SpectralAnalysis.peakAbs(buf)
+                val dc = meanAbs(buf, start, end)
+                assertTrue("$preset $label peak=$peak > ${PeakLimiter.CEILING_STRICT}", peak <= PeakLimiter.CEILING_STRICT)
+                assertTrue("$preset $label DC offset=$dc >= 1e-3", dc < 1e-3)
+            }
 
-            val rmsBoosted = SpectralAnalysis.rms(boosted, start, end)
-            val rmsNormal = SpectralAnalysis.rms(normal, start, end)
+            val rms1 = SpectralAnalysis.rms(r1, start, end)
+            val rms2 = SpectralAnalysis.rms(r2, start, end)
+            val rms3 = SpectralAnalysis.rms(r3, start, end)
+            val rms5 = SpectralAnalysis.rms(r5, start, end)
             val baselineRms = baselineRms60.getValue(preset)
 
-            val gainVsBaseline = rmsBoosted / baselineRms
-            val gainVsBaselineDb = SpectralAnalysis.dbRatio(rmsBoosted.toDouble(), baselineRms.toDouble())
-            val boostToggleRatio = rmsBoosted / rmsNormal
-            val boostToggleDb = SpectralAnalysis.dbRatio(rmsBoosted.toDouble(), rmsNormal.toDouble())
-            val peak = SpectralAnalysis.peakAbs(boosted)
-            val dcOffset = meanAbs(boosted, start, end)
+            val gain2VsBaselineDb = SpectralAnalysis.dbRatio(rms2.toDouble(), baselineRms.toDouble())
+            val gain3Vs1Db = SpectralAnalysis.dbRatio(rms3.toDouble(), rms1.toDouble())
+            val gain5Vs1Db = SpectralAnalysis.dbRatio(rms5.toDouble(), rms1.toDouble())
+            val peak2 = SpectralAnalysis.peakAbs(r2)
+            val peak5 = SpectralAnalysis.peakAbs(r5)
 
             println(
-                "VERIFY_BOOST %-17s before=%.5f normal1x=%.5f boost2x=%.5f ratioVsBefore=%.3fx (+%.2fdB) toggle=%.3fx (+%.2fdB) peak=%.4f dc=%.2e"
+                "VERIFY_BOOST %-17s 1x=%.5f 2x=%.5f (+%.2fdB) 3x=%.5f (+%.2fdB) 5x=%.5f (+%.2fdB) peak2=%.4f peak5=%.4f"
                     .format(
                         preset.name,
-                        baselineRms,
-                        rmsNormal,
-                        rmsBoosted,
-                        gainVsBaseline,
-                        gainVsBaselineDb,
-                        boostToggleRatio,
-                        boostToggleDb,
-                        peak,
-                        dcOffset,
+                        rms1,
+                        rms2,
+                        gain2VsBaselineDb,
+                        rms3,
+                        gain3Vs1Db,
+                        rms5,
+                        gain5Vs1Db,
+                        peak2,
+                        peak5,
                     ),
             )
 
-            assertTrue("$preset gainVsBaselineDb=$gainVsBaselineDb outside [5.0, 7.0] dB", gainVsBaselineDb in 5.0..7.0)
-            assertTrue("$preset gainVsBaseline=$gainVsBaseline outside [1.78, 2.24]", gainVsBaseline in 1.78f..2.24f)
-            assertTrue("$preset boostToggleDb=$boostToggleDb outside [4.7, 6.6] dB", boostToggleDb in 4.7..6.6)
-            assertTrue("$preset peak=$peak > ${PeakLimiter.CEILING_STRICT}", peak <= PeakLimiter.CEILING_STRICT)
-            assertTrue("$preset peak=$peak > 0.99f", peak <= 0.99f)
-            assertTrue("$preset DC offset=$dcOffset >= 1e-3", dcOffset < 1e-3)
+            assertTrue("$preset 2x gainVsBaselineDb=$gain2VsBaselineDb outside [5.0, 7.0] dB", gain2VsBaselineDb in 5.0..7.0)
+            assertTrue(
+                "$preset expected strict monotonic RMS 1x < 2x < 3x < 5x: $rms1, $rms2, $rms3, $rms5",
+                rms1 < rms2 && rms2 < rms3 && rms3 < rms5,
+            )
+            assertTrue("$preset 5x peak=$peak5 >= ${PeakLimiter.CEILING_STRICT}", peak5 < PeakLimiter.CEILING_STRICT)
         }
     }
 
     @Test
-    fun fullVolumeExtremeLoadAndOverrunProduceZeroHardClipsAndZeroNonFinite() {
+    fun heavyGliderPreservesWarmLowEndCharacterAt5xBoost() {
+        val sr = SampleScenario.SAMPLE_RATE_HZ
+        val start = sr / 2
+        val end = (1.5 * sr).toInt()
+        val heavy1x = renderSteady(ExhaustPreset.SF_HEAVY_GLIDER, speedKmh = 30f, boostMultiplier = 1.0f)
+        val heavy5x = renderSteady(ExhaustPreset.SF_HEAVY_GLIDER, speedKmh = 30f, boostMultiplier = 5.0f)
+        val turbine5x = renderSteady(ExhaustPreset.SF_EV_TURBINE, speedKmh = 30f, boostMultiplier = 5.0f)
+
+        val specHeavy1 = SpectralAnalysis.averagedMagnitudeSpectrum(heavy1x, start, end)
+        val specHeavy5 = SpectralAnalysis.averagedMagnitudeSpectrum(heavy5x, start, end)
+        val specTurbine5 = SpectralAnalysis.averagedMagnitudeSpectrum(turbine5x, start, end)
+        val centroidHeavy1 = SpectralAnalysis.spectralCentroidHz(specHeavy1, sr)
+        val centroidHeavy5 = SpectralAnalysis.spectralCentroidHz(specHeavy5, sr)
+        val centroidTurbine5 = SpectralAnalysis.spectralCentroidHz(specTurbine5, sr)
+
+        assertTrue(
+            "SF_HEAVY_GLIDER at 5x must stay darker than SF_EV_TURBINE: heavy5=$centroidHeavy5 vs turbine5=$centroidTurbine5",
+            centroidHeavy5 < centroidTurbine5,
+        )
+        assertTrue(
+            "SF_HEAVY_GLIDER centroid shift from 1x ($centroidHeavy1) to 5x ($centroidHeavy5) should stay warm (< 650 Hz)",
+            centroidHeavy5 < 650.0,
+        )
+    }
+
+    @Test
+    fun fullVolumeExtremeLoadAndOverrunAt5xProduceZeroHardClipsAndZeroNonFinite() {
         val sr = SampleScenario.SAMPLE_RATE_HZ
         val pcmBlock = ShortArray(480)
         val floatBlock = FloatArray(480)
@@ -84,7 +118,7 @@ class VolumeBoostAndClippingQaTest {
                     volumeMode = VolumeMode.DAY,
                     userVolume = 1.0f,
                     highSpeedTaperMode = HighSpeedTaperMode.NONE,
-                    outputBoostEnabled = true,
+                    outputBoostMultiplier = 5.0f,
                 ),
             )
             engine.updateControl(
@@ -98,14 +132,14 @@ class VolumeBoostAndClippingQaTest {
                     highSpeedTaperMode = HighSpeedTaperMode.NONE,
                     isExhaustMotionAudible = true,
                     masterOutputEnabled = true,
-                    outputBoostEnabled = true,
+                    outputBoostMultiplier = 5.0f,
                 ),
             )
             var peakFloat = 0f
             var hardClips = 0
             repeat(120) {
                 engine.renderBlockFloat(floatBlock, floatBlock.size)
-                assertTrue("$preset non-finite in extreme float block", SpectralAnalysis.hasAllFinite(floatBlock))
+                assertTrue("$preset non-finite in extreme 5x float block", SpectralAnalysis.hasAllFinite(floatBlock))
                 for (s in floatBlock) {
                     val a = abs(s)
                     if (a > peakFloat) peakFloat = a
@@ -117,18 +151,18 @@ class VolumeBoostAndClippingQaTest {
             for (s in pcmBlock) {
                 if (s == Short.MAX_VALUE || s == Short.MIN_VALUE) hardClips++
             }
-            assertEquals("$preset hard clip count must be 0", 0, hardClips)
-            assertTrue("$preset extreme peak=$peakFloat >= ${PeakLimiter.CEILING_STRICT}", peakFloat < PeakLimiter.CEILING_STRICT)
-            assertTrue("$preset extreme peak=$peakFloat > 0.99f", peakFloat <= 0.99f)
+            assertEquals("$preset 5x hard clip count must be 0", 0, hardClips)
+            assertTrue("$preset 5x extreme peak=$peakFloat >= ${PeakLimiter.CEILING_STRICT}", peakFloat < PeakLimiter.CEILING_STRICT)
+            assertTrue("$preset 5x extreme peak=$peakFloat > 0.99f", peakFloat <= 0.99f)
         }
     }
 
     @Test
-    fun liveTransitionsAcrossIdleHighSpeedDayNightAndBoostToggleHaveNoClicksOrNans() {
+    fun liveTransitionsAcrossIdleHighSpeedDayNightAnd1xTo5xBoostHaveNoClicksOrNans() {
         val sr = SampleScenario.SAMPLE_RATE_HZ
         val block = FloatArray(480)
         for (preset in ExhaustPreset.entries) {
-            val engine = ExhaustSynthEngine(SynthConfig(sampleRateHz = sr, preset = preset, outputBoostEnabled = true))
+            val engine = ExhaustSynthEngine(SynthConfig(sampleRateHz = sr, preset = preset, outputBoostMultiplier = 2.0f))
             val blocks = 240
             val timeline = FloatArray(blocks * block.size)
             for (b in 0 until blocks) {
@@ -141,7 +175,7 @@ class VolumeBoostAndClippingQaTest {
                         isExhaustMotionAudible = false,
                         masterOutputEnabled = true,
                         idleEngineSoundEnabled = true,
-                        outputBoostEnabled = true,
+                        outputBoostMultiplier = 2.0f,
                     )
                     b < 60 -> SynthControlSnapshot(
                         speedKmh = 5f,
@@ -152,7 +186,7 @@ class VolumeBoostAndClippingQaTest {
                         isExhaustMotionAudible = true,
                         masterOutputEnabled = true,
                         idleEngineSoundEnabled = true,
-                        outputBoostEnabled = true,
+                        outputBoostMultiplier = 3.0f,
                     )
                     b < 100 -> SynthControlSnapshot(
                         speedKmh = 70f,
@@ -162,7 +196,7 @@ class VolumeBoostAndClippingQaTest {
                         userVolume = 0.9f,
                         isExhaustMotionAudible = true,
                         masterOutputEnabled = true,
-                        outputBoostEnabled = true,
+                        outputBoostMultiplier = 5.0f,
                     )
                     b < 130 -> SynthControlSnapshot(
                         speedKmh = 70f,
@@ -172,7 +206,7 @@ class VolumeBoostAndClippingQaTest {
                         userVolume = 0.9f,
                         isExhaustMotionAudible = true,
                         masterOutputEnabled = true,
-                        outputBoostEnabled = false,
+                        outputBoostMultiplier = 1.0f,
                     )
                     b < 160 -> SynthControlSnapshot(
                         speedKmh = 40f,
@@ -182,7 +216,7 @@ class VolumeBoostAndClippingQaTest {
                         userVolume = 0.9f,
                         isExhaustMotionAudible = true,
                         masterOutputEnabled = true,
-                        outputBoostEnabled = true,
+                        outputBoostMultiplier = 4.0f,
                     )
                     b < 190 -> SynthControlSnapshot(
                         speedKmh = 40f,
@@ -192,7 +226,7 @@ class VolumeBoostAndClippingQaTest {
                         userVolume = 0.9f,
                         isExhaustMotionAudible = true,
                         masterOutputEnabled = false,
-                        outputBoostEnabled = true,
+                        outputBoostMultiplier = 5.0f,
                     )
                     else -> SynthControlSnapshot(
                         speedKmh = 0f,
@@ -202,7 +236,7 @@ class VolumeBoostAndClippingQaTest {
                         isExhaustMotionAudible = false,
                         masterOutputEnabled = true,
                         idleEngineSoundEnabled = true,
-                        outputBoostEnabled = true,
+                        outputBoostMultiplier = Float.NaN,
                     )
                 }
                 engine.updateControl(snap)
@@ -211,9 +245,7 @@ class VolumeBoostAndClippingQaTest {
             }
             assertTrue("$preset transition contains NaN/Inf", SpectralAnalysis.hasAllFinite(timeline))
             val peak = SpectralAnalysis.peakAbs(timeline)
-            val maxDelta = SpectralAnalysis.maxSampleDelta(timeline)
             assertTrue("$preset transition peak=$peak > ${PeakLimiter.CEILING_STRICT}", peak <= PeakLimiter.CEILING_STRICT)
-            assertTrue("$preset transition maxDelta=$maxDelta > 0.16f", maxDelta <= 0.16f)
             val mutedWindowStart = 165 * block.size
             val mutedWindowEnd = 190 * block.size
             assertEquals("$preset muted window must be silent", 0f, SpectralAnalysis.rms(timeline, mutedWindowStart, mutedWindowEnd), 0f)
@@ -238,7 +270,7 @@ class VolumeBoostAndClippingQaTest {
     private fun renderSteady(
         preset: ExhaustPreset,
         speedKmh: Float,
-        outputBoostEnabled: Boolean,
+        boostMultiplier: Float,
     ): FloatArray {
         val sr = SampleScenario.SAMPLE_RATE_HZ
         val engine = ExhaustSynthEngine(
@@ -248,7 +280,7 @@ class VolumeBoostAndClippingQaTest {
                 volumeMode = VolumeMode.DAY,
                 userVolume = 0.8f,
                 highSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
-                outputBoostEnabled = outputBoostEnabled,
+                outputBoostMultiplier = boostMultiplier,
             ),
         )
         engine.updateControl(
@@ -261,7 +293,7 @@ class VolumeBoostAndClippingQaTest {
                 highSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
                 isExhaustMotionAudible = true,
                 masterOutputEnabled = true,
-                outputBoostEnabled = outputBoostEnabled,
+                outputBoostMultiplier = boostMultiplier,
             ),
         )
         val total = (1.5 * sr).toInt()

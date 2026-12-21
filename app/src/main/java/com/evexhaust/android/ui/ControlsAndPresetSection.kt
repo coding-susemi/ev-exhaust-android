@@ -16,13 +16,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,9 +37,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.SoundPeak
 import com.evexhaust.android.BuildConfig
 import com.evexhaust.android.session.RideMode
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.roundToInt
 
 @Composable
 internal fun PeakSpeedSetting(savedKmh: Int, onApply: (Int) -> Unit) {
@@ -182,10 +189,11 @@ private fun ModeAndSimulatorCard(
 
 @Composable
 internal fun OutputBoostSettingCard(
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
+    multiplier: Float,
+    onMultiplierChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val clamped = OutputBoost.sanitize(multiplier)
     val colors = MaterialTheme.colorScheme
     val extended = LocalCockpitExtendedColors.current
     Surface(
@@ -207,37 +215,69 @@ internal fun OutputBoostSettingCard(
                 horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(
+                Text(
+                    text = "출력 부스트",
+                    style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
+                    color = colors.onSurface,
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs),
-                ) {
-                    Text(
-                        text = "출력 부스트",
-                        style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
-                        color = colors.onSurface,
-                    )
-                    Text(
-                        text = if (enabled) "2× 부스트 (+6dB)" else "1× 일반",
-                        style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
-                        color = if (enabled) extended.accent else colors.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = enabled,
-                    onCheckedChange = onToggle,
-                    modifier = Modifier
-                        .heightIn(min = CockpitSpacing.controlTargetMin)
-                        .testTag(DashboardTestTags.OUTPUT_BOOST_SWITCH)
-                        .semantics { contentDescription = "출력 부스트" },
+                )
+                Text(
+                    text = formatOutputBoostReadout(clamped),
+                    style = MaterialTheme.typography.labelLarge.withTabularNumerals().withKoreanPhraseWrap(),
+                    color = if (clamped > OutputBoost.MIN_MULTIPLIER + 0.01f) extended.accent else colors.onSurfaceVariant,
+                    modifier = Modifier.testTag(DashboardTestTags.OUTPUT_BOOST_VALUE_TEXT),
                 )
             }
+            val boostSliderState = remember {
+                SliderState(
+                    value = clamped,
+                    steps = 7,
+                    trackRange = OutputBoost.MIN_MULTIPLIER..OutputBoost.MAX_MULTIPLIER,
+                )
+            }
+            boostSliderState.value = clamped
+            Slider(
+                state = boostSliderState,
+                onValueChange = { onMultiplierChange(OutputBoost.snapToStep(it)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = CockpitSpacing.controlTargetMin)
+                    .testTag(DashboardTestTags.OUTPUT_BOOST_SLIDER)
+                    .semantics { contentDescription = "출력 부스트 배율" },
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.xs),
+            ) {
+                OutputBoost.QUICK_PRESETS.forEach { preset ->
+                    val presetInt = preset.roundToInt()
+                    ModeOptionButton(
+                        label = "${presetInt}×",
+                        selected = abs(clamped - preset) < 0.05f,
+                        testTag = DashboardTestTags.outputBoostPresetTag(presetInt),
+                        onClick = { onMultiplierChange(preset) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
             Text(
-                text = "블루투스 스피커에서 체감 음량을 2배(+6dB)로 키우고 소프트 리미터로 찢어짐을 막습니다.",
+                text = "외부 스피커 음량을 1.0×~5.0×로 조절하며 소프트 리미터로 찢어짐을 막습니다.",
                 style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
                 color = colors.onSurfaceVariant,
             )
         }
     }
+}
+
+internal fun formatOutputBoostReadout(multiplier: Float): String {
+    val clamped = OutputBoost.sanitize(multiplier)
+    if (clamped <= OutputBoost.MIN_MULTIPLIER + 0.01f) {
+        return "1.0× 일반"
+    }
+    val gainDb = 20.0 * log10(clamped.toDouble())
+    return String.format(Locale.US, "%.1f× 부스트 (+%.1fdB)", clamped, gainDb)
 }
 
 @Composable

@@ -281,6 +281,10 @@ class EvExhaustViewModelTest {
         shadowOf(audioManager).setOutputDevices(listOf(usbHeadset))
         val viewModel = EvExhaustViewModel(container = container)
 
+        assertTrue(viewModel.uiState.value.preferences.allowUsbHeadsetAsExternal)
+        assertEquals(listOf(45), viewModel.uiState.value.routingState.availableExternalOutputs.map { it.id })
+
+        viewModel.onToggleAllowUsbHeadset(false)
         assertFalse(viewModel.uiState.value.preferences.allowUsbHeadsetAsExternal)
         assertTrue(viewModel.uiState.value.routingState.availableExternalOutputs.isEmpty())
 
@@ -606,20 +610,76 @@ class EvExhaustViewModelTest {
     }
 
     @Test
-    fun outputBoostDefaultsOnAndPersistsToggleToDataStoreAndAudioSettings() = runBlocking {
+    fun outputBoostDefaultsTo2xAndPersistsCustomMultiplier1xTo5xToDataStoreAndAudioSettings() = runBlocking {
         val viewModel = EvExhaustViewModel(container = container)
-        assertTrue(viewModel.uiState.value.isOutputBoostEnabled)
-        assertTrue(container.telemetry.value.audioSettings.outputBoostEnabled)
+        assertEquals(2.0f, viewModel.uiState.value.activeOutputBoostMultiplier, 0.001f)
+        assertEquals(2.0f, container.telemetry.value.audioSettings.outputBoostMultiplier, 0.001f)
 
-        viewModel.onToggleOutputBoost(false)
-        assertFalse(viewModel.uiState.value.isOutputBoostEnabled)
-        assertFalse(container.telemetry.value.audioSettings.outputBoostEnabled)
-        assertFalse(preferencesRepository.preferences.first().outputBoostEnabled)
+        viewModel.onOutputBoostMultiplierChange(1.0f)
+        assertEquals(1.0f, viewModel.uiState.value.activeOutputBoostMultiplier, 0.001f)
+        assertEquals(1.0f, container.telemetry.value.audioSettings.outputBoostMultiplier, 0.001f)
+        assertEquals(1.0f, preferencesRepository.preferences.first().outputBoostMultiplier, 0.001f)
 
-        viewModel.onToggleOutputBoost(true)
-        assertTrue(viewModel.uiState.value.isOutputBoostEnabled)
-        assertTrue(container.telemetry.value.audioSettings.outputBoostEnabled)
-        assertTrue(preferencesRepository.preferences.first().outputBoostEnabled)
+        viewModel.onOutputBoostMultiplierChange(3.5f)
+        assertEquals(3.5f, viewModel.uiState.value.activeOutputBoostMultiplier, 0.001f)
+        assertEquals(3.5f, container.telemetry.value.audioSettings.outputBoostMultiplier, 0.001f)
+        assertEquals(3.5f, preferencesRepository.preferences.first().outputBoostMultiplier, 0.001f)
+
+        viewModel.onOutputBoostMultiplierChange(5.0f)
+        assertEquals(5.0f, viewModel.uiState.value.activeOutputBoostMultiplier, 0.001f)
+        assertEquals(5.0f, container.telemetry.value.audioSettings.outputBoostMultiplier, 0.001f)
+        assertEquals(5.0f, preferencesRepository.preferences.first().outputBoostMultiplier, 0.001f)
+    }
+
+    @Test
+    fun auxToggleAndDeviceSelectAutoClearUnverifiedLatchButNeverClearPhoneCallLatch() {
+        val usbAux = createTestAudioDevice(55, AudioDeviceInfo.TYPE_USB_HEADSET, "Samsung USB-C AUX")
+        val builtInSpeaker = createTestAudioDevice(56, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Phone Speaker")
+        shadowOf(audioManager).setOutputDevices(listOf(builtInSpeaker, usbAux))
+
+        val viewModel = EvExhaustViewModel(container = container)
+        viewModel.onSelectMode(RideMode.SIMULATOR)
+        viewModel.onToggleStartStop()
+
+        // 1. Disable USB headset toggle, route to USB-C AUX -> blocked & latched UNVERIFIED_OR_MISMATCHED_ROUTE.
+        viewModel.onToggleAllowUsbHeadset(false)
+        fakeSink.fakeRouting.emitRoutingChanged(usbAux)
+        assertTrue(viewModel.uiState.value.isSafetyMuted)
+        assertEquals(SafetyMuteReason.UNVERIFIED_OR_MISMATCHED_ROUTE, viewModel.uiState.value.effectiveSafetyMuteReason)
+        assertFalse(container.audioTrackPlayer.isOutputGateOpen)
+        assertTrue(viewModel.uiState.value.toAudioRoutingSlice().routeDiagnosticLine.contains("USB_HEADSET"))
+        assertTrue(viewModel.uiState.value.toAudioRoutingSlice().routeDiagnosticLine.contains("outputGateOpen=false"))
+
+        // Enabling USB headset toggle auto-clears the route latch and immediately opens the gate.
+        viewModel.onToggleAllowUsbHeadset(true)
+        assertFalse(viewModel.uiState.value.isSafetyMuted)
+        assertEquals(RouteVerificationState.VERIFIED_EXTERNAL, viewModel.uiState.value.routingState.verificationState)
+        assertTrue(container.audioTrackPlayer.isOutputGateOpen)
+        assertTrue(viewModel.uiState.value.toAudioRoutingSlice().routeDiagnosticLine.contains("VERIFIED_EXTERNAL"))
+        assertTrue(viewModel.uiState.value.toAudioRoutingSlice().routeDiagnosticLine.contains("outputGateOpen=true"))
+
+        // 2. Built-in speaker latches UNVERIFIED_OR_MISMATCHED_ROUTE; selecting already-routed AUX clears latch with no deadlock.
+        fakeSink.fakeRouting.emitRoutingChanged(builtInSpeaker)
+        assertTrue(viewModel.uiState.value.isSafetyMuted)
+        assertFalse(container.audioTrackPlayer.isOutputGateOpen)
+
+        fakeSink.fakeRouting.setRoutedDeviceWithoutCallback(usbAux)
+        viewModel.onSelectOutputDevice(55)
+        assertEquals(RouteVerificationState.VERIFIED_EXTERNAL, viewModel.uiState.value.routingState.verificationState)
+        assertFalse(viewModel.uiState.value.isSafetyMuted)
+        assertTrue(container.audioTrackPlayer.isOutputGateOpen)
+
+        // 3. During PHONE_CALL, neither USB toggle nor output selection clears PHONE_CALL latch.
+        audioManager.mode = AudioManager.MODE_IN_CALL
+        assertTrue(viewModel.uiState.value.isSafetyMuted)
+        assertEquals(SafetyMuteReason.PHONE_CALL, viewModel.uiState.value.effectiveSafetyMuteReason)
+        assertFalse(container.audioTrackPlayer.isOutputGateOpen)
+
+        viewModel.onToggleAllowUsbHeadset(true)
+        viewModel.onSelectOutputDevice(55)
+        assertTrue(viewModel.uiState.value.isSafetyMuted)
+        assertEquals(SafetyMuteReason.PHONE_CALL, viewModel.uiState.value.effectiveSafetyMuteReason)
+        assertFalse(container.audioTrackPlayer.isOutputGateOpen)
     }
 
     companion object {

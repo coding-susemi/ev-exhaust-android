@@ -35,7 +35,7 @@ class AudioRoutingControllerTest {
     }
 
     @Test
-    fun listsOnlyAllowedExternalOutputTypesAndRejectsInternalOrSco() {
+    fun listsAllowedExternalAndWiredAuxTypesByDefaultAndRejectsInternalOrSco() {
         val devices = listOf(
             createTestAudioDevice(1, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Phone Speaker"),
             createTestAudioDevice(2, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, "Earpiece"),
@@ -44,28 +44,37 @@ class AudioRoutingControllerTest {
             createTestAudioDevice(11, AudioDeviceInfo.TYPE_BLE_SPEAKER, "LE Audio Speaker"),
             createTestAudioDevice(12, AudioDeviceInfo.TYPE_USB_DEVICE, "USB DAC"),
             createTestAudioDevice(13, AudioDeviceInfo.TYPE_AUX_LINE, "AUX Out"),
+            createTestAudioDevice(14, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, "Wired AUX"),
+            createTestAudioDevice(15, AudioDeviceInfo.TYPE_WIRED_HEADSET, "Wired Headset"),
+            createTestAudioDevice(16, AudioDeviceInfo.TYPE_LINE_ANALOG, "Analog Line"),
+            createTestAudioDevice(17, AudioDeviceInfo.TYPE_USB_HEADSET, "USB-C DAC"),
         )
         shadowOf(audioManager).setOutputDevices(devices)
 
         controller.start()
 
-        val externalTypes = controller.state.value.availableExternalOutputs.map { it.type }
+        val externals = controller.state.value.availableExternalOutputs
         assertEquals(
             listOf(
                 AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
                 AudioDeviceInfo.TYPE_BLE_SPEAKER,
                 AudioDeviceInfo.TYPE_USB_DEVICE,
                 AudioDeviceInfo.TYPE_AUX_LINE,
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                AudioDeviceInfo.TYPE_LINE_ANALOG,
+                AudioDeviceInfo.TYPE_USB_HEADSET,
             ),
-            externalTypes,
+            externals.map { it.type },
         )
+        assertTrue(externals.all { it.isAllowedExternal })
         assertFalse(AudioRoutingController.isAllowedExternalType(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
         assertFalse(AudioRoutingController.isAllowedExternalType(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE))
         assertFalse(AudioRoutingController.isAllowedExternalType(AudioDeviceInfo.TYPE_BLUETOOTH_SCO))
     }
 
     @Test
-    fun verifiesAllFourExternalOutputTypesAndBlocksDisallowedOutputs() {
+    fun verifiesAllExternalAndWiredAuxTypesAndBlocksDisallowedOutputs() {
         val fakeRouting = FakeAudioRouting()
         controller.start()
         controller.attachRouting(fakeRouting)
@@ -76,6 +85,10 @@ class AudioRoutingControllerTest {
             AudioDeviceInfo.TYPE_BLE_SPEAKER,
             AudioDeviceInfo.TYPE_USB_DEVICE,
             AudioDeviceInfo.TYPE_AUX_LINE,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_LINE_ANALOG,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
         )
         for ((index, type) in allowedTypes.withIndex()) {
             val device = createTestAudioDevice(20 + index, type, "Ext-$type")
@@ -131,22 +144,50 @@ class AudioRoutingControllerTest {
 
         assertTrue(controller.setPreferredDevice(null))
         assertNull(fakeRouting.preferredDevice)
-        assertEquals(RouteVerificationState.PROBING_SILENT, controller.state.value.verificationState)
+        // Android is already routed to speakerA, so switching to system default verifies immediately without deadlocking.
+        assertEquals(RouteVerificationState.VERIFIED_EXTERNAL, controller.state.value.verificationState)
 
         fakeRouting.emitRoutingChanged(speakerB)
         assertEquals(RouteVerificationState.VERIFIED_EXTERNAL, controller.state.value.verificationState)
     }
 
     @Test
-    fun removingActiveExternalDeviceBlocksRouteAndStopDetachesRoutingListener() {
+    fun setPreferredDeviceWhenAlreadyRoutedToAuxVerifiesImmediatelyWithoutProbingDeadlock() {
+        val usbAux = createTestAudioDevice(301, AudioDeviceInfo.TYPE_USB_HEADSET, "Samsung USB-C DAC")
+        val wiredAux = createTestAudioDevice(302, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, "Car 3.5mm AUX")
+        val fakeRouting = FakeAudioRouting()
+
+        controller.start()
+        controller.attachRouting(fakeRouting)
+
+        // Android is ALREADY routed to USB-C AUX and will not re-fire OnRoutingChangedListener on setPreferredDevice.
+        fakeRouting.setRoutedDeviceWithoutCallback(usbAux)
+        assertTrue(controller.setPreferredDevice(usbAux))
+        assertEquals(RouteVerificationState.VERIFIED_EXTERNAL, controller.state.value.verificationState)
+        assertEquals(301, controller.state.value.routedDeviceId)
+        assertEquals(AudioDeviceInfo.TYPE_USB_HEADSET, controller.state.value.routedDeviceType)
+
+        // Same check for wired 3.5mm headphones AUX.
+        fakeRouting.setRoutedDeviceWithoutCallback(wiredAux)
+        assertTrue(controller.setPreferredDevice(wiredAux))
+        assertEquals(RouteVerificationState.VERIFIED_EXTERNAL, controller.state.value.verificationState)
+        assertEquals(302, controller.state.value.routedDeviceId)
+        assertEquals(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, controller.state.value.routedDeviceType)
+    }
+
+    @Test
+    fun removingPinnedBluetoothClearsStalePreferredDeviceSoSubsequentAuxVerifies() {
         val btSpeaker = createTestAudioDevice(201, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Moto BT")
+        val usbAux = createTestAudioDevice(202, AudioDeviceInfo.TYPE_USB_HEADSET, "Car AUX DAC")
         val fakeRouting = FakeAudioRouting()
         shadowOf(audioManager).setOutputDevices(listOf(btSpeaker))
 
         controller.start()
         controller.attachRouting(fakeRouting)
+        controller.setPreferredDevice(btSpeaker)
         fakeRouting.emitRoutingChanged(btSpeaker)
         assertEquals(RouteVerificationState.VERIFIED_EXTERNAL, controller.state.value.verificationState)
+        assertEquals(201, controller.state.value.preferredDeviceId)
         assertEquals(1, fakeRouting.registeredListenerCount)
 
         shadowOf(audioManager).removeOutputDevice(btSpeaker, true)
@@ -154,26 +195,37 @@ class AudioRoutingControllerTest {
         assertEquals(RouteVerificationState.BLOCKED_UNVERIFIED_OR_MISMATCH, controller.state.value.verificationState)
         assertEquals(RouteBlockCause.EXTERNAL_DEVICE_REMOVED, controller.state.value.blockCause)
         assertNull(controller.state.value.routedDeviceId)
+        assertNull(controller.state.value.preferredDeviceId)
+        assertNull(controller.state.value.preferredDeviceName)
+        assertNull(fakeRouting.preferredDevice)
+
+        // Plugging in AUX afterwards is NOT blocked as MISMATCH by stale BT preferredDeviceId.
+        fakeRouting.setRoutedDeviceWithoutCallback(usbAux)
+        shadowOf(audioManager).addOutputDevice(usbAux, true)
+        assertEquals(RouteVerificationState.VERIFIED_EXTERNAL, controller.state.value.verificationState)
+        assertEquals(202, controller.state.value.routedDeviceId)
 
         controller.stop()
         assertEquals(0, fakeRouting.registeredListenerCount)
     }
 
     @Test
-    fun usbHeadsetBlockedByDefaultAndAllowedWhenToggleEnabled() {
+    fun usbHeadsetAllowedByDefaultWithTrueFlagAndBlockedWhenToggleDisabled() {
         val usbHeadset = createTestAudioDevice(id = 44, type = AudioDeviceInfo.TYPE_USB_HEADSET, productName = "USB-C DAC")
         shadowOf(audioManager).setOutputDevices(listOf(usbHeadset))
 
         controller.start()
-        assertTrue(controller.state.value.availableExternalOutputs.isEmpty())
-        assertFalse(AudioRoutingController.isAllowedExternalType(AudioDeviceInfo.TYPE_USB_HEADSET))
-
-        controller.setAllowUsbHeadsetAsExternal(true)
         assertEquals(listOf(44), controller.state.value.availableExternalOutputs.map { it.id })
-        assertTrue(AudioRoutingController.isAllowedExternalType(AudioDeviceInfo.TYPE_USB_HEADSET, allowUsbHeadset = true))
+        assertTrue(controller.state.value.availableExternalOutputs.single().isAllowedExternal)
+        assertTrue(AudioRoutingController.isAllowedExternalType(AudioDeviceInfo.TYPE_USB_HEADSET))
 
         controller.setAllowUsbHeadsetAsExternal(false)
         assertTrue(controller.state.value.availableExternalOutputs.isEmpty())
+        assertFalse(AudioRoutingController.isAllowedExternalType(AudioDeviceInfo.TYPE_USB_HEADSET, allowUsbHeadset = false))
+
+        controller.setAllowUsbHeadsetAsExternal(true)
+        assertEquals(listOf(44), controller.state.value.availableExternalOutputs.map { it.id })
+        assertTrue(controller.state.value.availableExternalOutputs.single().isAllowedExternal)
         controller.stop()
     }
 }

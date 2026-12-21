@@ -46,14 +46,19 @@ class AudioTrackPlayerTest {
     }
 
     @Test
-    fun streamsExactZeroPcmDuringSilentProbeAndUnlocksOnlyAfterExternalRouteConfirmed() {
+    fun streamsExactZeroStereoPcmDuringSilentProbeAndDuplicatesMonoToStereoAfterVerification() {
         val externalTypes = listOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
             AudioDeviceInfo.TYPE_BLE_SPEAKER,
             AudioDeviceInfo.TYPE_USB_DEVICE,
             AudioDeviceInfo.TYPE_AUX_LINE,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_LINE_ANALOG,
         )
 
+        val expectedStereoShorts = AudioTrackConfig.DEFAULT_BLOCK_SIZE_FRAMES * 2
         for ((index, deviceType) in externalTypes.withIndex()) {
             val freshEngine = ExhaustSynthEngine()
             val freshRouting = AudioRoutingController(audioManager)
@@ -66,11 +71,12 @@ class AudioTrackPlayerTest {
             try {
                 assertFalse(player.isMasterOutputEnabled)
                 assertFalse(player.isOutputGateOpen)
+                assertFalse(player.outputGateOpen.value)
 
                 val probeBlocks = sink.permitAndAwaitWrites(3)
                 assertTrue(
-                    "Expected all-zero silent probe PCM for type $deviceType",
-                    probeBlocks.all { block -> block.size == 480 && block.all { it == 0.toShort() } },
+                    "Expected all-zero silent stereo probe PCM for type $deviceType",
+                    probeBlocks.all { block -> block.size == expectedStereoShorts && block.all { it == 0.toShort() } },
                 )
 
                 val extDevice = createTestAudioDevice(300 + index, deviceType, "Ext-$deviceType")
@@ -78,11 +84,18 @@ class AudioTrackPlayerTest {
 
                 assertTrue(player.isMasterOutputEnabled)
                 assertTrue(player.isOutputGateOpen)
+                assertTrue(player.outputGateOpen.value)
                 val activeBlocks = sink.permitAndAwaitWrites(4)
                 assertTrue(
                     "Expected non-zero PCM after verifying type $deviceType",
                     activeBlocks.any { block -> block.any { it != 0.toShort() } },
                 )
+                for (block in activeBlocks) {
+                    assertEquals(expectedStereoShorts, block.size)
+                    for (i in 0 until block.size step 2) {
+                        assertEquals("Stereo L and R must match at frame ${i / 2}", block[i], block[i + 1])
+                    }
+                }
             } finally {
                 player.stop()
                 freshRouting.stop()
@@ -91,20 +104,22 @@ class AudioTrackPlayerTest {
     }
 
     @Test
-    fun androidAudioTrackSinkUsesLowLatencyMediaConfigAndNeverRequestsAudioFocus() {
+    fun androidAudioTrackSinkUsesStereoLowLatencyMediaConfigWithFallbackAndNeverRequestsAudioFocus() {
         val sink = AndroidAudioTrackSink()
         try {
             val expectedMinBuffer = maxOf(
                 AudioTrack.getMinBufferSize(
                     48_000,
-                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.CHANNEL_OUT_STEREO,
                     AudioFormat.ENCODING_PCM_16BIT,
                 ),
-                480 * Short.SIZE_BYTES * 4,
+                480 * 2 * Short.SIZE_BYTES * 4,
             )
 
             assertEquals(AudioAttributes.USAGE_MEDIA, sink.audioTrack.audioAttributes.usage)
             assertEquals(AudioAttributes.CONTENT_TYPE_MUSIC, sink.audioTrack.audioAttributes.contentType)
+            assertEquals(AudioFormat.CHANNEL_OUT_STEREO, sink.config.channelMask)
+            assertEquals(2, sink.config.channelCount)
             assertEquals(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY, sink.config.performanceMode)
             assertEquals(48_000, sink.audioTrack.sampleRate)
             assertEquals(AudioFormat.ENCODING_PCM_16BIT, sink.audioTrack.audioFormat)
@@ -114,6 +129,44 @@ class AudioTrackPlayerTest {
             sink.pause()
             sink.flush()
             sink.release()
+        }
+
+        // Low-latency init failure cleanly falls back to PERFORMANCE_MODE_NONE.
+        val requestedModes = mutableListOf<Int>()
+        val fallbackSink = AndroidAudioTrackSink(
+            trackFactory = { cfg, bufBytes, mode ->
+                requestedModes += mode
+                if (mode == AudioTrack.PERFORMANCE_MODE_LOW_LATENCY) {
+                    throw UnsupportedOperationException("USB DAC rejected low-latency track")
+                }
+                AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(cfg.usage)
+                            .setContentType(cfg.contentType)
+                            .build(),
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setSampleRate(cfg.sampleRateHz)
+                            .setChannelMask(cfg.channelMask)
+                            .setEncoding(cfg.encoding)
+                            .build(),
+                    )
+                    .setTransferMode(cfg.transferMode)
+                    .setPerformanceMode(mode)
+                    .setBufferSizeInBytes(bufBytes)
+                    .build()
+            },
+        )
+        try {
+            assertEquals(
+                listOf(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY, AudioTrack.PERFORMANCE_MODE_NONE),
+                requestedModes,
+            )
+            assertEquals(AudioTrack.PERFORMANCE_MODE_NONE, fallbackSink.effectivePerformanceMode)
+        } finally {
+            fallbackSink.release()
         }
     }
 
@@ -234,7 +287,7 @@ class AudioTrackPlayerTest {
     }
 
     @Test
-    fun externalVerifiedRouteAppliesLoudnessBoostOnlyWhenEnabledAndAudioSinkReleasesSafely() {
+    fun externalVerifiedRouteAppliesProportionalLoudnessBoost1xTo5xAndAudioSinkReleasesSafely() {
         val btDevice = createTestAudioDevice(601, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Car BT")
         val speaker = createTestAudioDevice(602, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Phone Speaker")
         val sink = FakeAudioSink()
@@ -243,7 +296,7 @@ class AudioTrackPlayerTest {
 
         player.setPlaybackMode(PlaybackMode.SIMULATOR)
         player.setAllowPhoneSpeakerPreview(true)
-        player.updateControl(audibleRidingSnapshot().copy(outputBoostEnabled = true))
+        player.updateControl(audibleRidingSnapshot().copy(outputBoostMultiplier = 2.0f))
         routingController.start()
         player.start()
 
@@ -253,20 +306,29 @@ class AudioTrackPlayerTest {
         assertEquals(0, sink.appliedBoostGainsMb.last())
 
         sink.fakeRouting.emitRoutingChanged(btDevice)
-        assertEquals(AudioTrackPlayer.EXTERNAL_LOUDNESS_BOOST_MB, sink.appliedBoostGainsMb.last())
+        assertEquals(350, sink.appliedBoostGainsMb.last())
 
-        player.updateControl(audibleRidingSnapshot().copy(outputBoostEnabled = false))
+        player.updateControl(audibleRidingSnapshot().copy(outputBoostMultiplier = 1.0f))
         assertEquals(0, sink.appliedBoostGainsMb.last())
 
-        player.updateControl(audibleRidingSnapshot().copy(outputBoostEnabled = true))
-        assertEquals(AudioTrackPlayer.EXTERNAL_LOUDNESS_BOOST_MB, sink.appliedBoostGainsMb.last())
+        player.updateControl(audibleRidingSnapshot().copy(outputBoostMultiplier = 3.0f))
+        assertEquals(700, sink.appliedBoostGainsMb.last())
+
+        player.updateControl(audibleRidingSnapshot().copy(outputBoostMultiplier = 4.0f))
+        assertEquals(1050, sink.appliedBoostGainsMb.last())
+
+        player.updateControl(audibleRidingSnapshot().copy(outputBoostMultiplier = 5.0f))
+        assertEquals(1400, sink.appliedBoostGainsMb.last())
+
+        player.updateControl(audibleRidingSnapshot().copy(outputBoostMultiplier = 9.0f))
+        assertEquals(1400, sink.appliedBoostGainsMb.last())
 
         player.setSafetyMuted(true)
         assertEquals(0, sink.appliedBoostGainsMb.last())
     }
 
     @Test
-    fun androidAudioTrackSinkReleasesLoudnessEffectAndIgnoresUnsupportedFactoryFailures() {
+    fun androidAudioTrackSinkReleasesLoudnessEffectClampsTo1400MbAndIgnoresUnsupportedFactoryFailures() {
         val events = mutableListOf<String>()
         val fakeEffect = object : OutputLoudnessEffect {
             override fun setTargetGain(gainMb: Int) {
@@ -285,18 +347,18 @@ class AudioTrackPlayerTest {
         try {
             sink.setOutputBoostGainMb(350)
             sink.setOutputBoostGainMb(0)
-            sink.setOutputBoostGainMb(350)
+            sink.setOutputBoostGainMb(2000)
         } finally {
             sink.release()
         }
         assertEquals(
-            listOf("gain:350", "enabled:true", "gain:0", "enabled:false", "gain:350", "enabled:true", "enabled:false", "release"),
+            listOf("gain:350", "enabled:true", "gain:0", "enabled:false", "gain:1400", "enabled:true", "enabled:false", "release"),
             events,
         )
 
         val fallbackSink = AndroidAudioTrackSink(loudnessEffectFactory = { throw UnsupportedOperationException("no effect") })
         try {
-            fallbackSink.setOutputBoostGainMb(350)
+            fallbackSink.setOutputBoostGainMb(1400)
             fallbackSink.setOutputBoostGainMb(0)
         } finally {
             fallbackSink.release()
