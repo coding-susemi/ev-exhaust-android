@@ -52,7 +52,6 @@ class CockpitTelemetryGaugeRenderTest {
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1.3f)) {
                 EvExhaustTheme(
                     accentPreset = accentState.value,
-                    accentCustomHex = "#00FFCC",
                 ) {
                     Box(Modifier.requiredSize(360.dp, 640.dp)) {
                         TelemetryHeroCard(telemetryState = telemetryState)

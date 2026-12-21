@@ -30,7 +30,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 private data class LocalUiFlags(
     val selectedMode: RideMode = RideMode.GPS_RIDE,
@@ -351,12 +350,6 @@ class EvExhaustViewModel(
         viewModelScope.launch { container.preferencesRepository.setAccentPreset(preset) }
     }
 
-    fun onSelectAccentCustomHex(hex: String?) {
-        val normalized = normalizeCustomHex(hex)
-        latestPreferences.update { it.copy(accentCustomHex = normalized) }
-        viewModelScope.launch { container.preferencesRepository.setAccentCustomHex(normalized) }
-    }
-
     fun onToggleIdleEngineSound(enabled: Boolean) {
         updateAudioPreferences { copy(idleEngineSoundEnabled = enabled) }
         viewModelScope.launch { container.preferencesRepository.setIdleEngineSound(enabled) }
@@ -445,13 +438,6 @@ class EvExhaustViewModel(
 
     companion object {
         const val MAX_SIMULATOR_KMH = 80f
-        private val CUSTOM_HEX_REGEX = Regex("^#[0-9A-Fa-f]{6}$")
-
-        private fun normalizeCustomHex(raw: String?): String? {
-            val trimmed = raw?.trim() ?: return null
-            if (!CUSTOM_HEX_REGEX.matches(trimmed)) return null
-            return trimmed.uppercase(Locale.US)
-        }
 
         private fun RideUiTelemetry.toSlowTelemetryProjection(): SlowTelemetryProjection =
             SlowTelemetryProjection(

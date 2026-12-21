@@ -227,11 +227,20 @@ class EvExhaustDashboardScreenTest {
         assertEquals(VolumeMode.NIGHT, selectedVolumeMode)
 
         composeRule.onNodeWithTag("theme_mode_selector").assertDoesNotExist()
+        composeRule.onNodeWithTag("accent_custom_hex_field").assertDoesNotExist()
+        composeRule.onNodeWithTag("accent_swatch_custom").assertDoesNotExist()
+        composeRule.onNodeWithText("커스텀").assertDoesNotExist()
+        composeRule.onNodeWithText("#RRGGBB").assertDoesNotExist()
+        assertEquals(4, CockpitAccentPreset.entries.size)
         CockpitAccentPreset.entries.forEach { accent ->
             val button = composeRule.onNodeWithTag(DashboardTestTags.accentSwatchTag(accent))
+                .performScrollTo()
                 .assert(hasAnyAncestor(hasTestTag(DashboardTestTags.ACCENT_COLOR_SELECTOR)))
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
             assertTrue(button.getUnclippedBoundsInRoot().height >= 48.dp)
+            button.performClick().assertIsSelected()
+            assertEquals(accent, selectedAccent)
+            assertEquals(VolumeMode.NIGHT, state.activeVolumeMode)
         }
         composeRule.onNodeWithTag(DashboardTestTags.accentSwatchTag(CockpitAccentPreset.CYBER_BLUE))
             .performScrollTo()

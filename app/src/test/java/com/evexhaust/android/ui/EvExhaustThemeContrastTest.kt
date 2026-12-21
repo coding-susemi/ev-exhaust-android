@@ -101,9 +101,18 @@ class EvExhaustThemeContrastTest {
     @Test
     fun allAccentPresetsPassContrastAndKeepStopAndPeak60Immutable() {
         val baseExt = CockpitNightOledExtendedColors
+        assertEquals(
+            listOf(
+                CockpitAccentPreset.NEON_GREEN,
+                CockpitAccentPreset.CYBER_BLUE,
+                CockpitAccentPreset.AMBER_ORANGE,
+                CockpitAccentPreset.CRIMSON_RED,
+            ),
+            CockpitAccentPreset.entries,
+        )
         for (preset in CockpitAccentPreset.entries) {
-            val scheme = resolveCockpitColorScheme(preset, "#FF00AA")
-            val ext = resolveCockpitExtendedColors(preset, "#FF00AA")
+            val scheme = resolveCockpitColorScheme(preset)
+            val ext = resolveCockpitExtendedColors(preset)
             val tag = "OLED/$preset"
 
             verifyBasePaletteContrast(tag, scheme, ext)
@@ -119,20 +128,18 @@ class EvExhaustThemeContrastTest {
     }
 
     @Test
-    fun customAccentHandlesInvalidLowContrastAndValidHexDeterministically() {
-        val neon = resolveCockpitAccent(CockpitAccentPreset.NEON_GREEN, null)
-        for (invalid in listOf(null, "bad-hex", "#12345")) {
-            assertEquals(neon, resolveCockpitAccent(CockpitAccentPreset.CUSTOM, invalid))
-        }
-        assertEquals(Color(0xFFFF00AA), resolveCockpitAccent(CockpitAccentPreset.CUSTOM, "#FF00AA").accent)
+    fun fourPresetAccentsResolveToDistinctHighContrastTokens() {
         val baseScheme = CockpitNightOledColorScheme
-        for (hex in listOf("#000000", "#111111", "#FFFF00", "#FF00AA")) {
-            val resolved = resolveCockpitAccent(CockpitAccentPreset.CUSTOM, hex)
-            val tag = "OLED custom $hex"
+        val resolvedAccents = CockpitAccentPreset.entries.map { preset ->
+            val resolved = resolveCockpitAccent(preset)
+            val tag = "OLED preset $preset"
             assertContrast("$tag vs bg", resolved.accent, baseScheme.background, 3.0)
             assertContrast("$tag vs surfHigh", resolved.accent, baseScheme.surfaceContainerHigh, 3.0)
             assertContrast("$tag onAccent", resolved.onAccent, resolved.accent, 4.5)
             assertContrast("$tag onAccentContainer", resolved.onAccentContainer, resolved.accentContainer, 4.5)
+            resolved.accent
         }
+        assertEquals(4, resolvedAccents.size)
+        assertEquals(4, resolvedAccents.toSet().size)
     }
 }

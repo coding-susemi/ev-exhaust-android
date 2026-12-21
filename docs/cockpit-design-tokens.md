@@ -178,7 +178,7 @@ All ratios below were computed with the W3C relative luminance formula via Node 
 
 ## 3. User-Selectable Accent Presets (`CockpitAccentPreset`)
 
-Drivers select an accent color in Settings or the cockpit theme strip. Persistence uses DataStore keys `cockpit_accent_preset` (enum name, default `NEON_GREEN`) and `cockpit_accent_custom_hex` (nullable `#RRGGBB` string).
+Drivers select one of 4 preset accent colors in Settings. Persistence uses DataStore key `cockpit_accent_preset` (enum name, default `NEON_GREEN`); any legacy `cockpit_accent_custom_hex` key or `CUSTOM` enum value is safely ignored and falls back to `NEON_GREEN`.
 
 | Enum | Label (KO) | NIGHT_OLED (`accent` / `onAccent` / `accentContainer`) | NIGHT Ratios (bg / surfHigh / onAccent) | DAY_HIGH_CONTRAST (`accent` / `onAccent` / `accentContainer`) | DAY Ratios (bg / surfHigh / onAccent) |
 |---|---|---|---|---|---|
@@ -186,18 +186,8 @@ Drivers select an accent color in Settings or the cockpit theme strip. Persisten
 | `CYBER_BLUE` | 사이버 블루 | `#00E5FF` / `#002026` / `#003640` | 13.65 / 11.14 / 11.06 | `#006278` / `#FFFFFF` / `#CBEBF5` | 6.96 / 6.17 / 6.96 |
 | `AMBER_ORANGE` | 앰버 오렌지 | `#FF9222` / `#261200` / `#3E2000` | 9.39 / 7.66 / 8.03 | `#A65200` / `#FFFFFF` / `#FFE1C2` | 5.49 / 4.87 / 5.49 |
 | `CRIMSON_RED` | 크림슨 레드 | `#FF4D6D` / `#290009` / `#470011` | 6.53 / 5.33 / 5.95 | `#B3002D` / `#FFFFFF` / `#FFD9DF` | 7.11 / 6.31 / 7.11 |
-| `CUSTOM` | 커스텀 컬러 | User `#RRGGBB` after contrast guard | >= 3.0 / >= 3.0 / >= 4.5 | User `#RRGGBB` after contrast guard | >= 3.0 / >= 3.0 / >= 4.5 |
 
-### 3.1 `CUSTOM` Hex Validation and Contrast Guard
-
-1. **Syntax check**: Trim whitespace and validate against `^#[0-9A-Fa-f]{6}$`. If invalid or blank, fall back immediately to `NEON_GREEN` for the active theme.
-2. **Contrast check**: Compute WCAG 2.1 contrast of the candidate color against BOTH `background` and `surfaceContainerHigh` of the active theme.
-3. **Deterministic normalization**: If either ratio is below `3.0:1`, convert the candidate RGB to HSL and step lightness `L` by `+0.02` on `NIGHT_OLED` (or `-0.02` on `DAY_HIGH_CONTRAST`), clamped to `[0.05, 0.95]`, for up to 30 iterations until both ratios reach `>= 3.0:1`. If the color still fails after 30 iterations, fall back to `NEON_GREEN`.
-4. **Derived tokens**:
-   - `onAccent`: Pick `#000000` or `#FFFFFF`, whichever gives the higher contrast ratio against the resolved `accent` (guaranteed `>= 4.5:1`).
-   - `accentContainer`: Mix resolved `accent` at 18% alpha over `surfaceContainerHigh` on `NIGHT_OLED`, or 16% alpha over `background` on `DAY_HIGH_CONTRAST`.
-
-### 3.2 Accent Scope and Immutability Rules
+### 3.1 Accent Scope and Immutability Rules
 
 - **Where accent applies**: Gauge active fill arc, dual turbine glow halos, active/focused control highlights, selected preset card border (`2.dp`), and active slider thumb/track.
 - **Where accent NEVER applies**:

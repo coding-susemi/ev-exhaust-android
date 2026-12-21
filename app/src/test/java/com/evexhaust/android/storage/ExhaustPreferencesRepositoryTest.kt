@@ -52,7 +52,15 @@ class ExhaustPreferencesRepositoryTest {
             assertTrue(loaded.allowUsbHeadsetAsExternal)
             assertEquals(ExhaustPreferences().accentPreset, loaded.accentPreset)
             assertEquals(CockpitAccentPreset.NEON_GREEN, loaded.accentPreset)
-            assertNull(loaded.accentCustomHex)
+            assertEquals(
+                listOf(
+                    CockpitAccentPreset.NEON_GREEN,
+                    CockpitAccentPreset.CYBER_BLUE,
+                    CockpitAccentPreset.AMBER_ORANGE,
+                    CockpitAccentPreset.CRIMSON_RED,
+                ),
+                CockpitAccentPreset.entries,
+            )
             assertFalse(loaded.idleEngineSoundEnabled)
             assertEquals(60, loaded.peakSpeedKmh)
             assertEquals(2.0f, loaded.outputBoostMultiplier, 0.0001f)
@@ -78,8 +86,7 @@ class ExhaustPreferencesRepositoryTest {
             writerRepo.setPreferredDeviceKey("8:JBL Flip 6")
             writerRepo.setSamsungGuideDismissed(true)
             writerRepo.setAllowUsbHeadsetAsExternal(false)
-            writerRepo.setAccentPreset(CockpitAccentPreset.CUSTOM)
-            writerRepo.setAccentCustomHex(" #ff00aa ")
+            writerRepo.setAccentPreset(CockpitAccentPreset.CRIMSON_RED)
             writerRepo.setIdleEngineSound(true)
             writerRepo.setOutputBoostMultiplier(3.5f)
 
@@ -91,8 +98,7 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals("8:JBL Flip 6", written.preferredDeviceKey)
             assertTrue(written.samsungGuideDismissed)
             assertFalse(written.allowUsbHeadsetAsExternal)
-            assertEquals(CockpitAccentPreset.CUSTOM, written.accentPreset)
-            assertEquals("#FF00AA", written.accentCustomHex)
+            assertEquals(CockpitAccentPreset.CRIMSON_RED, written.accentPreset)
             assertTrue(written.idleEngineSoundEnabled)
             assertEquals(3.5f, written.outputBoostMultiplier, 0.0001f)
         } finally {
@@ -113,8 +119,7 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals("8:JBL Flip 6", reloaded.preferredDeviceKey)
             assertTrue(reloaded.samsungGuideDismissed)
             assertFalse(reloaded.allowUsbHeadsetAsExternal)
-            assertEquals(CockpitAccentPreset.CUSTOM, reloaded.accentPreset)
-            assertEquals("#FF00AA", reloaded.accentCustomHex)
+            assertEquals(CockpitAccentPreset.CRIMSON_RED, reloaded.accentPreset)
             assertTrue(reloaded.idleEngineSoundEnabled)
             assertEquals(3.5f, reloaded.outputBoostMultiplier, 0.0001f)
         } finally {
@@ -174,8 +179,8 @@ class ExhaustPreferencesRepositoryTest {
                 raw[intPreferencesKey("peak_speed_kmh")] = 80
                 raw[stringPreferencesKey("volume_mode")] = "UNKNOWN_VOLUME"
                 raw[stringPreferencesKey("high_speed_taper")] = "UNKNOWN_TAPER"
-                raw[stringPreferencesKey("cockpit_accent_preset")] = "INVALID_ACCENT"
-                raw[stringPreferencesKey("cockpit_accent_custom_hex")] = "not-a-hex"
+                raw[stringPreferencesKey("cockpit_accent_preset")] = "CUSTOM"
+                raw[stringPreferencesKey("cockpit_accent_custom_hex")] = "#FF00AA"
             }
             val legacy = repository.preferences.first()
             assertEquals(60, legacy.peakSpeedKmh)
@@ -183,7 +188,6 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(VolumeMode.DAY, legacy.volumeMode)
             assertEquals(HighSpeedTaperMode.GENTLE_PLATEAU, legacy.highSpeedTaper)
             assertEquals(CockpitAccentPreset.NEON_GREEN, legacy.accentPreset)
-            assertNull(legacy.accentCustomHex)
 
             store.edit { raw ->
                 raw[stringPreferencesKey("preset")] = "TURBO_POPCORN"
@@ -203,35 +207,36 @@ class ExhaustPreferencesRepositoryTest {
     }
 
     @Test
-    fun accentAndIdleUpdatesDoNotModifyVolumeModeAndClearInvalidCustomHex() = runBlocking {
+    fun accentAndIdleUpdatesDoNotModifyVolumeModeAndClearLegacyCustomHexKey() = runBlocking {
         val file = File(tempFolder.newFolder("decoupled"), "prefs.preferences_pb")
+        val legacyCustomHexKey = stringPreferencesKey("cockpit_accent_custom_hex")
 
         val writerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val store = PreferenceDataStoreFactory.create(scope = writerScope) { file }
             val repository = ExhaustPreferencesRepository(store)
 
+            // Seed legacy custom accent state as an existing device upgrade might have on disk.
+            store.edit { raw ->
+                raw[stringPreferencesKey("cockpit_accent_preset")] = "CUSTOM"
+                raw[legacyCustomHexKey] = "#12AB34"
+            }
+            assertEquals(CockpitAccentPreset.NEON_GREEN, repository.preferences.first().accentPreset)
+
             repository.setVolumeMode(VolumeMode.NIGHT)
+            for (preset in CockpitAccentPreset.entries) {
+                repository.setAccentPreset(preset)
+                assertEquals(preset, repository.preferences.first().accentPreset)
+                assertEquals(VolumeMode.NIGHT, repository.preferences.first().volumeMode)
+            }
             repository.setAccentPreset(CockpitAccentPreset.CYBER_BLUE)
-            repository.setAccentCustomHex("#12ab34")
             repository.setIdleEngineSound(true)
 
             val updated = repository.preferences.first()
             assertEquals(VolumeMode.NIGHT, updated.volumeMode)
             assertEquals(CockpitAccentPreset.CYBER_BLUE, updated.accentPreset)
-            assertEquals("#12AB34", updated.accentCustomHex)
             assertTrue(updated.idleEngineSoundEnabled)
-
-            // Invalid hex clears stored custom hex
-            repository.setAccentCustomHex("123456")
-            assertNull(repository.preferences.first().accentCustomHex)
-
-            // Valid hex then null removes key cleanly
-            repository.setAccentCustomHex("#abcdef")
-            assertEquals("#ABCDEF", repository.preferences.first().accentCustomHex)
-            repository.setAccentCustomHex(null)
-            assertNull(repository.preferences.first().accentCustomHex)
-            assertEquals(VolumeMode.NIGHT, repository.preferences.first().volumeMode)
+            assertNull(store.data.first()[legacyCustomHexKey])
         } finally {
             writerScope.cancel()
         }
@@ -243,8 +248,8 @@ class ExhaustPreferencesRepositoryTest {
             val reloaded = repository.preferences.first()
             assertEquals(VolumeMode.NIGHT, reloaded.volumeMode)
             assertEquals(CockpitAccentPreset.CYBER_BLUE, reloaded.accentPreset)
-            assertNull(reloaded.accentCustomHex)
             assertTrue(reloaded.idleEngineSoundEnabled)
+            assertNull(store.data.first()[legacyCustomHexKey])
         } finally {
             readerScope.cancel()
         }

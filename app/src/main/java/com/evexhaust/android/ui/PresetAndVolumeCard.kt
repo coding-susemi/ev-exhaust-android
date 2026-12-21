@@ -25,7 +25,6 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
@@ -39,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -48,6 +46,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
@@ -459,61 +458,57 @@ private fun AccentColorSelector(
     actions: DashboardActions,
 ) {
     val colors = MaterialTheme.colorScheme
-    val custom = CockpitAccentPreset.CUSTOM
+    val extended = LocalCockpitExtendedColors.current
     Column(
         modifier = Modifier.fillMaxWidth().testTag(DashboardTestTags.ACCENT_COLOR_SELECTOR).selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
     ) {
-        Text("강조 컬러", style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(), color = colors.onSurface)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "강조 컬러",
+                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
+                color = colors.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = presetSlice.accentPreset.toKoreanLabel(),
+                style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
+                color = extended.accent,
+            )
+        }
         Text(
             text = "정지 안내와 피크 표시의 색은 바뀌지 않습니다.",
             style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
             color = colors.onSurfaceVariant,
         )
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = CockpitSpacing.xs),
             horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
         ) {
-            CockpitAccentPreset.entries.filterNot { it == custom }.forEach { preset ->
+            CockpitAccentPreset.entries.forEach { preset ->
                 AccentSwatch(
                     preset = preset,
-                    accent = resolveCockpitAccent(preset, null),
+                    accent = resolveCockpitAccent(preset),
                     isSelected = presetSlice.accentPreset == preset,
                     onClick = { actions.onSelectAccentPreset(preset) },
                     modifier = Modifier.weight(1f),
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AccentSwatch(
-                preset = custom,
-                accent = resolveCockpitAccent(custom, presetSlice.accentCustomHex),
-                isSelected = presetSlice.accentPreset == custom,
-                onClick = { actions.onSelectAccentPreset(custom) },
-            )
-            var draft by remember { mutableStateOf<String?>(null) }
-            OutlinedTextField(
-                value = draft ?: presetSlice.accentCustomHex.orEmpty(),
-                onValueChange = { text ->
-                    draft = text
-                    actions.onSelectAccentCustomHex(text)
-                    if (presetSlice.accentPreset != custom) actions.onSelectAccentPreset(custom)
-                },
-                label = { Text("커스텀") },
-                placeholder = { Text("#RRGGBB") },
-                singleLine = true,
-                shape = CockpitShapes.control,
-                modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { if (!it.isFocused) draft = null }
-                    .testTag(DashboardTestTags.ACCENT_CUSTOM_HEX_FIELD),
-            )
-        }
     }
+}
+
+private fun CockpitAccentPreset.toKoreanLabel(): String = when (this) {
+    CockpitAccentPreset.NEON_GREEN -> "일렉트릭 그린"
+    CockpitAccentPreset.CYBER_BLUE -> "사이버 블루"
+    CockpitAccentPreset.AMBER_ORANGE -> "앰버 오렌지"
+    CockpitAccentPreset.CRIMSON_RED -> "크림슨 레드"
 }
 
 @Composable
@@ -524,16 +519,14 @@ private fun AccentSwatch(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val label = when (preset) {
-        CockpitAccentPreset.NEON_GREEN -> "일렉트릭 그린"
-        CockpitAccentPreset.CYBER_BLUE -> "사이버 블루"
-        CockpitAccentPreset.AMBER_ORANGE -> "앰버 오렌지"
-        CockpitAccentPreset.CRIMSON_RED -> "크림슨 레드"
-        CockpitAccentPreset.CUSTOM -> "커스텀 컬러"
-    }
+    val label = preset.toKoreanLabel()
+    val colors = MaterialTheme.colorScheme
     val shape = CockpitShapes.control
+    val borderWidth = if (isSelected) 2.dp else CockpitSpacing.hairline
+    val borderColor = if (isSelected) accent.accent else colors.outlineVariant
     Box(
         modifier = modifier
+            .heightIn(min = 52.dp)
             .sizeIn(minWidth = CockpitSpacing.controlTargetMin, minHeight = CockpitSpacing.controlTargetMin)
             .clip(shape)
             .semantics {
@@ -542,13 +535,28 @@ private fun AccentSwatch(
             }
             .clickable(role = Role.RadioButton, onClick = onClick)
             .testTag(DashboardTestTags.accentSwatchTag(preset))
-            .then(if (isSelected) Modifier.border(2.dp, accent.accent, shape) else Modifier)
+            .border(borderWidth, borderColor, shape)
             .padding(CockpitSpacing.xs)
             .background(accent.accent, shape),
         contentAlignment = Alignment.Center,
     ) {
-        if (preset == CockpitAccentPreset.CUSTOM) {
-            Text("#", style = MaterialTheme.typography.labelLarge, color = accent.onAccent)
+        if (isSelected) {
+            Canvas(modifier = Modifier.size(18.dp)) {
+                val check = Path().apply {
+                    moveTo(size.width * 0.16f, size.height * 0.52f)
+                    lineTo(size.width * 0.42f, size.height * 0.78f)
+                    lineTo(size.width * 0.86f, size.height * 0.24f)
+                }
+                drawPath(
+                    path = check,
+                    color = accent.onAccent,
+                    style = Stroke(
+                        width = 2.5.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+            }
         }
     }
 }

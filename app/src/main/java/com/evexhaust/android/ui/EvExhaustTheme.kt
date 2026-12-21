@@ -16,7 +16,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -27,10 +26,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowInsetsControllerCompat
 import com.evexhaust.android.storage.CockpitAccentPreset
 import com.evexhaust.android.storage.ExhaustPreferences
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.pow
 
 object CockpitColors {
     val Background = Color(0xFF0B0E13)
@@ -160,11 +155,6 @@ val LocalCockpitExtendedColors = staticCompositionLocalOf<CockpitExtendedColors>
 
 fun TextStyle.withTabularNumerals(): TextStyle = copy(fontFeatureSettings = "tnum")
 
-private val CUSTOM_HEX_REGEX = Regex("^#[0-9A-Fa-f]{6}$")
-private const val MIN_ACCENT_UI_CONTRAST = 3.0
-private const val CUSTOM_LIGHTNESS_STEP = 0.02f
-private const val CUSTOM_LIGHTNESS_MAX_STEPS = 30
-
 private val neonGreenAccent = ResolvedCockpitAccent(
     accent = CockpitNightOledColorScheme.primary,
     onAccent = CockpitNightOledColorScheme.onPrimary,
@@ -174,7 +164,6 @@ private val neonGreenAccent = ResolvedCockpitAccent(
 
 internal fun resolveCockpitAccent(
     preset: CockpitAccentPreset,
-    customHex: String?,
 ): ResolvedCockpitAccent = when (preset) {
     CockpitAccentPreset.NEON_GREEN -> neonGreenAccent
     CockpitAccentPreset.CYBER_BLUE -> ResolvedCockpitAccent(
@@ -195,119 +184,12 @@ internal fun resolveCockpitAccent(
         accentContainer = Color(0xFF470011),
         onAccentContainer = Color(0xFFFFD6DE),
     )
-    CockpitAccentPreset.CUSTOM -> resolveCustomAccent(customHex)
-}
-
-private fun resolveCustomAccent(customHex: String?): ResolvedCockpitAccent {
-    val trimmed = customHex?.trim() ?: return neonGreenAccent
-    if (!CUSTOM_HEX_REGEX.matches(trimmed)) {
-        return neonGreenAccent
-    }
-    val rgb = trimmed.substring(1).toLong(16)
-    var candidate = Color(0xFF000000L or rgb)
-
-    val background = CockpitNightOledColorScheme.background
-    val surfaceContainerHigh = CockpitNightOledColorScheme.surfaceContainerHigh
-
-    if (!passesAccentContrast(candidate, background, surfaceContainerHigh)) {
-        val hsl = rgbToHsl(candidate.red, candidate.green, candidate.blue)
-        var l = hsl[2]
-        var normalized: Color? = null
-        for (step in 1..CUSTOM_LIGHTNESS_MAX_STEPS) {
-            l = (l + CUSTOM_LIGHTNESS_STEP).coerceIn(0.05f, 0.95f)
-            val adjusted = hslToColor(hsl[0], hsl[1], l)
-            if (passesAccentContrast(adjusted, background, surfaceContainerHigh)) {
-                normalized = adjusted
-                break
-            }
-        }
-        candidate = normalized ?: return neonGreenAccent
-    }
-
-    val onAccent = pickBestOnColor(candidate)
-    val accentContainer = candidate.copy(alpha = 0.18f).compositeOver(surfaceContainerHigh)
-    val onAccentContainer = pickBestOnColor(accentContainer)
-
-    return ResolvedCockpitAccent(
-        accent = candidate,
-        onAccent = onAccent,
-        accentContainer = accentContainer,
-        onAccentContainer = onAccentContainer,
-    )
-}
-
-private fun passesAccentContrast(candidate: Color, background: Color, surfaceContainerHigh: Color): Boolean =
-    wcagContrastRatio(candidate, background) >= MIN_ACCENT_UI_CONTRAST &&
-        wcagContrastRatio(candidate, surfaceContainerHigh) >= MIN_ACCENT_UI_CONTRAST
-
-private fun pickBestOnColor(background: Color): Color {
-    val blackContrast = wcagContrastRatio(Color.Black, background)
-    val whiteContrast = wcagContrastRatio(Color.White, background)
-    return if (blackContrast >= whiteContrast) Color.Black else Color.White
-}
-
-private fun wcagContrastRatio(fg: Color, bg: Color): Double {
-    val l1 = relativeLuminance(fg)
-    val l2 = relativeLuminance(bg)
-    val hi = max(l1, l2)
-    val lo = min(l1, l2)
-    return (hi + 0.05) / (lo + 0.05)
-}
-
-private fun relativeLuminance(color: Color): Double {
-    fun linearize(channel: Float): Double {
-        val c = channel.toDouble().coerceIn(0.0, 1.0)
-        return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
-    }
-    return 0.2126 * linearize(color.red) +
-        0.7152 * linearize(color.green) +
-        0.0722 * linearize(color.blue)
-}
-
-private fun rgbToHsl(r: Float, g: Float, b: Float): FloatArray {
-    val maxC = max(r, max(g, b))
-    val minC = min(r, min(g, b))
-    val delta = maxC - minC
-    val l = (maxC + minC) / 2f
-    val s = if (delta == 0f) {
-        0f
-    } else {
-        (delta / (1f - abs(2f * l - 1f))).coerceIn(0f, 1f)
-    }
-    val h = when {
-        delta == 0f -> 0f
-        maxC == r -> 60f * (((g - b) / delta) % 6f)
-        maxC == g -> 60f * (((b - r) / delta) + 2f)
-        else -> 60f * (((r - g) / delta) + 4f)
-    }.let { if (it < 0f) it + 360f else it }
-    return floatArrayOf(h, s, l)
-}
-
-private fun hslToColor(h: Float, s: Float, l: Float): Color {
-    val c = (1f - abs(2f * l - 1f)) * s
-    val x = c * (1f - abs((h / 60f) % 2f - 1f))
-    val m = l - c / 2f
-    val (r1, g1, b1) = when {
-        h < 60f -> Triple(c, x, 0f)
-        h < 120f -> Triple(x, c, 0f)
-        h < 180f -> Triple(0f, c, x)
-        h < 240f -> Triple(0f, x, c)
-        h < 300f -> Triple(x, 0f, c)
-        else -> Triple(c, 0f, x)
-    }
-    return Color(
-        red = (r1 + m).coerceIn(0f, 1f),
-        green = (g1 + m).coerceIn(0f, 1f),
-        blue = (b1 + m).coerceIn(0f, 1f),
-        alpha = 1f,
-    )
 }
 
 internal fun resolveCockpitColorScheme(
     accentPreset: CockpitAccentPreset = ExhaustPreferences.DEFAULT_ACCENT_PRESET,
-    accentCustomHex: String? = null,
 ): ColorScheme {
-    val resolvedAccent = resolveCockpitAccent(accentPreset, accentCustomHex)
+    val resolvedAccent = resolveCockpitAccent(accentPreset)
     return CockpitNightOledColorScheme.copy(
         primary = resolvedAccent.accent,
         onPrimary = resolvedAccent.onAccent,
@@ -318,9 +200,8 @@ internal fun resolveCockpitColorScheme(
 
 internal fun resolveCockpitExtendedColors(
     accentPreset: CockpitAccentPreset = ExhaustPreferences.DEFAULT_ACCENT_PRESET,
-    accentCustomHex: String? = null,
 ): CockpitExtendedColors {
-    val resolvedAccent = resolveCockpitAccent(accentPreset, accentCustomHex)
+    val resolvedAccent = resolveCockpitAccent(accentPreset)
     return CockpitNightOledExtendedColors.copy(
         accent = resolvedAccent.accent,
         onAccent = resolvedAccent.onAccent,
@@ -406,16 +287,13 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @Composable
 fun EvExhaustTheme(
     accentPreset: CockpitAccentPreset = ExhaustPreferences.DEFAULT_ACCENT_PRESET,
-    accentCustomHex: String? = null,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = resolveCockpitColorScheme(
         accentPreset = accentPreset,
-        accentCustomHex = accentCustomHex,
     )
     val extendedColors = resolveCockpitExtendedColors(
         accentPreset = accentPreset,
-        accentCustomHex = accentCustomHex,
     )
 
     val view = LocalView.current

@@ -101,9 +101,6 @@ data class RiderDashboardUiState(
     val activeAccentPreset: CockpitAccentPreset
         get() = preferences.accentPreset
 
-    val activeAccentCustomHex: String?
-        get() = preferences.accentCustomHex
-
     val effectiveOutputGateOpen: Boolean
         get() = audioOutputGateOpen ?: (!isSafetyMuted && isRouteVerifiedForCurrentMode)
 
@@ -151,7 +148,6 @@ data class PresetAndTuningSlice(
     val activeVolume: Float = 0.8f,
     val activeHighSpeedTaper: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
     val accentPreset: CockpitAccentPreset = ExhaustPreferences.DEFAULT_ACCENT_PRESET,
-    val accentCustomHex: String? = null,
     val idleEngineSoundEnabled: Boolean = false,
     val outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
     val isUserMuted: Boolean = false,
@@ -219,7 +215,6 @@ fun RiderDashboardUiState.toPresetAndTuningSlice(): PresetAndTuningSlice = Prese
     activeVolume = activeVolume,
     activeHighSpeedTaper = activeHighSpeedTaper,
     accentPreset = activeAccentPreset,
-    accentCustomHex = activeAccentCustomHex,
     idleEngineSoundEnabled = isIdleEngineSoundEnabled,
     outputBoostMultiplier = activeOutputBoostMultiplier,
     isUserMuted = telemetry.isUserMuted,
@@ -273,7 +268,6 @@ data class DashboardActions(
     val onToggleSamsungGuide: () -> Unit = {},
     val onSwitchToSimulatorFromBanner: () -> Unit = {},
     val onSelectAccentPreset: (CockpitAccentPreset) -> Unit = {},
-    val onSelectAccentCustomHex: (String?) -> Unit = {},
     val onToggleSimulatorPanel: () -> Unit = {},
     val onToggleIdleEngineSound: (Boolean) -> Unit = {},
     val onOutputBoostMultiplierChange: (Float) -> Unit = {},
@@ -331,7 +325,6 @@ object DashboardTestTags {
     const val RIDER_ACTION_DOCK = "rider_action_dock"
     const val SIMULATOR_PANEL_TOGGLE = "simulator_panel_toggle"
     const val ACCENT_COLOR_SELECTOR = "accent_color_selector"
-    const val ACCENT_CUSTOM_HEX_FIELD = "accent_custom_hex_field"
     const val IDLE_ENGINE_SOUND_SWITCH = "idle_engine_sound_switch"
     const val OUTPUT_BOOST_CARD = "output_boost_card"
     const val OUTPUT_BOOST_VALUE_TEXT = "output_boost_value_text"

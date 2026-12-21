@@ -405,20 +405,16 @@ class EvExhaustViewModelTest {
     }
 
     @Test
-    fun accentPresetAndCustomHexNormalizePersistAndRejectInvalidHex() = runBlocking {
+    fun allFourAccentPresetsUpdateStateAndPersistCleanly() = runBlocking {
         val viewModel = EvExhaustViewModel(container = container)
+        assertEquals(4, CockpitAccentPreset.entries.size)
 
-        viewModel.onSelectAccentPreset(CockpitAccentPreset.CYBER_BLUE)
-        assertEquals(CockpitAccentPreset.CYBER_BLUE, viewModel.uiState.value.activeAccentPreset)
-        assertEquals(CockpitAccentPreset.CYBER_BLUE, preferencesRepository.preferences.first().accentPreset)
-
-        viewModel.onSelectAccentCustomHex("#ff00aa")
-        assertEquals("#FF00AA", viewModel.uiState.value.activeAccentCustomHex)
-        assertEquals("#FF00AA", preferencesRepository.preferences.first().accentCustomHex)
-
-        viewModel.onSelectAccentCustomHex("blue")
-        assertNull(viewModel.uiState.value.activeAccentCustomHex)
-        assertNull(preferencesRepository.preferences.first().accentCustomHex)
+        for (preset in CockpitAccentPreset.entries) {
+            viewModel.onSelectAccentPreset(preset)
+            assertEquals(preset, viewModel.uiState.value.activeAccentPreset)
+            assertEquals(preset, viewModel.slowShellState.value.activeAccentPreset)
+            assertEquals(preset, preferencesRepository.preferences.first().accentPreset)
+        }
     }
 
     @Test

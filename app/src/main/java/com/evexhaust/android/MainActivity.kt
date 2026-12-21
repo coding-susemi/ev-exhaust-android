@@ -47,7 +47,6 @@ class MainActivity : ComponentActivity() {
             val actions = remember(viewModel) { buildDashboardActions() }
             EvExhaustTheme(
                 accentPreset = shellState.activeAccentPreset,
-                accentCustomHex = shellState.activeAccentCustomHex,
             ) {
                 EvExhaustDashboardScreen(
                     state = shellState,
@@ -101,7 +100,6 @@ class MainActivity : ComponentActivity() {
         onToggleSamsungGuide = viewModel::onToggleSamsungGuide,
         onSwitchToSimulatorFromBanner = viewModel::onSwitchToSimulatorFromBanner,
         onSelectAccentPreset = viewModel::onSelectAccentPreset,
-        onSelectAccentCustomHex = viewModel::onSelectAccentCustomHex,
         onToggleSimulatorPanel = viewModel::onToggleSimulatorPanel,
         onToggleIdleEngineSound = viewModel::onToggleIdleEngineSound,
         onOutputBoostMultiplierChange = viewModel::onOutputBoostMultiplierChange,

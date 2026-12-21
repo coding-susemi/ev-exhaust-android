@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
-import java.util.Locale
 
 private val Context.exhaustPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "exhaust_preferences",
@@ -30,7 +29,6 @@ enum class CockpitAccentPreset {
     CYBER_BLUE,
     AMBER_ORANGE,
     CRIMSON_RED,
-    CUSTOM,
 }
 
 data class ExhaustPreferences(
@@ -42,7 +40,6 @@ data class ExhaustPreferences(
     val samsungGuideDismissed: Boolean = false,
     val allowUsbHeadsetAsExternal: Boolean = DEFAULT_ALLOW_USB_HEADSET,
     val accentPreset: CockpitAccentPreset = DEFAULT_ACCENT_PRESET,
-    val accentCustomHex: String? = null,
     val idleEngineSoundEnabled: Boolean = false,
     val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
     val outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
@@ -123,17 +120,7 @@ class ExhaustPreferencesRepository(
     suspend fun setAccentPreset(preset: CockpitAccentPreset) {
         dataStore.edit { prefs ->
             prefs[Keys.ACCENT_PRESET] = preset.name
-        }
-    }
-
-    suspend fun setAccentCustomHex(hex: String?) {
-        val normalized = sanitizeCustomHex(hex)
-        dataStore.edit { prefs ->
-            if (normalized == null) {
-                prefs.remove(Keys.ACCENT_CUSTOM_HEX)
-            } else {
-                prefs[Keys.ACCENT_CUSTOM_HEX] = normalized
-            }
+            prefs.remove(Keys.LEGACY_ACCENT_CUSTOM_HEX)
         }
     }
 
@@ -165,7 +152,6 @@ class ExhaustPreferencesRepository(
         val dismissed = this[Keys.SAMSUNG_GUIDE_DISMISSED] ?: false
         val allowUsbHeadset = this[Keys.ALLOW_USB_HEADSET_AS_EXTERNAL] ?: ExhaustPreferences.DEFAULT_ALLOW_USB_HEADSET
         val accentPreset = parseEnum(this[Keys.ACCENT_PRESET], ExhaustPreferences.DEFAULT_ACCENT_PRESET)
-        val accentCustomHex = sanitizeCustomHex(this[Keys.ACCENT_CUSTOM_HEX])
         val idleEngineSoundEnabled = this[Keys.IDLE_ENGINE_SOUND_ENABLED] ?: false
         val rawMultiplier = this[Keys.OUTPUT_BOOST_MULTIPLIER]
         val legacyBoostEnabled = this[Keys.OUTPUT_BOOST_ENABLED]
@@ -185,7 +171,6 @@ class ExhaustPreferencesRepository(
             samsungGuideDismissed = dismissed,
             allowUsbHeadsetAsExternal = allowUsbHeadset,
             accentPreset = accentPreset,
-            accentCustomHex = accentCustomHex,
             idleEngineSoundEnabled = idleEngineSoundEnabled,
             peakSpeedKmh = this[Keys.PEAK_SPEED_KMH]?.takeIf { it in SoundPeak.rangeKmh } ?: SoundPeak.DEFAULT_KMH,
             outputBoostMultiplier = outputBoostMultiplier,
@@ -202,15 +187,13 @@ class ExhaustPreferencesRepository(
         val SAMSUNG_GUIDE_DISMISSED = booleanPreferencesKey("samsung_guide_dismissed")
         val ALLOW_USB_HEADSET_AS_EXTERNAL = booleanPreferencesKey("allow_usb_headset_as_external")
         val ACCENT_PRESET = stringPreferencesKey("cockpit_accent_preset")
-        val ACCENT_CUSTOM_HEX = stringPreferencesKey("cockpit_accent_custom_hex")
+        val LEGACY_ACCENT_CUSTOM_HEX = stringPreferencesKey("cockpit_accent_custom_hex")
         val IDLE_ENGINE_SOUND_ENABLED = booleanPreferencesKey("idle_engine_sound_enabled")
         val OUTPUT_BOOST_ENABLED = booleanPreferencesKey("output_boost_enabled")
         val OUTPUT_BOOST_MULTIPLIER = floatPreferencesKey("output_boost_multiplier")
     }
 
     companion object {
-        private val HEX_COLOR_REGEX = Regex("^#[0-9A-Fa-f]{6}$")
-
         fun fromContext(context: Context): ExhaustPreferencesRepository =
             ExhaustPreferencesRepository(context.applicationContext.exhaustPreferencesDataStore)
 
@@ -220,12 +203,6 @@ class ExhaustPreferencesRepository(
             } else {
                 ExhaustPreferences.DEFAULT_USER_VOLUME
             }
-
-        private fun sanitizeCustomHex(raw: String?): String? {
-            val trimmed = raw?.trim() ?: return null
-            if (!HEX_COLOR_REGEX.matches(trimmed)) return null
-            return trimmed.uppercase(Locale.US)
-        }
 
         private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T =
             if (raw == null) {

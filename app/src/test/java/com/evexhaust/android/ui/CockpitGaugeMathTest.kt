@@ -167,7 +167,7 @@ class CockpitGaugeMathTest {
         assertEquals(rot, gyroCounterRotationDeg(52f, 3800f), 1e-5f)
 
         for (preset in CockpitAccentPreset.entries) {
-            val accent = resolveCockpitAccent(preset, "#00FFCC").accent
+            val accent = resolveCockpitAccent(preset).accent
             val secondary = resolveGyroSecondaryColor(accent)
             assertNotEquals("$preset secondary must contrast accent", accent, secondary)
             assertEquals(1f, secondary.alpha, 1e-4f)
