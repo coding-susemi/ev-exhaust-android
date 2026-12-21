@@ -2,6 +2,7 @@ package com.evexhaust.android.storage
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -11,10 +12,13 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.avas.core.telemetry.ExhaustPreset
+import com.avas.core.telemetry.HandlebarRemoteMode
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
+import com.avas.core.telemetry.WheelCircumferencePreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -43,6 +47,14 @@ data class ExhaustPreferences(
     val idleEngineSoundEnabled: Boolean = false,
     val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
     val outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
+    val virtualShiftEnabled: Boolean = true,
+    val ignitionCeremonyEnabled: Boolean = true,
+    val speakerProfile: SpeakerProfile = SpeakerProfile.COMPACT_EXTERNAL,
+    val bleCscEnabled: Boolean = false,
+    val bleCscDeviceAddress: String? = null,
+    val bleCscDeviceName: String? = null,
+    val wheelCircumferenceMm: Int = WheelCircumferencePreset.DEFAULT_MM,
+    val handlebarRemoteMode: HandlebarRemoteMode = HandlebarRemoteMode.PRESET_SWITCH,
 ) {
     companion object {
         const val DEFAULT_USER_VOLUME = 0.8f
@@ -138,6 +150,65 @@ class ExhaustPreferencesRepository(
         }
     }
 
+    suspend fun setVirtualShiftEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.VIRTUAL_SHIFT_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setIgnitionCeremonyEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.IGNITION_CEREMONY_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setSpeakerProfile(profile: SpeakerProfile) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SPEAKER_PROFILE] = profile.name
+        }
+    }
+
+    suspend fun setBleCscEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.BLE_CSC_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setBleCscDevice(address: String?, name: String?) {
+        val normalizedAddress = normalizeText(address)
+        val normalizedName = normalizeText(name)
+        dataStore.edit { prefs ->
+            prefs.putOrRemove(Keys.BLE_CSC_DEVICE_ADDRESS, normalizedAddress)
+            prefs.putOrRemove(Keys.BLE_CSC_DEVICE_NAME, normalizedName)
+        }
+    }
+
+    suspend fun setBleCscDeviceAddress(address: String?) {
+        val normalized = normalizeText(address)
+        dataStore.edit { prefs ->
+            prefs.putOrRemove(Keys.BLE_CSC_DEVICE_ADDRESS, normalized)
+        }
+    }
+
+    suspend fun setBleCscDeviceName(name: String?) {
+        val normalized = normalizeText(name)
+        dataStore.edit { prefs ->
+            prefs.putOrRemove(Keys.BLE_CSC_DEVICE_NAME, normalized)
+        }
+    }
+
+    suspend fun setWheelCircumferenceMm(mm: Int) {
+        dataStore.edit { prefs ->
+            prefs[Keys.WHEEL_CIRCUMFERENCE_MM] = WheelCircumferencePreset.sanitizeMm(mm)
+        }
+    }
+
+    suspend fun setHandlebarRemoteMode(mode: HandlebarRemoteMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.HANDLEBAR_REMOTE_MODE] = mode.name
+        }
+    }
+
     private fun Preferences.toExhaustPreferences(): ExhaustPreferences {
         val preset = parseEnum(this[Keys.PRESET], ExhaustPreset.SF_EV_TURBINE)
         val volumeMode = parseEnum(this[Keys.VOLUME_MODE], VolumeMode.DAY)
@@ -174,7 +245,28 @@ class ExhaustPreferencesRepository(
             idleEngineSoundEnabled = idleEngineSoundEnabled,
             peakSpeedKmh = this[Keys.PEAK_SPEED_KMH]?.takeIf { it in SoundPeak.rangeKmh } ?: SoundPeak.DEFAULT_KMH,
             outputBoostMultiplier = outputBoostMultiplier,
+            virtualShiftEnabled = this[Keys.VIRTUAL_SHIFT_ENABLED] ?: true,
+            ignitionCeremonyEnabled = this[Keys.IGNITION_CEREMONY_ENABLED] ?: true,
+            speakerProfile = parseEnum(this[Keys.SPEAKER_PROFILE], SpeakerProfile.COMPACT_EXTERNAL),
+            bleCscEnabled = this[Keys.BLE_CSC_ENABLED] ?: false,
+            bleCscDeviceAddress = normalizeText(this[Keys.BLE_CSC_DEVICE_ADDRESS]),
+            bleCscDeviceName = normalizeText(this[Keys.BLE_CSC_DEVICE_NAME]),
+            wheelCircumferenceMm = this[Keys.WHEEL_CIRCUMFERENCE_MM]
+                ?.takeIf { it in WheelCircumferencePreset.MIN_MM..WheelCircumferencePreset.MAX_MM }
+                ?: WheelCircumferencePreset.DEFAULT_MM,
+            handlebarRemoteMode = parseEnum(this[Keys.HANDLEBAR_REMOTE_MODE], HandlebarRemoteMode.PRESET_SWITCH),
         )
+    }
+
+    private fun MutablePreferences.putOrRemove(
+        key: Preferences.Key<String>,
+        value: String?,
+    ) {
+        if (value == null) {
+            remove(key)
+        } else {
+            this[key] = value
+        }
     }
 
     private object Keys {
@@ -191,6 +283,14 @@ class ExhaustPreferencesRepository(
         val IDLE_ENGINE_SOUND_ENABLED = booleanPreferencesKey("idle_engine_sound_enabled")
         val OUTPUT_BOOST_ENABLED = booleanPreferencesKey("output_boost_enabled")
         val OUTPUT_BOOST_MULTIPLIER = floatPreferencesKey("output_boost_multiplier")
+        val VIRTUAL_SHIFT_ENABLED = booleanPreferencesKey("virtual_shift_enabled")
+        val IGNITION_CEREMONY_ENABLED = booleanPreferencesKey("ignition_ceremony_enabled")
+        val SPEAKER_PROFILE = stringPreferencesKey("speaker_profile")
+        val BLE_CSC_ENABLED = booleanPreferencesKey("ble_csc_enabled")
+        val BLE_CSC_DEVICE_ADDRESS = stringPreferencesKey("ble_csc_device_address")
+        val BLE_CSC_DEVICE_NAME = stringPreferencesKey("ble_csc_device_name")
+        val WHEEL_CIRCUMFERENCE_MM = intPreferencesKey("wheel_circumference_mm")
+        val HANDLEBAR_REMOTE_MODE = stringPreferencesKey("handlebar_remote_mode")
     }
 
     companion object {
@@ -203,6 +303,9 @@ class ExhaustPreferencesRepository(
             } else {
                 ExhaustPreferences.DEFAULT_USER_VOLUME
             }
+
+        private fun normalizeText(raw: String?): String? =
+            raw?.trim()?.takeIf { it.isNotEmpty() }
 
         private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T =
             if (raw == null) {

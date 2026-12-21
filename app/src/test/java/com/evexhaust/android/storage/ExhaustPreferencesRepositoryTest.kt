@@ -7,8 +7,11 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.avas.core.telemetry.ExhaustPreset
+import com.avas.core.telemetry.HandlebarRemoteMode
 import com.avas.core.telemetry.HighSpeedTaperMode
+import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
+import com.avas.core.telemetry.WheelCircumferencePreset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -268,6 +271,133 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(false, repository.preferences.first().allowUsbHeadsetAsExternal)
             repository.setAllowUsbHeadsetAsExternal(true)
             assertEquals(true, repository.preferences.first().allowUsbHeadsetAsExternal)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun emitsV2DefaultsWhenDataStoreIsEmptyAndPersistsAllV2Fields() = runBlocking {
+        val file = File(tempFolder.newFolder("v2_roundtrip"), "prefs.preferences_pb")
+
+        val writerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val store = PreferenceDataStoreFactory.create(scope = writerScope) { file }
+            val repository = ExhaustPreferencesRepository(store)
+
+            val defaults = repository.preferences.first()
+            assertTrue(defaults.virtualShiftEnabled)
+            assertTrue(defaults.ignitionCeremonyEnabled)
+            assertEquals(SpeakerProfile.COMPACT_EXTERNAL, defaults.speakerProfile)
+            assertFalse(defaults.bleCscEnabled)
+            assertNull(defaults.bleCscDeviceAddress)
+            assertNull(defaults.bleCscDeviceName)
+            assertEquals(WheelCircumferencePreset.DEFAULT_MM, defaults.wheelCircumferenceMm)
+            assertEquals(798, defaults.wheelCircumferenceMm)
+            assertEquals(HandlebarRemoteMode.PRESET_SWITCH, defaults.handlebarRemoteMode)
+
+            repository.setVirtualShiftEnabled(false)
+            repository.setIgnitionCeremonyEnabled(false)
+            repository.setSpeakerProfile(SpeakerProfile.HEADPHONES_HELMET)
+            repository.setBleCscEnabled(true)
+            repository.setBleCscDevice("AA:BB:CC:DD:EE:FF", "Scooter CSC")
+            repository.setWheelCircumferenceMm(878)
+            repository.setHandlebarRemoteMode(HandlebarRemoteMode.MANUAL_SHIFT)
+
+            val written = repository.preferences.first()
+            assertFalse(written.virtualShiftEnabled)
+            assertFalse(written.ignitionCeremonyEnabled)
+            assertEquals(SpeakerProfile.HEADPHONES_HELMET, written.speakerProfile)
+            assertTrue(written.bleCscEnabled)
+            assertEquals("AA:BB:CC:DD:EE:FF", written.bleCscDeviceAddress)
+            assertEquals("Scooter CSC", written.bleCscDeviceName)
+            assertEquals(878, written.wheelCircumferenceMm)
+            assertEquals(HandlebarRemoteMode.MANUAL_SHIFT, written.handlebarRemoteMode)
+        } finally {
+            writerScope.cancel()
+        }
+
+        val readerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val store = PreferenceDataStoreFactory.create(scope = readerScope) { file }
+            val repository = ExhaustPreferencesRepository(store)
+
+            val reloaded = repository.preferences.first()
+            assertFalse(reloaded.virtualShiftEnabled)
+            assertFalse(reloaded.ignitionCeremonyEnabled)
+            assertEquals(SpeakerProfile.HEADPHONES_HELMET, reloaded.speakerProfile)
+            assertTrue(reloaded.bleCscEnabled)
+            assertEquals("AA:BB:CC:DD:EE:FF", reloaded.bleCscDeviceAddress)
+            assertEquals("Scooter CSC", reloaded.bleCscDeviceName)
+            assertEquals(878, reloaded.wheelCircumferenceMm)
+            assertEquals(HandlebarRemoteMode.MANUAL_SHIFT, reloaded.handlebarRemoteMode)
+        } finally {
+            readerScope.cancel()
+        }
+    }
+
+    @Test
+    fun recoversDefaultV2ValuesFromCorruptStoredData() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val file = File(tempFolder.newFolder("v2_corrupt"), "prefs.preferences_pb")
+            val store = PreferenceDataStoreFactory.create(scope = scope) { file }
+            val repository = ExhaustPreferencesRepository(store)
+
+            store.edit { raw ->
+                raw[stringPreferencesKey("speaker_profile")] = "GARBAGE_PROFILE"
+                raw[stringPreferencesKey("handlebar_remote_mode")] = "GARBAGE_REMOTE"
+                raw[intPreferencesKey("wheel_circumference_mm")] = -500
+                raw[stringPreferencesKey("ble_csc_device_address")] = "   "
+                raw[stringPreferencesKey("ble_csc_device_name")] = "   "
+            }
+            val recovered = repository.preferences.first()
+            assertEquals(SpeakerProfile.COMPACT_EXTERNAL, recovered.speakerProfile)
+            assertEquals(HandlebarRemoteMode.PRESET_SWITCH, recovered.handlebarRemoteMode)
+            assertEquals(798, recovered.wheelCircumferenceMm)
+            assertNull(recovered.bleCscDeviceAddress)
+            assertNull(recovered.bleCscDeviceName)
+
+            store.edit { raw ->
+                raw[intPreferencesKey("wheel_circumference_mm")] = 99999
+            }
+            assertEquals(798, repository.preferences.first().wheelCircumferenceMm)
+
+            store.edit { raw ->
+                raw[intPreferencesKey("wheel_circumference_mm")] = 878
+            }
+            assertEquals(878, repository.preferences.first().wheelCircumferenceMm)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun v2SettersSanitizeWheelCircumferenceAndClearBlankBleDevice() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val file = File(tempFolder.newFolder("v2_sanitize"), "prefs.preferences_pb")
+            val store = PreferenceDataStoreFactory.create(scope = scope) { file }
+            val repository = ExhaustPreferencesRepository(store)
+
+            repository.setWheelCircumferenceMm(100)
+            assertEquals(WheelCircumferencePreset.MIN_MM, repository.preferences.first().wheelCircumferenceMm)
+            repository.setWheelCircumferenceMm(9999)
+            assertEquals(WheelCircumferencePreset.MAX_MM, repository.preferences.first().wheelCircumferenceMm)
+            repository.setWheelCircumferenceMm(798)
+            assertEquals(798, repository.preferences.first().wheelCircumferenceMm)
+
+            repository.setBleCscDevice("  AA:BB:CC:DD:EE:FF  ", "  Scooter CSC  ")
+            assertEquals("AA:BB:CC:DD:EE:FF", repository.preferences.first().bleCscDeviceAddress)
+            assertEquals("Scooter CSC", repository.preferences.first().bleCscDeviceName)
+
+            repository.setBleCscDevice("   ", "   ")
+            assertNull(repository.preferences.first().bleCscDeviceAddress)
+            assertNull(repository.preferences.first().bleCscDeviceName)
+
+            repository.setBleCscDeviceAddress("AA:BB:CC:DD:EE:FF")
+            repository.setBleCscDeviceAddress(null)
+            assertNull(repository.preferences.first().bleCscDeviceAddress)
         } finally {
             scope.cancel()
         }
