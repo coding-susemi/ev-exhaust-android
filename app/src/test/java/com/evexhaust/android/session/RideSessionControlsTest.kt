@@ -9,6 +9,7 @@ import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MonotonicClock
 import com.avas.core.telemetry.MotionState
+import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
 import com.evexhaust.android.sensors.AndroidGpsLocationAdapter
 import com.evexhaust.android.sensors.AndroidImuSensorAdapter
@@ -138,6 +139,120 @@ class RideSessionControlsTest {
         val stale = coordinator.telemetry.value
         assertEquals(MotionState.STALE_FALLBACK, stale.motionTelemetry.motionState)
         assertTrue(stale.simulatorTunnelStale)
+
+        coordinator.stop()
+    }
+
+    @Test
+    fun v2SettingsPropagateChassisResonanceManualShiftIgnitionAndTakeoffSequences() {
+        var nowNanos = 1_000_000_000L
+        val dispatcher = StandardTestDispatcher()
+        val scope = TestScope(dispatcher)
+        val coordinator = createCoordinator(scope, dispatcher) { nowNanos }
+
+        // Legacy-OFF defaults preserved on AudioControlSettings().
+        val defaults = AudioControlSettings()
+        assertFalse(defaults.virtualShiftEnabled)
+        assertFalse(defaults.ignitionCeremonyEnabled)
+        assertFalse(defaults.chassisResonanceEnabled)
+        assertFalse(defaults.speakerProfileEnabled)
+        assertEquals(SpeakerProfile.CAR_AUDIO, defaults.speakerProfile)
+
+        val v2Settings = AudioControlSettings(
+            virtualShiftEnabled = true,
+            ignitionCeremonyEnabled = true,
+            chassisResonanceEnabled = true,
+            speakerProfileEnabled = true,
+            speakerProfile = SpeakerProfile.CAR_AUDIO,
+        )
+        coordinator.updateAudioSettings(v2Settings)
+
+        // Start session while route is still probing -> ignition does NOT fire yet.
+        coordinator.setExternalRouteAllowed(false)
+        assertEquals(SessionError.NONE, coordinator.start(RideMode.SIMULATOR))
+        assertEquals(0L, coordinator.telemetry.value.ignitionTriggerSeq)
+
+        // First stationary gate-open fires ignitionTriggerSeq once (0 -> 1).
+        coordinator.setExternalRouteAllowed(true)
+        assertEquals(1L, coordinator.telemetry.value.ignitionTriggerSeq)
+        val ignitionRms = renderRms(coordinator.synthEngine, blocks = 40)
+        assertTrue("Expected audible ignition ceremony on first stationary gate-open, got $ignitionRms", ignitionRms > 0.001f)
+
+        // Safety mute followed by unmute MUST NOT increment ignitionTriggerSeq.
+        coordinator.setSafetyMuted(true, "BT_DISCONNECTED")
+        coordinator.setSafetyMuted(false)
+        assertEquals(1L, coordinator.telemetry.value.ignitionTriggerSeq)
+
+        // Rising edge of takeoff increments takeoffTriggerSeq once.
+        coordinator.triggerSimulatorTakeoffPulse()
+        nowNanos += STEP_20MS_NANOS
+        val takeoff1 = coordinator.stepOnce(nowNanos)
+        assertTrue(takeoff1.motionTelemetry.isTakeoffActive)
+        assertEquals(1L, takeoff1.takeoffTriggerSeq)
+        nowNanos += STEP_20MS_NANOS
+        val takeoff2 = coordinator.stepOnce(nowNanos)
+        assertTrue(takeoff2.motionTelemetry.isTakeoffActive)
+        assertEquals(1L, takeoff2.takeoffTriggerSeq)
+
+        // Accelerate to cruising speed (~24 km/h) past takeoff pulse, then verify manual shift updates gear.
+        coordinator.setSimulatorTargetKmh(24f)
+        repeat(100) {
+            nowNanos += STEP_20MS_NANOS
+            coordinator.stepOnce(nowNanos)
+        }
+        renderRms(coordinator.synthEngine, blocks = 40)
+        nowNanos += STEP_20MS_NANOS
+        coordinator.stepOnce(nowNanos)
+        val gearBeforeShift = coordinator.telemetry.value.currentGear
+
+        coordinator.triggerManualShift(+1)
+        assertEquals(1L, coordinator.telemetry.value.manualShiftSeq)
+        assertEquals(+1, coordinator.telemetry.value.manualShiftDelta)
+        renderRms(coordinator.synthEngine, blocks = 20)
+        nowNanos += STEP_20MS_NANOS
+        val afterShiftUp = coordinator.stepOnce(nowNanos)
+        assertEquals(coordinator.synthEngine.currentGear, afterShiftUp.currentGear)
+        assertTrue(
+            "Expected manual upshift to advance gear (before=$gearBeforeShift, after=${afterShiftUp.currentGear})",
+            afterShiftUp.currentGear >= (gearBeforeShift + 1).coerceAtMost(4),
+        )
+
+        // Verify live snapshot propagation includes chassisResonanceEnabled and all v2 fields.
+        val live = afterShiftUp.audioSettings.toLiveSnapshot(
+            motion = afterShiftUp.motionTelemetry,
+            masterOutputEnabled = afterShiftUp.isMasterOutputEnabled,
+            manualShiftSeq = afterShiftUp.manualShiftSeq,
+            manualShiftDelta = afterShiftUp.manualShiftDelta,
+            ignitionTriggerSeq = afterShiftUp.ignitionTriggerSeq,
+            takeoffTriggerSeq = afterShiftUp.takeoffTriggerSeq,
+        )
+        assertTrue(live.chassisResonanceEnabled)
+        assertTrue(live.virtualShiftEnabled)
+        assertTrue(live.ignitionCeremonyEnabled)
+        assertTrue(live.speakerProfileEnabled)
+        assertEquals(SpeakerProfile.CAR_AUDIO, live.speakerProfile)
+        assertEquals(1L, live.manualShiftSeq)
+        assertEquals(+1, live.manualShiftDelta)
+        assertEquals(1L, live.ignitionTriggerSeq)
+        assertEquals(1L, live.takeoffTriggerSeq)
+
+        // Confirm chassisResonanceEnabled=true changes rendered DSP waveform vs false.
+        val engineWithChassis = ExhaustSynthEngine()
+        val engineWithoutChassis = ExhaustSynthEngine()
+        engineWithChassis.updateControl(live.copy(chassisResonanceEnabled = true))
+        engineWithoutChassis.updateControl(live.copy(chassisResonanceEnabled = false))
+        val bufOn = FloatArray(RideSessionCoordinatorTest.BLOCK_FRAMES)
+        val bufOff = FloatArray(RideSessionCoordinatorTest.BLOCK_FRAMES)
+        var maxDiff = 0f
+        repeat(20) {
+            engineWithChassis.renderBlockFloat(bufOn, bufOn.size)
+            engineWithoutChassis.renderBlockFloat(bufOff, bufOff.size)
+            for (i in bufOn.indices) {
+                val diff = kotlin.math.abs(bufOn[i] - bufOff[i])
+                if (diff > maxDiff) maxDiff = diff
+            }
+        }
+        assertTrue("Expected chassisResonanceEnabled=true to alter rendered audio, maxDiff=$maxDiff", maxDiff > 1e-4f)
 
         coordinator.stop()
     }

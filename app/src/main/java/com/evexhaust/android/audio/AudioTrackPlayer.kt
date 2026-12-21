@@ -3,6 +3,7 @@ package com.evexhaust.android.audio
 import android.os.Process
 import com.avas.core.dsp.ExhaustSynthEngine
 import com.avas.core.telemetry.OutputBoost
+import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.SynthControlSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -148,11 +149,11 @@ class AudioTrackPlayer(
         val writeShorts = if (stereoOutput) blockFrames * 2 else blockFrames
         while (running.get() && !Thread.currentThread().isInterrupted) {
             val written = if (verifiedOutputGate.get()) {
-                engine.renderBlock(monoRenderBuffer, blockFrames)
                 if (stereoOutput) {
-                    duplicateMonoToStereo(monoRenderBuffer, stereoRenderBuffer, blockFrames)
+                    engine.renderBlockStereo(stereoRenderBuffer, blockFrames)
                     sink.write(stereoRenderBuffer, 0, writeShorts)
                 } else {
+                    engine.renderBlock(monoRenderBuffer, blockFrames)
                     sink.write(monoRenderBuffer, 0, blockFrames)
                 }
             } else {
@@ -198,7 +199,7 @@ class AudioTrackPlayer(
             effectiveMaster &&
             routingController.state.value.verificationState == RouteVerificationState.VERIFIED_EXTERNAL
         ) {
-            loudnessGainMbForMultiplier(desired.outputBoostMultiplier)
+            loudnessGainMbForSnapshot(desired)
         } else {
             0
         }
@@ -220,6 +221,7 @@ class AudioTrackPlayer(
     companion object {
         const val LOUDNESS_BOOST_MB_PER_X = 350f
         const val EXTERNAL_LOUDNESS_BOOST_MB = 350
+        const val COMPACT_EXTERNAL_MAX_LOUDNESS_GAIN_MB = 300
         private const val AUDIO_THREAD_NAME = "ev-exhaust-audio-track"
         private const val STOP_JOIN_TIMEOUT_MS = 1_500L
 
@@ -228,6 +230,24 @@ class AudioTrackPlayer(
             return ((sanitized - OutputBoost.MIN_MULTIPLIER) * LOUDNESS_BOOST_MB_PER_X)
                 .roundToInt()
                 .coerceIn(0, AndroidAudioTrackSink.MAX_LOUDNESS_GAIN_MB)
+        }
+
+        fun loudnessGainMbForSnapshot(snapshot: SynthControlSnapshot): Int {
+            val baseGainMb = loudnessGainMbForMultiplier(snapshot.outputBoostMultiplier)
+            if (!snapshot.speakerProfileEnabled) {
+                return baseGainMb
+            }
+            return when (snapshot.speakerProfile) {
+                SpeakerProfile.CAR_AUDIO -> baseGainMb
+                SpeakerProfile.HEADPHONES_HELMET -> 0
+                SpeakerProfile.COMPACT_EXTERNAL -> {
+                    val normalized = (baseGainMb.toFloat() / AndroidAudioTrackSink.MAX_LOUDNESS_GAIN_MB.toFloat())
+                        .coerceIn(0f, 1f)
+                    (normalized * COMPACT_EXTERNAL_MAX_LOUDNESS_GAIN_MB)
+                        .roundToInt()
+                        .coerceIn(0, COMPACT_EXTERNAL_MAX_LOUDNESS_GAIN_MB)
+                }
+            }
         }
 
         internal fun duplicateMonoToStereo(

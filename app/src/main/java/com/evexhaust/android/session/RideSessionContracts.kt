@@ -2,15 +2,19 @@ package com.evexhaust.android.session
 
 import com.avas.core.dsp.ExhaustSynthEngine
 import com.avas.core.telemetry.ExhaustPreset
+import com.avas.core.telemetry.GpsImuFusionConfig
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MonotonicClock
 import com.avas.core.telemetry.MotionTelemetry
 import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.SpeedSourceKind
 import com.avas.core.telemetry.SynthConfig
 import com.avas.core.telemetry.SynthControlSnapshot
 import com.avas.core.telemetry.VolumeMode
+import com.avas.core.telemetry.WheelCircumferencePreset
+import com.evexhaust.android.sensors.AndroidBleCscAdapter
 import com.evexhaust.android.sensors.AndroidGpsLocationAdapter
 import com.evexhaust.android.sensors.AndroidImuSensorAdapter
 import com.evexhaust.android.sensors.AndroidMonotonicClock
@@ -49,10 +53,22 @@ data class AudioControlSettings(
     val idleEngineSoundEnabled: Boolean = false,
     val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
     val outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
+    val virtualShiftEnabled: Boolean = false,
+    val ignitionCeremonyEnabled: Boolean = false,
+    val chassisResonanceEnabled: Boolean = false,
+    val speakerProfileEnabled: Boolean = false,
+    val speakerProfile: SpeakerProfile = SpeakerProfile.CAR_AUDIO,
+    val bleCscEnabled: Boolean = false,
+    val bleCscDeviceAddress: String? = null,
+    val wheelCircumferenceMm: Int = WheelCircumferencePreset.DEFAULT_MM,
 ) {
     fun toLiveSnapshot(
         motion: MotionTelemetry,
         masterOutputEnabled: Boolean,
+        manualShiftSeq: Long = 0L,
+        manualShiftDelta: Int = 0,
+        ignitionTriggerSeq: Long = 0L,
+        takeoffTriggerSeq: Long = 0L,
     ): SynthControlSnapshot = SynthControlSnapshot(
         speedKmh = motion.speedKmh,
         peakSpeedKmh = peakSpeedKmh,
@@ -66,9 +82,23 @@ data class AudioControlSettings(
         masterOutputEnabled = masterOutputEnabled,
         idleEngineSoundEnabled = this.idleEngineSoundEnabled && masterOutputEnabled && !motion.isStale,
         outputBoostMultiplier = outputBoostMultiplier,
+        virtualShiftEnabled = virtualShiftEnabled,
+        ignitionCeremonyEnabled = ignitionCeremonyEnabled,
+        chassisResonanceEnabled = chassisResonanceEnabled,
+        speakerProfileEnabled = speakerProfileEnabled,
+        speakerProfile = speakerProfile,
+        isTakeoffActive = motion.isTakeoffActive,
+        manualShiftSeq = manualShiftSeq,
+        manualShiftDelta = manualShiftDelta,
+        ignitionTriggerSeq = ignitionTriggerSeq,
+        takeoffTriggerSeq = takeoffTriggerSeq,
     )
 
-    fun toSilencedSnapshot(): SynthControlSnapshot = SynthControlSnapshot(
+    fun toSilencedSnapshot(
+        manualShiftSeq: Long = 0L,
+        ignitionTriggerSeq: Long = 0L,
+        takeoffTriggerSeq: Long = 0L,
+    ): SynthControlSnapshot = SynthControlSnapshot(
         speedKmh = 0f,
         peakSpeedKmh = peakSpeedKmh,
         throttleLoad = 0f,
@@ -81,6 +111,16 @@ data class AudioControlSettings(
         masterOutputEnabled = false,
         idleEngineSoundEnabled = false,
         outputBoostMultiplier = outputBoostMultiplier,
+        virtualShiftEnabled = virtualShiftEnabled,
+        ignitionCeremonyEnabled = ignitionCeremonyEnabled,
+        chassisResonanceEnabled = chassisResonanceEnabled,
+        speakerProfileEnabled = speakerProfileEnabled,
+        speakerProfile = speakerProfile,
+        isTakeoffActive = false,
+        manualShiftSeq = manualShiftSeq,
+        manualShiftDelta = 0,
+        ignitionTriggerSeq = ignitionTriggerSeq,
+        takeoffTriggerSeq = takeoffTriggerSeq,
     )
 
     companion object {
@@ -90,6 +130,11 @@ data class AudioControlSettings(
             userVolume = config.userVolume,
             highSpeedTaperMode = config.highSpeedTaperMode,
             outputBoostMultiplier = config.outputBoostMultiplier,
+            virtualShiftEnabled = config.virtualShiftEnabled,
+            ignitionCeremonyEnabled = config.ignitionCeremonyEnabled,
+            chassisResonanceEnabled = config.chassisResonanceEnabled,
+            speakerProfileEnabled = config.speakerProfileEnabled,
+            speakerProfile = config.speakerProfile,
         )
     }
 }
@@ -112,10 +157,25 @@ internal data class OutputControlState(
         isRunning: Boolean,
         sessionError: SessionError,
         motion: MotionTelemetry,
+        manualShiftSeq: Long = 0L,
+        manualShiftDelta: Int = 0,
+        ignitionTriggerSeq: Long = 0L,
+        takeoffTriggerSeq: Long = 0L,
     ): SynthControlSnapshot = if (isRunning) {
-        audioSettings.toLiveSnapshot(motion, isMasterOutputEnabled(isRunning, sessionError))
+        audioSettings.toLiveSnapshot(
+            motion = motion,
+            masterOutputEnabled = isMasterOutputEnabled(isRunning, sessionError),
+            manualShiftSeq = manualShiftSeq,
+            manualShiftDelta = manualShiftDelta,
+            ignitionTriggerSeq = ignitionTriggerSeq,
+            takeoffTriggerSeq = takeoffTriggerSeq,
+        )
     } else {
-        audioSettings.toSilencedSnapshot()
+        audioSettings.toSilencedSnapshot(
+            manualShiftSeq = manualShiftSeq,
+            ignitionTriggerSeq = ignitionTriggerSeq,
+            takeoffTriggerSeq = takeoffTriggerSeq,
+        )
     }
 }
 
@@ -124,6 +184,8 @@ data class RideSessionDependencies(
     val imuAdapter: AndroidImuSensorAdapter,
     val exhaustSynthEngine: ExhaustSynthEngine = ExhaustSynthEngine(),
     val clock: MonotonicClock = AndroidMonotonicClock(),
+    val gpsImuFusionConfig: GpsImuFusionConfig = GpsImuFusionConfig.KALMAN_V2,
+    val bleCscAdapter: AndroidBleCscAdapter? = null,
 )
 
 data class RideUiTelemetry(
@@ -144,4 +206,9 @@ data class RideUiTelemetry(
     val audioSettings: AudioControlSettings = AudioControlSettings(),
     val simulatorTargetKmh: Float = 0f,
     val simulatorTunnelStale: Boolean = false,
+    val manualShiftSeq: Long = 0L,
+    val manualShiftDelta: Int = 0,
+    val ignitionTriggerSeq: Long = 0L,
+    val takeoffTriggerSeq: Long = 0L,
+    val bleCscConnected: Boolean = false,
 )

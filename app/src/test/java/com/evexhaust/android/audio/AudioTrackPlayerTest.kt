@@ -7,6 +7,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import com.avas.core.dsp.ExhaustSynthEngine
+import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.SynthControlSnapshot
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -363,6 +364,193 @@ class AudioTrackPlayerTest {
         } finally {
             fallbackSink.release()
         }
+    }
+
+    @Test
+    fun stereoSpatializerRunsOnlyForSpatialProfilesWhileDisabledAndCompactStayMono() {
+        val btDevice = createTestAudioDevice(701, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Car Stereo")
+
+        // 1) CAR_AUDIO + speakerProfileEnabled = true -> L != R
+        run {
+            val freshEngine = ExhaustSynthEngine()
+            val freshRouting = AudioRoutingController(audioManager)
+            val sink = FakeAudioSink()
+            val player = AudioTrackPlayer(freshEngine, freshRouting) { sink }
+            player.updateControl(
+                audibleRidingSnapshot().copy(
+                    speakerProfileEnabled = true,
+                    speakerProfile = SpeakerProfile.CAR_AUDIO,
+                ),
+            )
+            freshRouting.start()
+            player.start()
+            try {
+                sink.fakeRouting.emitRoutingChanged(btDevice)
+                val blocks = sink.permitAndAwaitWrites(8)
+                val hasStereoDifference = blocks.any { block ->
+                    var diff = false
+                    for (i in 0 until block.size step 2) {
+                        if (block[i] != block[i + 1]) {
+                            diff = true
+                            break
+                        }
+                    }
+                    diff
+                }
+                assertTrue("Expected L != R for CAR_AUDIO with speakerProfileEnabled=true", hasStereoDifference)
+            } finally {
+                player.stop()
+                freshRouting.stop()
+            }
+        }
+
+        // 2) COMPACT_EXTERNAL + speakerProfileEnabled = true -> exact L == R
+        run {
+            val freshEngine = ExhaustSynthEngine()
+            val freshRouting = AudioRoutingController(audioManager)
+            val sink = FakeAudioSink()
+            val player = AudioTrackPlayer(freshEngine, freshRouting) { sink }
+            player.updateControl(
+                audibleRidingSnapshot().copy(
+                    speakerProfileEnabled = true,
+                    speakerProfile = SpeakerProfile.COMPACT_EXTERNAL,
+                ),
+            )
+            freshRouting.start()
+            player.start()
+            try {
+                sink.fakeRouting.emitRoutingChanged(btDevice)
+                val blocks = sink.permitAndAwaitWrites(8)
+                assertTrue(blocks.any { block -> block.any { it != 0.toShort() } })
+                for (block in blocks) {
+                    for (i in 0 until block.size step 2) {
+                        assertEquals("COMPACT_EXTERNAL must emit identical L and R", block[i], block[i + 1])
+                    }
+                }
+            } finally {
+                player.stop()
+                freshRouting.stop()
+            }
+        }
+
+        // 3) speakerProfileEnabled = false -> exact L == R even when speakerProfile is CAR_AUDIO
+        run {
+            val freshEngine = ExhaustSynthEngine()
+            val freshRouting = AudioRoutingController(audioManager)
+            val sink = FakeAudioSink()
+            val player = AudioTrackPlayer(freshEngine, freshRouting) { sink }
+            player.updateControl(
+                audibleRidingSnapshot().copy(
+                    speakerProfileEnabled = false,
+                    speakerProfile = SpeakerProfile.CAR_AUDIO,
+                ),
+            )
+            freshRouting.start()
+            player.start()
+            try {
+                sink.fakeRouting.emitRoutingChanged(btDevice)
+                val blocks = sink.permitAndAwaitWrites(8)
+                assertTrue(blocks.any { block -> block.any { it != 0.toShort() } })
+                for (block in blocks) {
+                    for (i in 0 until block.size step 2) {
+                        assertEquals("Disabled speaker profile must emit identical L and R", block[i], block[i + 1])
+                    }
+                }
+            } finally {
+                player.stop()
+                freshRouting.stop()
+            }
+        }
+    }
+
+    @Test
+    fun speakerProfileLoudnessGainPolicyCapsCompactAt300MbZeroesHeadphonesAndPreservesCarAudio1400Mb() {
+        val btDevice = createTestAudioDevice(710, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "External BT")
+        val sink = FakeAudioSink()
+        val player = AudioTrackPlayer(engine, routingController) { sink }
+        activePlayer = player
+
+        player.updateControl(
+            audibleRidingSnapshot().copy(
+                speakerProfileEnabled = true,
+                speakerProfile = SpeakerProfile.CAR_AUDIO,
+                outputBoostMultiplier = 5.0f,
+            ),
+        )
+        routingController.start()
+        player.start()
+        sink.fakeRouting.emitRoutingChanged(btDevice)
+
+        // CAR_AUDIO + speakerProfileEnabled=true preserves exact 0..1400 mB curve.
+        assertEquals(1400, sink.appliedBoostGainsMb.last())
+        player.updateControl(
+            audibleRidingSnapshot().copy(
+                speakerProfileEnabled = true,
+                speakerProfile = SpeakerProfile.CAR_AUDIO,
+                outputBoostMultiplier = 2.0f,
+            ),
+        )
+        assertEquals(350, sink.appliedBoostGainsMb.last())
+
+        // HEADPHONES_HELMET + speakerProfileEnabled=true forces 0 mB even at 5.0x boost.
+        player.updateControl(
+            audibleRidingSnapshot().copy(
+                speakerProfileEnabled = true,
+                speakerProfile = SpeakerProfile.HEADPHONES_HELMET,
+                outputBoostMultiplier = 5.0f,
+            ),
+        )
+        assertEquals(0, sink.appliedBoostGainsMb.last())
+
+        // COMPACT_EXTERNAL + speakerProfileEnabled=true smoothly scales within 0..300 mB.
+        val compactCases = listOf(1.0f to 0, 2.0f to 75, 3.0f to 150, 4.0f to 225, 5.0f to 300, 9.0f to 300)
+        for ((multiplier, expectedGainMb) in compactCases) {
+            player.updateControl(
+                audibleRidingSnapshot().copy(
+                    speakerProfileEnabled = true,
+                    speakerProfile = SpeakerProfile.COMPACT_EXTERNAL,
+                    outputBoostMultiplier = multiplier,
+                ),
+            )
+            val actualGain = sink.appliedBoostGainsMb.last()
+            assertEquals("Unexpected COMPACT_EXTERNAL gain at ${multiplier}x", expectedGainMb, actualGain)
+            assertTrue("COMPACT_EXTERNAL gain must never exceed 300 mB", actualGain <= 300)
+        }
+
+        // Safety mute writes exact 0 to BOTH L and R even after CAR_AUDIO stereo spatializer was active.
+        player.updateControl(
+            audibleRidingSnapshot().copy(
+                speakerProfileEnabled = true,
+                speakerProfile = SpeakerProfile.CAR_AUDIO,
+                outputBoostMultiplier = 5.0f,
+            ),
+        )
+        sink.permitAndAwaitWrites(4)
+        player.setSafetyMuted(true)
+        assertEquals(0, sink.appliedBoostGainsMb.last())
+        val mutedBlocks = sink.permitAndAwaitWrites(4)
+        assertTrue(
+            "Safety-muted stereo blocks must be exact 0 on both L and R",
+            mutedBlocks.all { block -> block.all { it == 0.toShort() } },
+        )
+    }
+
+    @Test
+    fun monoSinkFallbackStillRendersMonoBlocksCleanly() {
+        val btDevice = createTestAudioDevice(720, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Mono BT")
+        val monoConfig = AudioTrackConfig(channelMask = AudioFormat.CHANNEL_OUT_MONO)
+        val sink = FakeAudioSink(config = monoConfig)
+        val player = AudioTrackPlayer(engine, routingController) { sink }
+        activePlayer = player
+
+        player.updateControl(audibleRidingSnapshot())
+        routingController.start()
+        player.start()
+        sink.fakeRouting.emitRoutingChanged(btDevice)
+
+        val blocks = sink.permitAndAwaitWrites(4)
+        assertTrue(blocks.all { it.size == AudioTrackConfig.DEFAULT_BLOCK_SIZE_FRAMES })
+        assertTrue(blocks.any { block -> block.any { it != 0.toShort() } })
     }
 
     private fun audibleRidingSnapshot(): SynthControlSnapshot =

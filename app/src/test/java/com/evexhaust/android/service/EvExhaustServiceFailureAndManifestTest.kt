@@ -15,11 +15,15 @@ import android.media.AudioManager
 import android.os.Looper
 import androidx.core.app.ServiceCompat
 import androidx.test.core.app.ApplicationProvider
+import com.avas.core.telemetry.HandlebarRemoteMode
+import com.avas.core.telemetry.MonotonicClock
+import com.avas.core.telemetry.SpeakerProfile
 import com.evexhaust.android.audio.FakeAudioSink
 import com.evexhaust.android.audio.createTestAudioDevice
 import com.evexhaust.android.bootstrap.EvExhaustAppContainer
 import com.evexhaust.android.bootstrap.EvExhaustApplication
 import com.evexhaust.android.bootstrap.EvExhaustContainerConfig
+import com.evexhaust.android.session.AudioControlSettings
 import com.evexhaust.android.session.RideMode
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
@@ -218,6 +222,109 @@ class EvExhaustServiceFailureAndManifestTest {
             ),
             serviceShadow.order,
         )
+    }
+
+    @Test
+    fun becomingNoisySafetyMuteAndRequestResumeNeverBypassGuardNeverTriggerIgnitionAndZeroBothChannels() {
+        var nowNanos = 1_000_000_000L
+        val clock = MonotonicClock { nowNanos }
+        val localSink = FakeAudioSink()
+        val localContainer = EvExhaustAppContainer.createDefault(
+            context = app,
+            config = EvExhaustContainerConfig(
+                sinkFactory = { localSink },
+                clock = clock,
+                tickDispatcher = Dispatchers.Unconfined,
+            ),
+        )
+        localContainer.updateAudioSettings(
+            AudioControlSettings(
+                ignitionCeremonyEnabled = true,
+                speakerProfileEnabled = true,
+                speakerProfile = SpeakerProfile.CAR_AUDIO,
+            ),
+        )
+        localContainer.setHandlebarRemoteMode(HandlebarRemoteMode.PRESET_SWITCH)
+
+        serviceController.destroy()
+        container.close()
+        EvExhaustApplication.installContainerForTesting(localContainer)
+        val localController = Robolectric.buildService(EvExhaustForegroundService::class.java).create()
+        val localService = localController.get()
+
+        try {
+            assertEquals(
+                Service.START_NOT_STICKY,
+                localService.onStartCommand(ExhaustServiceActions.createStartIntent(app, RideMode.SIMULATOR), 0, 1),
+            )
+            // Route starts PROBING_SILENT -> no ignition fired yet, exact 0 on both L and R.
+            assertEquals(0L, localContainer.telemetry.value.ignitionTriggerSeq)
+            val probeBlocks = localSink.permitAndAwaitWrites(3)
+            assertTrue(probeBlocks.all { block -> block.all { it == 0.toShort() } })
+
+            // Verify external BT A2DP route -> first stationary gate-open fires ignitionTriggerSeq once (0 -> 1).
+            val btSpeaker = createTestAudioDevice(31, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Car BT")
+            val phoneSpeaker = createTestAudioDevice(32, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Phone Speaker")
+            localSink.fakeRouting.emitRoutingChanged(btSpeaker)
+            assertTrue(localContainer.telemetry.value.isMasterOutputEnabled)
+            assertEquals(1L, localContainer.telemetry.value.ignitionTriggerSeq)
+            val ceremonyBlocks = localSink.permitAndAwaitWrites(20)
+            assertTrue(
+                "Expected audible ignition ceremony on first stationary gate-open",
+                ceremonyBlocks.any { block -> block.any { it != 0.toShort() } },
+            )
+
+            // Trigger ACTION_AUDIO_BECOMING_NOISY -> safety mute latches (BT_DISCONNECTED) and writes exact 0 on BOTH L and R.
+            app.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(localContainer.telemetry.value.isSafetyMuted)
+            assertFalse(localContainer.telemetry.value.isMasterOutputEnabled)
+            assertFalse(localContainer.audioTrackPlayer.isOutputGateOpen)
+            val noisyMutedBlocks = localSink.permitAndAwaitWrites(6)
+            assertTrue(
+                "Safety-muted blocks during BECOMING_NOISY must write exact 0 to both L and R",
+                noisyMutedBlocks.all { block -> block.all { it == 0.toShort() } },
+            )
+
+            // Press remote Play/Pause while safety-muted on verified BT route -> invokes requestResume() ONLY,
+            // clears safety mute without toggling user mute, and NEVER increments ignitionTriggerSeq!
+            val callback = requireNotNull(localService.mediaSessionController.sessionCallback)
+            callback.onPlay()
+            assertFalse(localContainer.telemetry.value.isSafetyMuted)
+            assertFalse(localContainer.telemetry.value.isUserMuted)
+            assertTrue(localContainer.telemetry.value.isMasterOutputEnabled)
+            assertEquals(1L, localContainer.telemetry.value.ignitionTriggerSeq)
+
+            // Flip route to built-in speaker (blocked!) and press remote Play/Pause -> MUST NOT bypass SafetyAudioGuard!
+            localSink.fakeRouting.emitRoutingChanged(phoneSpeaker)
+            assertTrue(localContainer.telemetry.value.isSafetyMuted)
+            assertFalse(localContainer.telemetry.value.isMasterOutputEnabled)
+            nowNanos += 200_000_000L
+            callback.onPlay()
+            assertTrue(localContainer.telemetry.value.isSafetyMuted)
+            assertFalse(localContainer.telemetry.value.isUserMuted)
+            assertFalse(localContainer.telemetry.value.isMasterOutputEnabled)
+            assertEquals(1L, localContainer.telemetry.value.ignitionTriggerSeq)
+            val blockedBlocks = localSink.permitAndAwaitWrites(4)
+            assertTrue(blockedBlocks.all { block -> block.all { it == 0.toShort() } })
+
+            // Restore verified external BT route, trigger second BECOMING_NOISY, and verify direct
+            // container.requestResume() also leaves ignitionTriggerSeq at 1 and zeros both channels while muted.
+            localSink.fakeRouting.emitRoutingChanged(btSpeaker)
+            app.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(localContainer.telemetry.value.isSafetyMuted)
+            val secondMutedBlocks = localSink.permitAndAwaitWrites(4)
+            assertTrue(secondMutedBlocks.all { block -> block.all { it == 0.toShort() } })
+
+            assertTrue(localContainer.requestResume())
+            assertFalse(localContainer.telemetry.value.isSafetyMuted)
+            assertTrue(localContainer.telemetry.value.isMasterOutputEnabled)
+            assertEquals(1L, localContainer.telemetry.value.ignitionTriggerSeq)
+        } finally {
+            localController.destroy()
+            localContainer.close()
+        }
     }
 
     @Test

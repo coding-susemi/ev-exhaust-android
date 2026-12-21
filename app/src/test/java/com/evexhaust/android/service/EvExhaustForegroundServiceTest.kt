@@ -5,26 +5,46 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.bluetooth.BluetoothManager
 import android.content.pm.ServiceInfo
 import android.location.LocationManager
 import android.media.AudioDeviceInfo
 import androidx.core.app.ServiceCompat
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
+import com.avas.core.telemetry.ExhaustPreset
+import com.avas.core.telemetry.HandlebarRemoteMode
+import com.avas.core.telemetry.MonotonicClock
 import com.evexhaust.android.audio.FakeAudioSink
 import com.evexhaust.android.audio.createTestAudioDevice
 import com.evexhaust.android.bootstrap.EvExhaustAppContainer
 import com.evexhaust.android.bootstrap.EvExhaustApplication
 import com.evexhaust.android.bootstrap.EvExhaustContainerConfig
+import com.evexhaust.android.sensors.AndroidBleCscAdapter
+import com.evexhaust.android.sensors.BleCscActionResult
+import com.evexhaust.android.sensors.BleCscConnectionState
+import com.evexhaust.android.sensors.BleCscDeviceCandidate
+import com.evexhaust.android.sensors.BleCscScanner
 import com.evexhaust.android.session.RideMode
+import com.evexhaust.android.storage.ExhaustPreferencesRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -32,10 +52,15 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowPowerManager
+import java.io.File
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], shadows = [OrderedServiceShadow::class])
 class EvExhaustForegroundServiceTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
     private lateinit var app: EvExhaustApplication
     private lateinit var fakeSink: FakeAudioSink
     private lateinit var container: EvExhaustAppContainer
@@ -256,6 +281,202 @@ class EvExhaustForegroundServiceTest {
             )
         } finally {
             activityController.close()
+        }
+    }
+
+    @Test
+    fun liveHandlebarRemoteModeSwitchingCyclesPresetsPersistsShiftsAndDeactivatesOnStop() {
+        var nowNanos = 1_000_000_000L
+        val clock = MonotonicClock { nowNanos }
+        val dataStoreScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val prefsFile = File(tempFolder.newFolder("fgs_remote_prefs"), "prefs.preferences_pb")
+        val prefsRepo = ExhaustPreferencesRepository(
+            PreferenceDataStoreFactory.create(scope = dataStoreScope) { prefsFile },
+        )
+
+        val localSink = FakeAudioSink()
+        val localContainer = EvExhaustAppContainer.createDefault(
+            context = app,
+            config = EvExhaustContainerConfig(
+                sinkFactory = { localSink },
+                clock = clock,
+                tickDispatcher = Dispatchers.Unconfined,
+                preferencesRepository = prefsRepo,
+            ),
+        )
+        serviceController.destroy()
+        container.close()
+        EvExhaustApplication.installContainerForTesting(localContainer)
+        val localController = Robolectric.buildService(EvExhaustForegroundService::class.java).create()
+        val localService = localController.get()
+
+        try {
+            assertEquals(HandlebarRemoteMode.OFF, localContainer.handlebarRemoteMode.value)
+            assertEquals(
+                Service.START_NOT_STICKY,
+                localService.onStartCommand(ExhaustServiceActions.createStartIntent(app, RideMode.SIMULATOR), 0, 1),
+            )
+            assertFalse(localService.mediaSessionController.isActive)
+            assertNull(localService.mediaSessionController.activeMediaSession)
+
+            // OFF -> PRESET_SWITCH activates MediaSession live mid-ride.
+            localContainer.setHandlebarRemoteMode(HandlebarRemoteMode.PRESET_SWITCH)
+            assertTrue(localService.mediaSessionController.isActive)
+            assertEquals(HandlebarRemoteMode.PRESET_SWITCH, localService.mediaSessionController.currentMode)
+            val firstSession = requireNotNull(localService.mediaSessionController.activeMediaSession)
+            val callback = requireNotNull(localService.mediaSessionController.sessionCallback)
+
+            callback.onSkipToNext()
+            assertEquals(ExhaustPreset.SF_HYPER_ION, localContainer.telemetry.value.audioSettings.preset)
+            runBlocking {
+                val persisted = withTimeout(2_000L) {
+                    prefsRepo.preferences.first { it.preset == ExhaustPreset.SF_HYPER_ION }
+                }
+                assertEquals(ExhaustPreset.SF_HYPER_ION, persisted.preset)
+            }
+
+            // Wrap backward from index 1 -> 0 -> 6 (SF_HEAVY_GLIDER).
+            nowNanos += 200_000_000L
+            callback.onSkipToPrevious()
+            assertEquals(ExhaustPreset.SF_EV_TURBINE, localContainer.telemetry.value.audioSettings.preset)
+            nowNanos += 200_000_000L
+            callback.onSkipToPrevious()
+            assertEquals(ExhaustPreset.SF_HEAVY_GLIDER, localContainer.telemetry.value.audioSettings.preset)
+
+            // PRESET_SWITCH -> MANUAL_SHIFT updates in place without recreating MediaSession.
+            localContainer.setHandlebarRemoteMode(HandlebarRemoteMode.MANUAL_SHIFT)
+            assertTrue(localService.mediaSessionController.isActive)
+            assertEquals(HandlebarRemoteMode.MANUAL_SHIFT, localService.mediaSessionController.currentMode)
+            assertSame(firstSession, localService.mediaSessionController.activeMediaSession)
+
+            nowNanos += 200_000_000L
+            callback.onSkipToNext()
+            assertEquals(1L, localContainer.telemetry.value.manualShiftSeq)
+            assertEquals(+1, localContainer.telemetry.value.manualShiftDelta)
+            assertEquals(ExhaustPreset.SF_HEAVY_GLIDER, localContainer.telemetry.value.audioSettings.preset)
+
+            // MANUAL_SHIFT -> OFF immediately releases MediaSession so music apps keep control.
+            localContainer.setHandlebarRemoteMode(HandlebarRemoteMode.OFF)
+            assertFalse(localService.mediaSessionController.isActive)
+            assertNull(localService.mediaSessionController.activeMediaSession)
+
+            // OFF -> PRESET_SWITCH reactivates live mid-ride without restarting the session.
+            localContainer.setHandlebarRemoteMode(HandlebarRemoteMode.PRESET_SWITCH)
+            assertTrue(localService.mediaSessionController.isActive)
+            val secondCallback = requireNotNull(localService.mediaSessionController.sessionCallback)
+
+            // Stop via handlebar remote stops service and deactivates MediaSession cleanly.
+            nowNanos += 200_000_000L
+            secondCallback.onStop()
+            assertFalse(localService.mediaSessionController.isActive)
+            assertNull(localService.mediaSessionController.activeMediaSession)
+            assertFalse(localContainer.telemetry.value.isRunning)
+            assertEquals(ServiceLifecycleState.Stopped, localContainer.serviceLifecycleState.value)
+        } finally {
+            localController.destroy()
+            localContainer.close()
+            dataStoreScope.cancel()
+        }
+    }
+
+    @Test
+    fun shutdownDeactivatesMediaSessionAndReleasesWakeLockInsideTryFinallyEvenOnStopFailure() {
+        val failingSink = FakeAudioSink(pauseException = IllegalStateException("pause boom"))
+        val localContainer = EvExhaustAppContainer.createDefault(
+            context = app,
+            config = EvExhaustContainerConfig(
+                sinkFactory = { failingSink },
+                tickDispatcher = Dispatchers.Unconfined,
+            ),
+        )
+        localContainer.setHandlebarRemoteMode(HandlebarRemoteMode.PRESET_SWITCH)
+        serviceController.destroy()
+        container.close()
+        EvExhaustApplication.installContainerForTesting(localContainer)
+        val localController = Robolectric.buildService(EvExhaustForegroundService::class.java).create()
+        val localService = localController.get()
+
+        try {
+            assertEquals(
+                Service.START_NOT_STICKY,
+                localService.onStartCommand(ExhaustServiceActions.createStartIntent(app, RideMode.SIMULATOR), 0, 1),
+            )
+            assertTrue(localService.mediaSessionController.isActive)
+            val wakeLock = requireNotNull(ShadowPowerManager.getLatestWakeLock())
+            assertTrue(wakeLock.isHeld)
+
+            var caught: Throwable? = null
+            try {
+                localService.shutdown(reportStopped = true)
+            } catch (t: IllegalStateException) {
+                caught = t
+            }
+
+            assertNotNull("Expected sink pause exception to propagate after finally cleanup", caught)
+            assertFalse(localService.mediaSessionController.isActive)
+            assertNull(localService.mediaSessionController.activeMediaSession)
+            assertFalse(wakeLock.isHeld)
+            assertEquals(ServiceLifecycleState.Stopped, localContainer.serviceLifecycleState.value)
+        } finally {
+            try {
+                localController.destroy()
+            } catch (_: IllegalStateException) {
+            }
+            try {
+                localContainer.close()
+            } catch (_: IllegalStateException) {
+            }
+        }
+    }
+
+    @Test
+    fun containerExposesBleCscScanControlAndStateFlows() {
+        shadowOf(app).grantPermissions(
+            Manifest.permission.BLUETOOTH_SCAN,
+            Manifest.permission.BLUETOOTH_CONNECT,
+        )
+        val btManager = app.getSystemService(BluetoothManager::class.java)
+        shadowOf(btManager.adapter).setEnabled(true)
+
+        var emittedCallback: ((BleCscDeviceCandidate) -> Unit)? = null
+        val fakeScanner = object : BleCscScanner {
+            override fun startScan(
+                serviceUuid: UUID,
+                onCandidate: (BleCscDeviceCandidate) -> Unit,
+                onFailure: (Int) -> Unit,
+            ): Boolean {
+                emittedCallback = onCandidate
+                return true
+            }
+
+            override fun stopScan() {
+                emittedCallback = null
+            }
+        }
+        val bleAdapter = AndroidBleCscAdapter(
+            context = app,
+            bluetoothManager = btManager,
+            scannerFactory = { fakeScanner },
+        )
+        val bleContainer = EvExhaustAppContainer.createDefault(
+            context = app,
+            config = EvExhaustContainerConfig(
+                sinkFactory = { FakeAudioSink() },
+                tickDispatcher = Dispatchers.Unconfined,
+                bleCscAdapter = bleAdapter,
+            ),
+        )
+        try {
+            assertEquals(BleCscActionResult.Started, bleContainer.startBleCscScan())
+            assertEquals(BleCscConnectionState.Scanning, bleContainer.bleConnectionState.value)
+            emittedCallback?.invoke(BleCscDeviceCandidate("11:22:33:44:55:66", "Wheel CSC", -54))
+            assertEquals(1, bleContainer.bleScannedDevices.value.size)
+            assertEquals("11:22:33:44:55:66", bleContainer.bleScannedDevices.value.single().address)
+
+            bleContainer.stopBleCscScan()
+            assertEquals(BleCscConnectionState.Disconnected, bleContainer.bleConnectionState.value)
+        } finally {
+            bleContainer.close()
         }
     }
 

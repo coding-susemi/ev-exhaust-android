@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import com.avas.core.dsp.ExhaustSynthEngine
+import com.avas.core.telemetry.ExhaustPreset
+import com.avas.core.telemetry.HandlebarRemoteMode
 import com.avas.core.telemetry.MonotonicClock
 import com.avas.core.telemetry.SynthControlSnapshot
 import com.evexhaust.android.audio.AndroidAudioTrackSink
@@ -15,11 +17,16 @@ import com.evexhaust.android.audio.PlaybackMode
 import com.evexhaust.android.audio.RouteVerificationState
 import com.evexhaust.android.audio.SafetyAudioGuard
 import com.evexhaust.android.audio.SafetyAudioState
+import com.evexhaust.android.sensors.AndroidBleCscAdapter
 import com.evexhaust.android.sensors.AndroidGpsLocationAdapter
 import com.evexhaust.android.sensors.AndroidImuSensorAdapter
 import com.evexhaust.android.sensors.AndroidMonotonicClock
+import com.evexhaust.android.sensors.BleCscActionResult
+import com.evexhaust.android.sensors.BleCscConnectionState
+import com.evexhaust.android.sensors.BleCscDeviceCandidate
 import com.evexhaust.android.service.ForegroundServiceGate
 import com.evexhaust.android.service.ForegroundServiceGateConfig
+import com.evexhaust.android.service.HandlebarMediaSessionController
 import com.evexhaust.android.service.NotificationStatusSnapshot
 import com.evexhaust.android.service.ServiceLifecycleState
 import com.evexhaust.android.session.AudioControlSettings
@@ -29,6 +36,7 @@ import com.evexhaust.android.session.RideSessionDependencies
 import com.evexhaust.android.session.RideUiTelemetry
 import com.evexhaust.android.session.SessionError
 import com.evexhaust.android.storage.ExhaustPreferencesRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +55,9 @@ data class EvExhaustContainerConfig(
     val preferencesRepository: ExhaustPreferencesRepository? = null,
     val gpsAdapter: AndroidGpsLocationAdapter? = null,
     val imuAdapter: AndroidImuSensorAdapter? = null,
+    val bleCscAdapter: AndroidBleCscAdapter? = null,
     val audioManager: AudioManager? = null,
+    val handlebarMediaSessionControllerFactory: ((Context) -> HandlebarMediaSessionController)? = null,
 )
 
 /**
@@ -63,6 +73,10 @@ class EvExhaustAppContainer(
     private val appScope = CoroutineScope(SupervisorJob() + config.tickDispatcher)
     private val audioManager: AudioManager = config.audioManager
         ?: requireNotNull(appContext.getSystemService(AudioManager::class.java)) { "AudioManager unavailable" }
+    private val handlebarMediaSessionControllerFactory: (Context) -> HandlebarMediaSessionController =
+        config.handlebarMediaSessionControllerFactory ?: { ctx ->
+            HandlebarMediaSessionController(ctx, config.clock)
+        }
 
     val preferencesRepository: ExhaustPreferencesRepository by lazy {
         config.preferencesRepository ?: ExhaustPreferencesRepository.fromContext(appContext)
@@ -71,12 +85,15 @@ class EvExhaustAppContainer(
     val routingController: AudioRoutingController = AudioRoutingController(audioManager)
     val audioTrackPlayer: AudioTrackPlayer = AudioTrackPlayer(synthEngine, routingController, config.sinkFactory)
     val safetyAudioGuard: SafetyAudioGuard = SafetyAudioGuard(appContext, audioManager, routingController)
+    val bleCscAdapter: AndroidBleCscAdapter = config.bleCscAdapter
+        ?: AndroidBleCscAdapter(appContext, config.clock)
     val rideSessionCoordinator: RideSessionCoordinator = RideSessionCoordinator(
         dependencies = RideSessionDependencies(
             gpsAdapter = config.gpsAdapter ?: AndroidGpsLocationAdapter(appContext, config.clock),
             imuAdapter = config.imuAdapter ?: AndroidImuSensorAdapter(appContext, config.clock),
             exhaustSynthEngine = synthEngine,
             clock = config.clock,
+            bleCscAdapter = bleCscAdapter,
         ),
         scope = appScope,
         tickDispatcher = config.tickDispatcher,
@@ -84,12 +101,16 @@ class EvExhaustAppContainer(
     val foregroundServiceGate: ForegroundServiceGate = ForegroundServiceGate(config.gateConfig)
 
     private val mutableAllowPhoneSpeakerPreview = MutableStateFlow(false)
+    private val mutableHandlebarRemoteMode = MutableStateFlow(HandlebarRemoteMode.OFF)
     val telemetry: StateFlow<RideUiTelemetry> = rideSessionCoordinator.telemetry
     val routingState: StateFlow<AudioRoutingState> = routingController.state
     val safetyState: StateFlow<SafetyAudioState> = safetyAudioGuard.state
     val serviceLifecycleState: StateFlow<ServiceLifecycleState> = foregroundServiceGate.lifecycleState
     val allowPhoneSpeakerPreview: StateFlow<Boolean> = mutableAllowPhoneSpeakerPreview.asStateFlow()
     val outputGateOpen: StateFlow<Boolean> = audioTrackPlayer.outputGateOpen
+    val bleScannedDevices: StateFlow<List<BleCscDeviceCandidate>> = bleCscAdapter.scannedDevices
+    val bleConnectionState: StateFlow<BleCscConnectionState> = bleCscAdapter.connectionState
+    val handlebarRemoteMode: StateFlow<HandlebarRemoteMode> = mutableHandlebarRemoteMode.asStateFlow()
 
     private val routingListener: (AudioRoutingState) -> Unit = { syncAudioPipeline() }
     private val safetyListener: (SafetyAudioState) -> Unit = { syncAudioPipeline() }
@@ -108,6 +129,7 @@ class EvExhaustAppContainer(
         audioTrackPlayer.setPlaybackMode(mode.toPlaybackMode())
         routingController.start()
         safetyAudioGuard.start()
+        syncAudioPipeline()
 
         val error = rideSessionCoordinator.start(mode)
         if (error != SessionError.NONE) {
@@ -150,6 +172,59 @@ class EvExhaustAppContainer(
         syncAudioPipeline()
         resumed && rideSessionCoordinator.telemetry.value.isMasterOutputEnabled
     }
+
+    fun handlebarRemoteToggleMuteOrResume(): Boolean = synchronized(controlLock) {
+        if (safetyAudioGuard.isSafetyMuted || rideSessionCoordinator.telemetry.value.isSafetyMuted) {
+            requestResume()
+        } else {
+            toggleUserMute()
+            true
+        }
+    }
+
+    fun setHandlebarRemoteMode(mode: HandlebarRemoteMode) {
+        mutableHandlebarRemoteMode.value = mode
+    }
+
+    fun triggerManualShift(delta: Int) = synchronized(controlLock) {
+        rideSessionCoordinator.triggerManualShift(delta)
+        syncPlayerControlFromCoordinator()
+    }
+
+    fun cyclePreset(delta: Int): ExhaustPreset {
+        val nextPreset = synchronized(controlLock) {
+            val presets = ExhaustPreset.entries
+            val currentSettings = rideSessionCoordinator.telemetry.value.audioSettings
+            if (delta == 0) return@synchronized currentSettings.preset
+            val currentIndex = presets.indexOf(currentSettings.preset).coerceAtLeast(0)
+            val nextIndex = Math.floorMod(currentIndex + delta, presets.size)
+            val target = presets[nextIndex]
+            rideSessionCoordinator.updateAudioSettings(currentSettings.copy(preset = target))
+            syncPlayerControlFromCoordinator()
+            target
+        }
+        if (delta != 0) {
+            appScope.launch {
+                try {
+                    preferencesRepository.setPreset(nextPreset)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    // Keep live preset switching resilient if preferences persistence fails.
+                }
+            }
+        }
+        return nextPreset
+    }
+
+    fun startBleCscScan(): BleCscActionResult = bleCscAdapter.startScan()
+
+    fun stopBleCscScan() = bleCscAdapter.stopScan()
+
+    fun disconnectBleCsc() = bleCscAdapter.disconnect()
+
+    internal fun createHandlebarMediaSessionController(serviceContext: Context): HandlebarMediaSessionController =
+        handlebarMediaSessionControllerFactory(serviceContext)
 
     fun setAllowPhoneSpeakerPreview(allowed: Boolean) = synchronized(controlLock) {
         mutableAllowPhoneSpeakerPreview.value = allowed
@@ -211,9 +286,13 @@ class EvExhaustAppContainer(
         try {
             stopSession()
         } finally {
-            routingController.removeStateListener(routingListener)
-            safetyAudioGuard.removeStateListener(safetyListener)
-            appScope.cancel()
+            try {
+                bleCscAdapter.disconnect()
+            } finally {
+                routingController.removeStateListener(routingListener)
+                safetyAudioGuard.removeStateListener(safetyListener)
+                appScope.cancel()
+            }
         }
     }
 
@@ -232,9 +311,20 @@ class EvExhaustAppContainer(
     private fun syncPlayerControlFromCoordinator() {
         val ui = rideSessionCoordinator.telemetry.value
         val snapshot: SynthControlSnapshot = if (ui.isRunning) {
-            ui.audioSettings.toLiveSnapshot(ui.motionTelemetry, ui.isMasterOutputEnabled)
+            ui.audioSettings.toLiveSnapshot(
+                motion = ui.motionTelemetry,
+                masterOutputEnabled = ui.isMasterOutputEnabled,
+                manualShiftSeq = ui.manualShiftSeq,
+                manualShiftDelta = ui.manualShiftDelta,
+                ignitionTriggerSeq = ui.ignitionTriggerSeq,
+                takeoffTriggerSeq = ui.takeoffTriggerSeq,
+            )
         } else {
-            ui.audioSettings.toSilencedSnapshot()
+            ui.audioSettings.toSilencedSnapshot(
+                manualShiftSeq = ui.manualShiftSeq,
+                ignitionTriggerSeq = ui.ignitionTriggerSeq,
+                takeoffTriggerSeq = ui.takeoffTriggerSeq,
+            )
         }
         audioTrackPlayer.updateControl(snapshot)
     }

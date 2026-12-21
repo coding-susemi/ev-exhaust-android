@@ -31,8 +31,10 @@ import kotlinx.coroutines.launch
 class EvExhaustForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var notificationFactory: ExhaustNotificationFactory
+    internal lateinit var mediaSessionController: HandlebarMediaSessionController
     private var wakeLock: PowerManager.WakeLock? = null
     private var notificationObserverJob: Job? = null
+    private var handlebarRemoteObserverJob: Job? = null
     private var lastNotificationStatus: NotificationStatusSnapshot? = null
     private var isPromotedForeground: Boolean = false
     private var isSessionActive: Boolean = false
@@ -44,6 +46,7 @@ class EvExhaustForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         notificationFactory = ExhaustNotificationFactory(this)
+        mediaSessionController = container.createHandlebarMediaSessionController(this)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -72,23 +75,31 @@ class EvExhaustForegroundService : Service() {
         try {
             notificationObserverJob?.cancel()
             notificationObserverJob = null
+            handlebarRemoteObserverJob?.cancel()
+            handlebarRemoteObserverJob = null
             lastNotificationStatus = null
             isSessionActive = false
             activeGeneration = NO_ACTIVE_GENERATION
         } finally {
             try {
-                container.stopSession()
+                if (::mediaSessionController.isInitialized) {
+                    mediaSessionController.deactivate()
+                }
             } finally {
                 try {
-                    releaseWakeLockSafely()
+                    container.stopSession()
                 } finally {
                     try {
-                        if (isPromotedForeground) {
-                            isPromotedForeground = false
-                            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                        }
+                        releaseWakeLockSafely()
                     } finally {
-                        if (reportStopped) gate.onServiceStopped(generation)
+                        try {
+                            if (isPromotedForeground) {
+                                isPromotedForeground = false
+                                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                            }
+                        } finally {
+                            if (reportStopped) gate.onServiceStopped(generation)
+                        }
                     }
                 }
             }
@@ -171,6 +182,7 @@ class EvExhaustForegroundService : Service() {
                 stopSelf(startId)
                 return
             }
+            startHandlebarRemoteObserver()
             refreshNotification()
         } catch (error: Throwable) {
             shutdown(reportStopped = false, generation = generation)
@@ -210,6 +222,43 @@ class EvExhaustForegroundService : Service() {
                 container.currentNotificationStatus()
             }.collect { status ->
                 if (isSessionActive && status != lastNotificationStatus) postNotification(status)
+            }
+        }
+    }
+
+    private fun startHandlebarRemoteObserver() {
+        handlebarRemoteObserverJob?.cancel()
+        val callbacks = HandlebarMediaSessionController.Callbacks(
+            onToggleMuteOrResume = {
+                if (isSessionActive) {
+                    container.handlebarRemoteToggleMuteOrResume()
+                    refreshNotification()
+                }
+            },
+            onCyclePreset = { delta ->
+                if (isSessionActive) {
+                    container.cyclePreset(delta)
+                    refreshNotification()
+                }
+            },
+            onManualShift = { delta ->
+                if (isSessionActive) {
+                    container.triggerManualShift(delta)
+                }
+            },
+            onStopSession = {
+                if (isSessionActive) {
+                    shutdown(reportStopped = true, generation = activeGeneration)
+                    stopSelf()
+                }
+            },
+        )
+        mediaSessionController.activate(container.handlebarRemoteMode.value, callbacks)
+        handlebarRemoteObserverJob = serviceScope.launch {
+            container.handlebarRemoteMode.collect { mode ->
+                if (isSessionActive) {
+                    mediaSessionController.updateMode(mode)
+                }
             }
         }
     }
