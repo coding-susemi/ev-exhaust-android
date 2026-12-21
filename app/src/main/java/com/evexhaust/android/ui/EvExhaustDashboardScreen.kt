@@ -91,7 +91,9 @@ fun EvExhaustDashboardScreen(
                         ) { Text("닫기") }
                     }
                     Column(
-                        Modifier.verticalScroll(rememberScrollState()),
+                        Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = CockpitSpacing.sm),
                         verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
                     ) {
                         PeakSpeedSetting(state.preferences.peakSpeedKmh, actions.onPeakSpeedChange)
@@ -101,6 +103,7 @@ fun EvExhaustDashboardScreen(
                         AudioRoutingSamsungCard(state.toAudioRoutingSlice(), actions)
                         if (state.notificationPermissionDenied) NotificationPermissionBanner(actions)
                         DrivingSafetyNoticeCard()
+                        OmoCreditSettingsCard()
                     }
                 }
             } else {

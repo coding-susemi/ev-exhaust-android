@@ -109,5 +109,9 @@ internal fun CockpitIntro() {
                 )
             }
         }
+        IntroOmoWatermark(
+            alpha = { frame.bezelAlpha * 0.92f },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 }

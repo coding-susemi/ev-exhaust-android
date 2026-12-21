@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.LineBreak
@@ -166,5 +167,34 @@ class KoreanLineBreakTest {
                 start == 0 || guideTip[start - 1].isWhitespace() || guideTip[start - 1] == '-',
             )
         }
+    }
+
+    @Test
+    fun settingsOmoCreditCardUsesKoreanPhraseWrapAtLargeFont() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1.3f)) {
+                EvExhaustTheme {
+                    Box(Modifier.requiredSize(360.dp, 640.dp)) {
+                        EvExhaustDashboardScreen(
+                            state = RiderDashboardUiState(),
+                            actions = DashboardActions(),
+                        )
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        compose.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).performScrollTo()
+
+        val sectionLayout = layoutFor(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD, OMO_CREDIT_SECTION_LABEL)
+        assertTrue("Section label lines=${sectionLayout.lineCount}", sectionLayout.lineCount in 1..2)
+        assertTrue(!sectionLayout.isLineEllipsized(sectionLayout.lineCount - 1))
+
+        val subtitleLayout = layoutFor(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD, OMO_CREDIT_SUBTITLE)
+        assertTrue("Subtitle lines=${subtitleLayout.lineCount}", subtitleLayout.lineCount in 1..2)
+        assertTrue(!subtitleLayout.isLineEllipsized(subtitleLayout.lineCount - 1))
+        val subtitleLastLine = OMO_CREDIT_SUBTITLE.substring(subtitleLayout.getLineStart(subtitleLayout.lineCount - 1))
+        assertTrue("Subtitle last line: $subtitleLastLine", subtitleLastLine.endsWith("제작"))
     }
 }

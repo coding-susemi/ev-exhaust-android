@@ -2,9 +2,16 @@ package com.evexhaust.android.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.height
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -71,5 +78,30 @@ class CockpitIntroTest {
     fun reducedMotionOmitsOverlayEntirely() {
         launch(reduced = true)
         compose.onNodeWithTag("cockpit_intro").assertDoesNotExist()
+        compose.onNodeWithTag(DashboardTestTags.INTRO_OMO_WATERMARK, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun introDisplaysBottomOmoWatermarkAndDismissesItWithIntro() {
+        launch()
+        compose.mainClock.advanceTimeBy(450L)
+
+        val introBounds = compose.onNodeWithTag("cockpit_intro").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val watermark = compose.onNodeWithTag(DashboardTestTags.INTRO_OMO_WATERMARK, useUnmergedTree = true)
+            .assertIsDisplayed()
+        compose.onNode(
+            hasText(OMO_INTRO_WATERMARK_TEXT) and hasAnyAncestor(hasTestTag(DashboardTestTags.INTRO_OMO_WATERMARK)),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        val watermarkBounds = watermark.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Intro watermark should sit in lower half: intro=$introBounds watermark=$watermarkBounds",
+            watermarkBounds.top > introBounds.top + (introBounds.height / 2f),
+        )
+
+        watermark.performTouchInput { click() }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("cockpit_intro").assertDoesNotExist()
+        compose.onNodeWithTag(DashboardTestTags.INTRO_OMO_WATERMARK, useUnmergedTree = true).assertDoesNotExist()
     }
 }
