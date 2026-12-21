@@ -5,7 +5,7 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Writes standard 44-byte RIFF/WAVE mono 16-bit little-endian PCM files.
+ * Writes standard 44-byte RIFF/WAVE mono or stereo 16-bit little-endian PCM files.
  */
 object WavWriter {
     const val HEADER_BYTES = 44
@@ -53,6 +53,43 @@ object WavWriter {
             if (bufIdx > 0) {
                 stream.write(pcmBuffer, 0, bufIdx)
             }
+        }
+    }
+
+    fun writeStereoPcm16(outputFile: File, sampleRateHz: Int, interleavedSamples: ShortArray) {
+        require(sampleRateHz > 0) { "sampleRateHz must be positive, was $sampleRateHz" }
+        require(interleavedSamples.size % 2 == 0) { "Stereo PCM requires complete L/R frames" }
+        outputFile.parentFile?.mkdirs()
+
+        val dataBytes = interleavedSamples.size * BYTES_PER_SAMPLE
+        val blockAlign = 2 * BYTES_PER_SAMPLE
+        val header = ByteArray(HEADER_BYTES)
+        writeAscii(header, 0, "RIFF")
+        writeIntLe(header, 4, 36 + dataBytes)
+        writeAscii(header, 8, "WAVEfmt ")
+        writeIntLe(header, 16, 16)
+        writeShortLe(header, 20, 1)
+        writeShortLe(header, 22, 2)
+        writeIntLe(header, 24, sampleRateHz)
+        writeIntLe(header, 28, sampleRateHz * blockAlign)
+        writeShortLe(header, 32, blockAlign)
+        writeShortLe(header, 34, BITS_PER_SAMPLE)
+        writeAscii(header, 36, "data")
+        writeIntLe(header, 40, dataBytes)
+
+        val buffer = ByteArray(4096)
+        outputFile.outputStream().buffered().use { stream ->
+            stream.write(header)
+            var offset = 0
+            for (sample in interleavedSamples) {
+                writeShortLe(buffer, offset, sample.toInt())
+                offset += BYTES_PER_SAMPLE
+                if (offset == buffer.size) {
+                    stream.write(buffer)
+                    offset = 0
+                }
+            }
+            if (offset > 0) stream.write(buffer, 0, offset)
         }
     }
 

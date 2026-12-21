@@ -1,6 +1,7 @@
 package com.avas.core.dsp
 
 import com.avas.core.telemetry.ExhaustPreset
+import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.SynthConfig
 import com.avas.core.telemetry.SynthControlSnapshot
 import java.util.concurrent.atomic.AtomicReference
@@ -18,6 +19,10 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     private val sfMechaServoVoice = SfMechaServoVoice(sampleRateHz)
     private val sfStealthGlideVoice = SfStealthGlideVoice(sampleRateHz)
     private val sfHeavyGliderVoice = SfHeavyGliderVoice(sampleRateHz)
+    private val virtualShiftEngine = VirtualShiftEngine(sampleRateHz)
+    private val chassisResonator = ChassisFormantResonator(sampleRateHz)
+    private val speakerProfileProcessor = SpeakerProfileProcessor(sampleRateHz)
+    private val ignitionAndTakeoffProcessor = IgnitionAndTakeoffProcessor(sampleRateHz)
 
     private val speedGainSmoother = OnePoleSmoother(SPEED_GAIN_TAU_SEC, sampleRateHz, 0f)
     private val masterGainSmoother = OnePoleSmoother(
@@ -32,9 +37,9 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     )
     private val satDeltaLpf = BiquadFilter(sampleRateHz)
     private val dcBlocker = DcBlocker(DcBlocker.DEFAULT_R)
-    private val outputHpf = BiquadFilter(sampleRateHz)
     private val postBoostDcBlocker = DcBlocker(DcBlocker.DEFAULT_R)
     private val peakLimiter = PeakLimiter(sampleRateHz)
+    private val stereoSpatializer = StereoSpatializer(sampleRateHz)
 
     private val controlRef = AtomicReference(
         SynthControlSnapshot(
@@ -45,6 +50,11 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             isExhaustMotionAudible = false,
             masterOutputEnabled = false,
             outputBoostMultiplier = AvasControlCurves.boostDriveForMultiplier(config.outputBoostMultiplier),
+            virtualShiftEnabled = config.virtualShiftEnabled,
+            ignitionCeremonyEnabled = config.ignitionCeremonyEnabled,
+            chassisResonanceEnabled = config.chassisResonanceEnabled,
+            speakerProfileEnabled = config.speakerProfileEnabled,
+            speakerProfile = config.speakerProfile,
         ),
     )
 
@@ -77,7 +87,6 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
 
     init {
         satDeltaLpf.setLowPass(SAT_DELTA_LPF_HZ, BUTTERWORTH_Q)
-        outputHpf.setHighPass(OUTPUT_HPF_HZ, BUTTERWORTH_Q)
     }
 
     fun updateControl(snapshot: SynthControlSnapshot) {
@@ -85,16 +94,40 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     }
 
     fun renderBlock(out: ShortArray, frameCount: Int) {
-        renderSamples(frameCount.coerceIn(0, out.size)) { i, sample ->
-            out[i] = AvasControlCurves.floatToPcm16(sample)
+        renderFrames(frameCount.coerceIn(0, out.size)) { i, left, right, _ ->
+            out[i] = AvasControlCurves.floatToPcm16(0.5f * (left + right))
         }
     }
 
     fun renderBlockFloat(out: FloatArray, frameCount: Int) {
-        renderSamples(frameCount.coerceIn(0, out.size)) { i, sample -> out[i] = sample }
+        renderFrames(frameCount.coerceIn(0, out.size)) { i, left, right, _ ->
+            out[i] = 0.5f * (left + right)
+        }
     }
 
-    private inline fun renderSamples(count: Int, writeSample: (Int, Float) -> Unit) {
+    fun renderBlockStereo(outInterleavedPcm16: ShortArray, frames: Int = config.blockSizeFrames) {
+        renderFrames(frames.coerceIn(0, outInterleavedPcm16.size / 2)) { i, left, right, _ ->
+            outInterleavedPcm16[2 * i] = AvasControlCurves.floatToPcm16(left)
+            outInterleavedPcm16[2 * i + 1] = AvasControlCurves.floatToPcm16(right)
+        }
+    }
+
+    fun renderBlockStereoFloat(outInterleavedFloat: FloatArray, frames: Int = config.blockSizeFrames) {
+        renderBlockStereoFloat(outInterleavedFloat, frames, null)
+    }
+
+    // The offline audit can capture the actual gated mid, independently of (L + R) / 2.
+    internal fun renderBlockStereoFloat(outInterleavedFloat: FloatArray, frames: Int, midOut: FloatArray?) {
+        val count = frames.coerceIn(0, outInterleavedFloat.size / 2)
+        require(midOut == null || midOut.size >= count)
+        renderFrames(count) { i, left, right, mid ->
+            outInterleavedFloat[2 * i] = left
+            outInterleavedFloat[2 * i + 1] = right
+            if (midOut != null) midOut[i] = mid
+        }
+    }
+
+    private inline fun renderFrames(count: Int, writeFrame: (Int, Float, Float, Float) -> Unit) {
         if (count == 0) return
         val snapshot = controlRef.get()
         // Non-finite speeds sanitize to zero, so callers must clear idle on stale telemetry.
@@ -110,21 +143,39 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             snapshot.userVolume.pow(AvasControlCurves.VOLUME_CURVE_EXP)
         val targetBoostDrive = AvasControlCurves.boostDriveForMultiplier(snapshot.outputBoostMultiplier)
 
-        val progress = sfSpeedProgress(snapshot.speedKmh, snapshot.peakSpeedKmh)
+        val progress = if (snapshot.virtualShiftEnabled) 0f else sfSpeedProgress(snapshot.speedKmh, snapshot.peakSpeedKmh)
+        val compact = snapshot.speakerProfileEnabled && snapshot.speakerProfile == SpeakerProfile.COMPACT_EXTERNAL
         for (i in 0 until count) {
-            writeSample(
-                i,
-                renderSingleSample(
-                    snapshot,
-                    progress,
-                    exhaustAudible,
-                    targetSpeedGain,
-                    targetMasterVol,
-                    targetBoostDrive,
-                ),
+            val masterGate = advanceMasterGate(snapshot.masterOutputEnabled).toFloat()
+            val limited = renderSingleFrame(
+                snapshot,
+                progress,
+                idleActive,
+                exhaustAudible,
+                targetSpeedGain,
+                targetMasterVol,
+                targetBoostDrive,
+                masterGate == 0f,
             )
+            stereoSpatializer.processFrame(limited, snapshot.speakerProfileEnabled, snapshot.speakerProfile)
+            // Gate both channels last: even a buffered side tap cannot escape a closed master.
+            if (masterGate == 0f) {
+                writeFrame(i, 0f, 0f, 0f)
+            } else if (compact) {
+                // A route switch must not expose the previous profile's fading side tap.
+                val mid = stereoSpatializer.lastMid * masterGate
+                writeFrame(i, mid, mid, mid)
+            } else {
+                val mid = if (snapshot.speakerProfileEnabled) stereoSpatializer.lastMid else limited
+                writeFrame(
+                    i,
+                    stereoSpatializer.lastLeft * masterGate,
+                    stereoSpatializer.lastRight * masterGate,
+                    mid * masterGate,
+                )
+            }
         }
-        publishTelemetry(snapshot.preset)
+        publishTelemetry(snapshot)
     }
 
     fun reset() {
@@ -135,14 +186,18 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         sfMechaServoVoice.reset()
         sfStealthGlideVoice.reset()
         sfHeavyGliderVoice.reset()
+        virtualShiftEngine.reset()
+        chassisResonator.reset()
+        ignitionAndTakeoffProcessor.reset()
         speedGainSmoother.reset(0f)
         masterGainSmoother.reset(AvasControlCurves.initialMasterGain(config))
         boostDriveSmoother.reset(AvasControlCurves.initialBoostDrive(config))
         satDeltaLpf.reset()
         dcBlocker.reset()
-        outputHpf.reset()
+        speakerProfileProcessor.reset()
         postBoostDcBlocker.reset()
         peakLimiter.reset()
+        stereoSpatializer.reset()
         exhaustGateProgress = 0.0
         masterGateProgress = 0.0
         val preset = controlRef.get().preset
@@ -157,27 +212,61 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         latestGear = 1
     }
 
-    private fun renderSingleSample(
+    private fun renderSingleFrame(
         snapshot: SynthControlSnapshot,
         progress: Float,
+        idleActive: Boolean,
         exhaustAudible: Boolean,
         targetSpeedGain: Float,
         targetMasterVol: Float,
         targetBoostDrive: Float,
+        muted: Boolean,
     ): Float {
         advancePresetWeights(snapshot.preset)
         val exhaustGate = advanceExhaustGate(exhaustAudible)
-        val masterGate = advanceMasterGate(snapshot.masterOutputEnabled)
         val speedGain = speedGainSmoother.process(targetSpeedGain)
         val masterVol = masterGainSmoother.process(targetMasterVol)
         val boostDrive = boostDriveSmoother.process(targetBoostDrive)
 
-        val exhaustRaw = renderBlendedVoices(snapshot, progress)
+        val effectiveProgress = if (snapshot.virtualShiftEnabled) {
+            virtualShiftEngine.processSample(
+                snapshot.speedKmh,
+                snapshot.peakSpeedKmh,
+                snapshot.isTakeoffActive,
+                snapshot.manualShiftSeq,
+                snapshot.manualShiftDelta,
+            )
+        } else {
+            progress
+        }
+        val voices = renderBlendedVoices(snapshot, effectiveProgress)
+        val shifted = if (snapshot.virtualShiftEnabled) {
+            voices * virtualShiftEngine.torqueCutGain + virtualShiftEngine.transientSample
+        } else {
+            voices
+        }
+        val exhaustRaw = if (snapshot.chassisResonanceEnabled) {
+            chassisResonator.processSample(shifted, snapshot.preset, idleActive, snapshot.speakerProfileEnabled)
+        } else {
+            shifted
+        }
 
-        if (masterGate <= 0.0) {
+        // Clock trigger sequences even during mute; a closed gate must not queue new attacks.
+        val oneShots = ignitionAndTakeoffProcessor.processSample(
+            snapshot.preset,
+            snapshot.ignitionCeremonyEnabled,
+            snapshot.speedKmh,
+            snapshot.throttleLoad,
+            snapshot.isTakeoffActive,
+            snapshot.ignitionTriggerSeq,
+            snapshot.takeoffTriggerSeq,
+        )
+        if (muted) {
             satDeltaLpf.process(0f)
             dcBlocker.process(0f)
-            outputHpf.process(0f)
+            speakerProfileProcessor.processOutputEq(
+                0f, snapshot.speakerProfileEnabled, snapshot.speakerProfile, snapshot.preset,
+            )
             postBoostDcBlocker.process(0f)
             peakLimiter.process(0f)
             return 0f
@@ -186,12 +275,19 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         val baseDrive = boostDrive.coerceAtMost(AvasControlCurves.MAKEUP_DRIVE_BOOST)
         val extraDrive = (boostDrive / baseDrive).coerceAtLeast(1.0f)
 
-        val driven = exhaustRaw * baseDrive
+        val voiced = speakerProfileProcessor.processPreDriveBass(
+            exhaustRaw, snapshot.speakerProfileEnabled, snapshot.speakerProfile,
+        )
+        val driven = voiced * baseDrive
         val saturated = AvasControlCurves.softSaturate(driven)
         val shaped = driven + satDeltaLpf.process(saturated - driven)
-        val mixed = shaped * exhaustGate.toFloat() * speedGain * masterVol
+        val moving = shaped * exhaustGate.toFloat() * speedGain
+        val mixed = (moving + oneShots) * masterVol
         val dcCleaned = dcBlocker.process(mixed)
-        val hpfOut = outputHpf.process(dcCleaned)
+        // The disabled profile already applies the original 75 Hz Butterworth high-pass.
+        val hpfOut = speakerProfileProcessor.processOutputEq(
+            dcCleaned, snapshot.speakerProfileEnabled, snapshot.speakerProfile, snapshot.preset,
+        )
         val boosted = if (extraDrive > 1.0f) {
             val extraDriven = hpfOut * extraDrive
             val highSat = AvasControlCurves.softSaturate(
@@ -206,8 +302,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             postBoostDcBlocker.process(hpfOut)
             hpfOut
         }
-        val gated = boosted * masterGate.toFloat()
-        return peakLimiter.process(gated)
+        return peakLimiter.process(boosted)
     }
 
     private fun renderBlendedVoices(snapshot: SynthControlSnapshot, progress: Float): Float {
@@ -275,45 +370,27 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     }
 
     private fun advanceMasterGate(enabled: Boolean): Double {
+        // Master is a safety interlock: ramp on entry, close immediately on revocation.
+        // Ordinary stops still use the independent 260 ms motion-gate release.
         masterGateProgress = if (enabled) {
             (masterGateProgress + masterGateStep).coerceAtMost(1.0)
         } else {
-            (masterGateProgress - masterGateStep).coerceAtLeast(0.0)
+            0.0
         }
         return AvasControlCurves.raisedCosine(masterGateProgress)
     }
 
-    private fun publishTelemetry(preset: ExhaustPreset) {
-        when (preset) {
-            ExhaustPreset.SF_EV_TURBINE -> {
-                latestRpm = sfEvTurbineVoice.currentRpm
-                latestGear = sfEvTurbineVoice.currentGear
-            }
-            ExhaustPreset.SF_HYPER_ION -> {
-                latestRpm = sfHyperIonVoice.currentRpm
-                latestGear = sfHyperIonVoice.currentGear
-            }
-            ExhaustPreset.SF_CYBER_PULSE -> {
-                latestRpm = sfCyberPulseVoice.currentRpm
-                latestGear = sfCyberPulseVoice.currentGear
-            }
-            ExhaustPreset.SF_ORBITAL_WARP -> {
-                latestRpm = sfOrbitalWarpVoice.currentRpm
-                latestGear = sfOrbitalWarpVoice.currentGear
-            }
-            ExhaustPreset.SF_MECHA_SERVO -> {
-                latestRpm = sfMechaServoVoice.currentRpm
-                latestGear = sfMechaServoVoice.currentGear
-            }
-            ExhaustPreset.SF_STEALTH_GLIDE -> {
-                latestRpm = sfStealthGlideVoice.currentRpm
-                latestGear = sfStealthGlideVoice.currentGear
-            }
-            ExhaustPreset.SF_HEAVY_GLIDER -> {
-                latestRpm = sfHeavyGliderVoice.currentRpm
-                latestGear = sfHeavyGliderVoice.currentGear
-            }
+    private fun publishTelemetry(snapshot: SynthControlSnapshot) {
+        latestRpm = when (snapshot.preset) {
+            ExhaustPreset.SF_EV_TURBINE -> sfEvTurbineVoice.currentRpm
+            ExhaustPreset.SF_HYPER_ION -> sfHyperIonVoice.currentRpm
+            ExhaustPreset.SF_CYBER_PULSE -> sfCyberPulseVoice.currentRpm
+            ExhaustPreset.SF_ORBITAL_WARP -> sfOrbitalWarpVoice.currentRpm
+            ExhaustPreset.SF_MECHA_SERVO -> sfMechaServoVoice.currentRpm
+            ExhaustPreset.SF_STEALTH_GLIDE -> sfStealthGlideVoice.currentRpm
+            ExhaustPreset.SF_HEAVY_GLIDER -> sfHeavyGliderVoice.currentRpm
         }
+        latestGear = if (snapshot.virtualShiftEnabled) virtualShiftEngine.currentGear else 1
     }
 
     private companion object {
@@ -326,7 +403,6 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         const val VOLUME_TAU_SEC = 0.025
         const val BOOST_DRIVE_TAU_SEC = 0.025
         const val SAT_DELTA_LPF_HZ = 400.0
-        const val OUTPUT_HPF_HZ = 75.0
         const val BUTTERWORTH_Q = 0.7071067811865476
     }
 }

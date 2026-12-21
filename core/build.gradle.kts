@@ -30,3 +30,15 @@ tasks.register<JavaExec>("renderSampleWavs") {
     mainClass.set("com.avas.core.wav.SampleWavCliMain")
     argumentProviders.add(CommandLineArgumentProvider { listOf(sampleWavOutDir.get()) })
 }
+
+val v2AuditOutDir = providers.gradleProperty("v2AuditOutDir")
+    .orElse(".omo/evidence/ev-exhaust-sound-v2")
+
+tasks.register<JavaExec>("renderV2AuditWavs") {
+    group = "verification"
+    description = "Audits the complete v2 sound matrix and exports representative stereo WAVs."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.avas.core.wav.V2AuditWavCliMain")
+    workingDir(rootProject.projectDir)
+    argumentProviders.add(CommandLineArgumentProvider { listOf(v2AuditOutDir.get()) })
+}
