@@ -323,6 +323,7 @@ object DashboardTestTags {
     const val VOLUME_PERCENT_TEXT = "volume_percent_text"
     const val IGNITION_STATUS_PILL = "ignition_status_pill"
     const val IGNITION_STOP_HINT_PILL = "ignition_stop_hint_pill"
+    const val DRIVING_SAFETY_NOTICE_CARD = "driving_safety_notice_card"
 
     fun presetCardTag(preset: ExhaustPreset): String = "preset_${preset.name}"
     fun taperChipTag(mode: HighSpeedTaperMode): String = "taper_${mode.name}"

@@ -30,6 +30,7 @@ class AppScaffoldSmokeTest {
 
         val allowBackupFlag = app.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP
         assertEquals(0, allowBackupFlag)
+        assertEquals(36, app.applicationInfo.targetSdkVersion)
     }
 
     @Test

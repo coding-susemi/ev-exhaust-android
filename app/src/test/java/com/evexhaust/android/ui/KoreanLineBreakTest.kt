@@ -67,6 +67,13 @@ class KoreanLineBreakTest {
             assertTrue(output.lineCount in 1..2)
             assertTrue(!output.isLineEllipsized(output.lineCount - 1))
             assertTrue(output.layoutInput.text.text.substring(output.getLineStart(output.lineCount - 1)) != "장)")
+            val safetyHeadline = "운전 중 화면 조작 금지 · 실제 배기음 보조 시뮬레이터"
+            val safetyHeadlineLayout = layoutFor(DRIVING_SAFETY_NOTICE_CARD, safetyHeadline)
+            assertTrue(safetyHeadlineLayout.lineCount in 1..3)
+            val safetyBody = "모든 설정 변경은 반드시 정차 상태에서 조작하세요. GPS 속도는 기기 내 계산 전용이며 외부 서버로 전송되지 않습니다."
+            val safetyBodyLayout = layoutFor(DRIVING_SAFETY_NOTICE_CARD, safetyBody)
+            val safetyLastLine = safetyBody.substring(safetyBodyLayout.getLineStart(safetyBodyLayout.lineCount - 1))
+            assertTrue("Safety last line: $safetyLastLine", safetyLastLine.endsWith("않습니다."))
             compose.onNodeWithTag(CLOSE_SETTINGS).performClick()
             compose.onNodeWithTag("preset_selector").performClick()
             for (preset in listOf(ExhaustPreset.SF_HYPER_ION, ExhaustPreset.SF_STEALTH_GLIDE)) {

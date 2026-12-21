@@ -28,9 +28,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.avas.core.telemetry.SoundPeak
+import com.evexhaust.android.BuildConfig
 import com.evexhaust.android.session.RideMode
 
 @Composable
@@ -170,6 +172,48 @@ private fun ModeAndSimulatorCard(
             }
 
             simulatorContent()
+        }
+    }
+}
+
+@Composable
+internal fun DrivingSafetyNoticeCard(
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(DashboardTestTags.DRIVING_SAFETY_NOTICE_CARD),
+        shape = CockpitShapes.cutCard,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(CockpitSpacing.hairline, LocalCockpitExtendedColors.current.cutCornerStroke),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(CockpitSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs),
+        ) {
+            Text(
+                text = "운전 안전 안내",
+                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "운전 중 화면 조작 금지 · 실제 배기음 보조 시뮬레이터",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold).withKoreanPhraseWrap(),
+                color = MaterialTheme.colorScheme.tertiary,
+            )
+            Text(
+                text = "모든 설정 변경은 반드시 정차 상태에서 조작하세요. GPS 속도는 기기 내 계산 전용이며 외부 서버로 전송되지 않습니다.",
+                style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "EV Exhaust v${BuildConfig.VERSION_NAME} · 완전 오프라인",
+                style = MaterialTheme.typography.labelSmall.withKoreanPhraseWrap(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

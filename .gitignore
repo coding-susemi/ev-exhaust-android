@@ -1,12 +1,27 @@
 # Local environment & toolchain
 local.properties
 
+# Release signing secrets & keystores (NEVER commit)
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pk8
+*.pem
+signing/
+
 # Gradle & build outputs
 .gradle/
 .kotlin/
 build/
 */build/
 dist/
+*.apk
+*.aab
+
+# Local agent / planning artifacts
+.omo/
 
 # IDE & OS
 .idea/

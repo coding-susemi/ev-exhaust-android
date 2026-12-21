@@ -99,6 +99,7 @@ fun EvExhaustDashboardScreen(
                         SecondaryAudioAndStyleCard(state.toPresetAndTuningSlice(), actions)
                         AudioRoutingSamsungCard(state.toAudioRoutingSlice(), actions)
                         if (state.notificationPermissionDenied) NotificationPermissionBanner(actions)
+                        DrivingSafetyNoticeCard()
                     }
                 }
             } else {

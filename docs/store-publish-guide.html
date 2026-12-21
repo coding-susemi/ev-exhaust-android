@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EV Exhaust 앱 스토어 등록 완벽 가이드 (Google Play · Galaxy Store · ONE Store · GitHub)</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --bg-elev: #111827;
+    --card: #151e2e;
+    --card-border: #24324a;
+    --text: #e6edf7;
+    --muted: #94a3b8;
+    --accent: #22d3ee;
+    --accent-soft: rgba(34, 211, 238, 0.12);
+    --green: #34d399;
+    --green-soft: rgba(52, 211, 153, 0.14);
+    --amber: #fbbf24;
+    --amber-soft: rgba(251, 191, 36, 0.14);
+    --rose: #fb7185;
+    --rose-soft: rgba(251, 113, 133, 0.14);
+    --sidebar-w: 270px;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: "Pretendard", "Malgun Gothic", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+  }
+
+  /* Layout */
+  .app-shell {
+    display: flex;
+    min-height: 100vh;
+  }
+
+  /* Left Sidebar + Scroll Spy */
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: var(--sidebar-w);
+    background: var(--bg-elev);
+    border-right: 1px solid var(--card-border);
+    padding: 22px 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    z-index: 20;
+  }
+  .brand {
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--card-border);
+  }
+  .brand-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--accent);
+    letter-spacing: -0.02em;
+  }
+  .brand-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  /* Sidebar Tab Switcher (vertical, no top chip row) */
+  .nav-group-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin: 0 0 8px 8px;
+  }
+  .tab-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .tab-btn {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .tab-btn:hover {
+    background: rgba(255,255,255,0.04);
+  }
+  .tab-btn.active {
+    background: var(--accent-soft);
+    border-color: rgba(34, 211, 238, 0.35);
+    color: var(--accent);
+  }
+  .tab-badge {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 99px;
+    background: rgba(255,255,255,0.07);
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .tab-btn.active .tab-badge {
+    background: rgba(34, 211, 238, 0.2);
+    color: var(--accent);
+  }
+
+  /* Scroll Spy TOC */
+  .toc-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .toc-link {
+    display: block;
+    padding: 7px 10px 7px 14px;
+    font-size: 13px;
+    color: var(--muted);
+    text-decoration: none;
+    border-left: 2px solid transparent;
+    border-radius: 0 8px 8px 0;
+    transition: all 0.15s ease;
+  }
+  .toc-link:hover {
+    color: var(--text);
+    background: rgba(255,255,255,0.03);
+  }
+  .toc-link.active {
+    color: var(--accent);
+    border-left-color: var(--accent);
+    background: var(--accent-soft);
+    font-weight: 700;
+  }
+
+  .progress-box {
+    margin-top: auto;
+    padding: 14px;
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+  }
+  .progress-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .progress-bar-bg {
+    height: 8px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .progress-bar-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--green));
+    transition: width 0.25s ease;
+  }
+  .progress-reset {
+    margin-top: 10px;
+    width: 100%;
+    background: transparent;
+    border: 1px solid var(--card-border);
+    color: var(--muted);
+    border-radius: 8px;
+    padding: 5px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .progress-reset:hover { color: var(--text); border-color: var(--muted); }
+
+  /* Main Content */
+  .main {
+    margin-left: var(--sidebar-w);
+    flex: 1;
+    padding: 36px 44px 80px;
+    max-width: 1120px;
+  }
+
+  .hero {
+    background: linear-gradient(135deg, rgba(34,211,238,0.12), rgba(52,211,153,0.08));
+    border: 1px solid rgba(34,211,238,0.28);
+    border-radius: 18px;
+    padding: 28px 30px;
+    margin-bottom: 28px;
+  }
+  .hero h1 {
+    margin: 0 0 8px;
+    font-size: 26px;
+    letter-spacing: -0.02em;
+  }
+  .hero p {
+    margin: 0;
+    color: #cbd5e1;
+    font-size: 14.5px;
+  }
+  .hero-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 12px;
+    margin-top: 20px;
+  }
+  .stat-card {
+    background: rgba(11, 15, 23, 0.65);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .stat-label { font-size: 11.5px; color: var(--muted); }
+  .stat-val { font-size: 15px; font-weight: 800; margin-top: 3px; color: var(--text); }
+  .stat-val.ok { color: var(--green); }
+  .stat-val.warn { color: var(--amber); }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  .section-card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    padding: 24px 26px;
+    margin-bottom: 22px;
+    scroll-margin-top: 24px;
+  }
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .step-tag {
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 800;
+    padding: 3px 10px;
+    border-radius: 99px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .step-tag.green { background: var(--green-soft); color: var(--green); }
+  .step-tag.amber { background: var(--amber-soft); color: var(--amber); }
+  .step-tag.rose { background: var(--rose-soft); color: var(--rose); }
+
+  h2 {
+    margin: 0;
+    font-size: 19px;
+    letter-spacing: -0.01em;
+  }
+  h3 {
+    margin: 18px 0 8px;
+    font-size: 15px;
+    color: #e2e8f0;
+  }
+  p { margin: 0 0 10px; color: #cbd5e1; font-size: 14.5px; }
+
+  .callout {
+    border-radius: 10px;
+    padding: 13px 16px;
+    margin: 14px 0;
+    font-size: 13.8px;
+    border-left: 4px solid var(--accent);
+    background: rgba(34,211,238,0.08);
+  }
+  .callout.warn {
+    border-left-color: var(--amber);
+    background: var(--amber-soft);
+    color: #fef3c7;
+  }
+  .callout.good {
+    border-left-color: var(--green);
+    background: var(--green-soft);
+    color: #d1fae5;
+  }
+  .callout.danger {
+    border-left-color: var(--rose);
+    background: var(--rose-soft);
+    color: #ffe4e6;
+  }
+
+  /* Interactive Checklist */
+  .checklist {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .check-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    background: rgba(11, 15, 23, 0.55);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .check-item:hover { border-color: rgba(34,211,238,0.45); }
+  .check-item input[type="checkbox"] {
+    margin-top: 3px;
+    width: 17px;
+    height: 17px;
+    accent-color: var(--green);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .check-item.done {
+    opacity: 0.65;
+    border-color: rgba(52,211,153,0.35);
+  }
+  .check-item.done .check-text { text-decoration: line-through; }
+  .check-text { font-size: 14px; color: var(--text); }
+  .check-sub { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 14px 0;
+    font-size: 13.5px;
+  }
+  th, td {
+    text-align: left;
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--card-border);
+    vertical-align: top;
+  }
+  th {
+    background: rgba(255,255,255,0.04);
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 12.5px;
+  }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+
+  /* Copyable Code / Snippet Box */
+  .copy-box {
+    position: relative;
+    background: #090d14;
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin: 12px 0;
+    font-family: "Cascadia Code", "Consolas", monospace;
+    font-size: 12.8px;
+    color: #dbeafe;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .copy-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  a.ext {
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1px dashed rgba(34,211,238,0.5);
+  }
+  a.ext:hover { border-bottom-style: solid; }
+
+  .pill {
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 99px;
+  }
+  .pill.free { background: var(--green-soft); color: var(--green); }
+  .pill.paid { background: var(--amber-soft); color: var(--amber); }
+  .pill.req { background: var(--rose-soft); color: var(--rose); }
+
+  @media (max-width: 900px) {
+    .sidebar { position: static; width: 100%; border-right: none; border-bottom: 1px solid var(--card-border); }
+    .app-shell { flex-direction: column; }
+    .main { margin-left: 0; padding: 22px 18px 60px; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-title">EV Exhaust 출시 가이드</div>
+      <div class="brand-sub">2026-12-21 기준 · Google Play · Galaxy · ONE · GitHub</div>
+    </div>
+
+    <div>
+      <div class="nav-group-label">가이드 탭</div>
+      <div class="tab-list" role="tablist">
+        <button class="tab-btn active" data-tab="gplay" role="tab" aria-selected="true">
+          <span>1. 구글 플레이 등록 절차</span>
+          <span class="tab-badge">필수</span>
+        </button>
+        <button class="tab-btn" data-tab="free-stores" role="tab" aria-selected="false">
+          <span>2. 무료 선행 배포 (3곳)</span>
+          <span class="tab-badge">0원</span>
+        </button>
+        <button class="tab-btn" data-tab="app-prep" role="tab" aria-selected="false">
+          <span>3. EV Exhaust 코드·에셋 점검</span>
+          <span class="tab-badge">세팅</span>
+        </button>
+      </div>
+    </div>
+
+    <div>
+      <div class="nav-group-label">이 탭 목차</div>
+      <ul class="toc-list" id="tocList"></ul>
+    </div>
+
+    <div class="progress-box">
+      <div class="progress-header">
+        <span>전체 체크리스트 진척</span>
+        <span id="progressText">0% (0/0)</span>
+      </div>
+      <div class="progress-bar-bg">
+        <div class="progress-bar-fill" id="progressBar"></div>
+      </div>
+      <button class="progress-reset" id="resetChecks">체크 초기화</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="hero">
+      <h1>EV Exhaust 스토어 등록 완벽 가이드</h1>
+      <p>먼저 비용·테스터 부담 없는 <strong>GitHub Releases · 삼성 갤럭시 스토어 · 원스토어</strong>로 배포해 실사용 반응을 보고, 베타 테스터를 모아 <strong>구글 플레이 정식 출시</strong>까지 막힘없이 끝내는 실전 순서입니다.</p>
+      <div class="hero-meta">
+        <div class="stat-card">
+          <div class="stat-label">구글 플레이 등록비</div>
+          <div class="stat-val warn">$25 (일회성)</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">2026 필수 타깃 SDK</div>
+          <div class="stat-val warn">Android 16 (API 36+)</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">개인 계정 테스트 의무</div>
+          <div class="stat-val warn">12명 × 14일 연속</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">저작권 · 개인정보 리스크</div>
+          <div class="stat-val ok">매우 낮음 (자체합성·무서버)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-panel active" id="panel-gplay">
+      <section class="section-card" id="gp-overview" data-toc="전체 로드맵 한눈에 보기">
+        <span class="step-tag">OVERVIEW</span>
+        <h2>구글 플레이 등록 전체 흐름 (예상 소요: 약 3주)</h2>
+        <p>구글 플레이는 코드만 올리면 바로 출시되는 구조가 아니라, <strong>계정 인증 → 비공개 테스트(12명×14일) → 정식 출시 신청</strong> 3단계로 진행됩니다.</p>
+        <table>
+          <thead>
+            <tr>
+              <th>단계</th>
+              <th>할 일</th>
+              <th>예상 시간</th>
+              <th>누가 하나요?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>STEP 1</strong></td>
+              <td>Play Console 개인 개발자 계정 생성 + $25 결제 + 본인 인증</td>
+              <td>1~2일 (신분증 확인)</td>
+              <td>소유자 직접</td>
+            </tr>
+            <tr>
+              <td><strong>STEP 2</strong></td>
+              <td>앱 생성 + 개인정보처리방침 URL + 데이터 보안 + 포그라운드 소명</td>
+              <td>30~60분</td>
+              <td>소유자 (문구 복붙)</td>
+            </tr>
+            <tr>
+              <td><strong>STEP 3</strong></td>
+              <td><code>targetSdk 36</code> 서명된 <code>.aab</code> 업로드 + 스토어 이미지 등록</td>
+              <td>15분</td>
+              <td>코드·파일은 에이전트 세팅 완료</td>
+            </tr>
+            <tr>
+              <td><strong>STEP 4</strong></td>
+              <td><strong>비공개 테스트</strong> 출시 + 테스터 12명(여유 15~20명) 14일 연속 유지</td>
+              <td>최소 14일 + 심사 1~3일</td>
+              <td>전기차 커뮤니티 / 품앗이 모집</td>
+            </tr>
+            <tr>
+              <td><strong>STEP 5</strong></td>
+              <td>프로덕션(정식 출시) 액세스 신청 + 설문 작성 + 최종 심사</td>
+              <td>2~7일</td>
+              <td>소유자 (답변 복붙)</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="section-card" id="gp-step1" data-toc="STEP 1. 개발자 계정 생성">
+        <span class="step-tag">STEP 1</span>
+        <h2>Google Play Console 개발자 계정 만들기</h2>
+        <p><a class="ext" href="https://play.google.com/console/signup" target="_blank" rel="noopener">Google Play Console 가입 페이지</a>에서 구글 계정으로 가입합니다.</p>
+        <div class="callout warn">
+          <strong>개인 vs 조직(사업자) 계정 차이:</strong><br/>
+          • <strong>개인 계정</strong>: 누구나 가입 가능($25), 단 <strong>비공개 테스트 12명×14일 필수</strong>.<br/>
+          • <strong>조직 계정</strong>: 기존 개인사업자/법인이 있고 D-U-N-S 번호(무료 발급) 등록 시 <strong>12명×14일 테스트 의무 면제!</strong>
+        </div>
+        <ul class="checklist">
+          <li class="check-item"><input type="checkbox" data-key="gp1-1" /><div class="check-text">Play Console 가입 및 등록비 $25 해외결제 카드 결제<span class="check-sub">최초 1회만 납부, 연회비 없음</span></div></li>
+          <li class="check-item"><input type="checkbox" data-key="gp1-2" /><div class="check-text">본인 신분증(여권/운전면허증) + 전화번호 + 이메일 인증 완료<span class="check-sub">주소와 영문/한글 이름이 결제 프로필과 정확히 일치해야 함</span></div></li>
+        </ul>
+      </section>
+
+      <section class="section-card" id="gp-step2" data-toc="STEP 2. 앱 생성 & 정책 작성">
+        <span class="step-tag">STEP 2</span>
+        <h2>새 앱 만들기 · 개인정보처리방침 · 포그라운드 서비스 소명</h2>
+        <p>Play Console 좌측 메뉴 <strong>모든 앱 → 앱 만들기</strong> 클릭 후 아래 항목을 순서대로 채웁니다.</p>
+
+        <h3>1) 기본 정보 &amp; 데이터 보안</h3>
+        <table>
+          <thead>
+            <tr><th>항목</th><th>EV Exhaust 입력값</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>앱 이름</td><td>EV Exhaust (또는 EV 배기음 시뮬레이터)</td></tr>
+            <tr><td>무료 / 유료</td><td>무료 (나중에 유료 전환 불가, 인앱 결제는 추후 추가 가능)</td></tr>
+            <tr><td>데이터 수집 여부</td><td><strong>수집 안 함 / 공유 안 함</strong> (GPS 속도는 기기 RAM 안에서만 실시간 계산하고 외부 서버로 전혀 전송하지 않음)</td></tr>
+            <tr><td>광고 포함 여부</td><td>아니요 (광고 없음)</td></tr>
+            <tr><td>개인정보처리방침 URL</td><td>GitHub Pages에 올린 <code>privacy.html</code> 주소 입력 (필수!)</td></tr>
+            <tr><td>타깃 연령층</td><td>만 18세 이상 (운전자 대상 앱)</td></tr>
+          </tbody>
+        </table>
+
+        <h3>2) 포그라운드 서비스(Foreground Service) 소명 문구 &amp; 데모 영상</h3>
+        <div class="callout">
+          EV Exhaust는 주행 중 화면이 꺼져도 배기음이 끊기지 않도록 <code>location</code> + <code>mediaPlayback</code> 포그라운드 서비스를 사용합니다. 콘솔 심사에서 <strong>왜 필요한지 설명 + 30초~1분 실제 화면 녹화 영상(YouTube 일부공개 링크)</strong>을 제출해야 합니다.
+        </div>
+        <div class="copy-box">
+          <button class="copy-btn" data-copy="fgs-copy">복사</button>
+          <span id="fgs-copy">[Foreground Service Justification — EV Exhaust]
+1. location (ACCESS_FINE_LOCATION / FOREGROUND_SERVICE_LOCATION):
+   Used strictly on-device in real time to calculate vehicle speed (km/h) while driving so the synthesized EV exhaust sound responds naturally to acceleration and deceleration even when the screen is off or navigation is in the foreground. No location data is stored or transmitted to any server.
+2. mediaPlayback (FOREGROUND_SERVICE_MEDIA_PLAYBACK):
+   Used to keep the user-initiated real-time synthesized exhaust audio engine playing continuously in the background with a persistent notification that lets the user pause or stop audio at any time.</span>
+        </div>
+
+        <ul class="checklist">
+          <li class="check-item"><input type="checkbox" data-key="gp2-1" /><div class="check-text">개인정보처리방침 웹 URL 등록 완료<span class="check-sub">에이전트가 저장소에 생성한 privacy.html을 GitHub Pages로 공개하면 0원</span></div></li>
+          <li class="check-item"><input type="checkbox" data-key="gp2-2" /><div class="check-text">데이터 보안(수집 없음) · 콘텐츠 등급(만 18세 이상) · 광고 없음 작성 완료</div></li>
+          <li class="check-item"><input type="checkbox" data-key="gp2-3" /><div class="check-text">포그라운드 서비스 소명 영상(30초, 앱 켜기 → 주행/시뮬레이터 소리 재생 → 상단 알림 표시 → 정지) 촬영 후 YouTube 일부공개 링크 첨부</div></li>
+        </ul>
+      </section>
+
+      <section class="section-card" id="gp-step3" data-toc="STEP 3. AAB 업로드 & 스토어 꾸미기">
+        <span class="step-tag">STEP 3</span>
+        <h2>릴리즈 AAB 업로드 및 스토어 등록정보 채우기</h2>
+        <div class="callout danger">
+          <strong>절대 주의 2가지:</strong><br/>
+          1. 구글 플레이는 <code>.apk</code>가 아니라 <strong>서명된 <code>.aab</code> (Android App Bundle)</strong>만 업로드 가능합니다.<br/>
+          2. <strong>업로드 키스토어(<code>.jks</code>) 파일과 비밀번호</strong>는 분실하지 않게 안전한 개인 백업 폴더에 보관하고, Git에는 절대 올리지 마세요. (Play App Signing을 켜면 분실 시 복구 요청은 가능하지만 백업이 최선입니다.)
+        </div>
+        <table>
+          <thead>
+            <tr><th>스토어 그래픽 항목</th><th>규격</th><th>비고</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>앱 아이콘</td><td>512 × 512 px (32비트 PNG, 최대 1MB)</td><td>R07 네온 터빈 아이콘으로 준비</td></tr>
+            <tr><td>그래픽 이미지 (Feature Graphic)</td><td>1024 × 500 px (PNG/JPEG, 최대 15MB)</td><td>스토어 상단 대표 배너</td></tr>
+            <tr><td>휴대전화 스크린샷</td><td>최소 2장 ~ 최대 8장 (16:9 또는 9:16)</td><td>계기판 메인 + 컬러/사운드 선택 화면</td></tr>
+          </tbody>
+        </table>
+        <ul class="checklist">
+          <li class="check-item"><input type="checkbox" data-key="gp3-1" /><div class="check-text">Play App Signing 활성화 및 <code>app-release.aab</code> (<code>targetSdk 36</code>) 업로드 완료</div></li>
+          <li class="check-item"><input type="checkbox" data-key="gp3-2" /><div class="check-text">앱 아이콘(512×512), 피처 그래픽(1024×500), 스크린샷 2장 이상 및 설명 등록 완료</div></li>
+        </ul>
+      </section>
+
+      <section class="section-card" id="gp-step4" data-toc="STEP 4. 비공개 테스트 (12명×14일)">
+        <span class="step-tag amber">STEP 4 · 핵심 허들</span>
+        <h2>비공개 테스트 12명 × 14일 통과 전략</h2>
+        <p>개인 개발자 계정(2023.11.13 이후 생성)은 <strong>최소 12명의 테스터가 14일 연속 옵트인(참여)</strong> 상태를 유지해야 정식 출시 버튼이 열립니다.</p>
+        <div class="callout warn">
+          <strong>중도 이탈 주의!</strong> 12명 딱 맞춰 모았다가 1명이라도 중간에 앱을 지우거나 테스트를 나가면 카운트가 멈추거나 실패할 수 있습니다. <strong>처음부터 18~20명</strong>을 확보해 두는 게 안전합니다!
+        </div>
+
+        <h3>테스터 15~20명 모으는 실전 방법 2가지</h3>
+        <table>
+          <thead>
+            <tr><th>방법</th><th>장점</th><th>추천 활용법</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. 전기차 커뮤니티 베타 모집</strong><br/>(아이오닉/EV6/테슬라 카페, 클리앙 굴당, 디시 전기차갤)</td>
+              <td>실제 관심 유저라 진짜 피드백 + 자발적 유지율 높음</td>
+              <td>구글 그룹스(Google Groups) 링크를 테스터 목록으로 연결해 두면, 이메일 일일이 추가할 필요 없이 그룹 가입만으로 바로 참여 가능!</td>
+            </tr>
+            <tr>
+              <td><strong>2. 개발자 품앗이 커뮤니티</strong><br/>(카톡 '구글플레이 테스터 품앗이', Reddit <code>r/AndroidClosedTesting</code>)</td>
+              <td>하루 만에 20명 빠르게 확보 가능 (무료)</td>
+              <td>서로 앱 설치·14일 유지·간단 피드백 교환. 부족한 인원만 품앗이로 채우면 딱 좋음!</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>전기차 커뮤니티 베타 모집 글 복붙 초안</h3>
+        <div class="copy-box">
+          <button class="copy-btn" data-copy="beta-copy">복사</button>
+          <span id="beta-copy">[무료 베타 테스터 모집] 전기차 GPS 가상 배기음 앱 (EV Exhaust) 같이 써보실 분 구합니다!
+
+안녕하세요! 전기차 타면서 가상 배기음 재미로 틀어보려고 직접 안드로이드 앱을 만들고 있습니다.
+구글 플레이 정식 출시 전에 비공개 테스트 14일 조건 때문에 함께 써보실 테스터 15~20분 모십니다.
+
+• 특징: 광고 없음 / 100% 무료 / 서버 전송 없음(GPS 속도만 기기에서 계산) / 자체 실시간 합성 엔진(V8·슈퍼카·글라이더 등) + 사이버펑크 HUD 계기판
+• 참여 방법:
+  1) 아래 구글 그룹스 가입 (자동 테스터 등록): [여기에 구글 그룹스 링크]
+  2) 아래 구글 플레이 테스트 링크에서 '테스터 참여' 후 앱 설치: [여기에 플레이스토어 웹 링크]
+• 부탁드릴 점: 설치 후 14일 동안만 삭제하지 않고 가끔 켜봐 주시면 감사하겠습니다! 피드백 주시면 바로 반영할게요!</span>
+        </div>
+
+        <ul class="checklist">
+          <li class="check-item"><input type="checkbox" data-key="gp4-1" /><div class="check-text">Google Groups 공개 그룹 생성 후 Play Console 비공개 테스트 테스터에 그룹 주소 연결<span class="check-sub">이메일 하나씩 입력하는 번거로움 완전 제거</span></div></li>
+          <li class="check-item"><input type="checkbox" data-key="gp4-2" /><div class="check-text">비공개 테스트 버전 심사 통과 → 참여 링크 확보</div></li>
+          <li class="check-item"><input type="checkbox" data-key="gp4-3" /><div class="check-text">테스터 15~20명 확보 및 14일 연속 옵트인 유지 (+ 테스트 중 최소 1회 개선 업데이트 권장)<span class="check-sub">14일 동안 업데이트 1회 + 피드백 반영 기록이 있으면 프로덕션 승인 확률 대폭 상승</span></div></li>
+        </ul>
+      </section>
+
+      <section class="section-card" id="gp-step5" data-toc="STEP 5. 정식 출시 심사">
+        <span class="step-tag green">STEP 5</span>
+        <h2>프로덕션(정식 출시) 액세스 신청</h2>
+        <p>14일 카운트가 완료되면 대시보드에 <strong>프로덕션 액세스 신청</strong> 버튼이 활성화됩니다. 3가지 파트 설문(비공개 테스트 진행 방식 / 앱 설명 / 출시 준비 상태)을 구체적으로 적으면 보통 2~7일 내 승인됩니다.</p>
+        <div class="callout good">
+          <strong>승인 팁:</strong> "테스트 잘 했다"처럼 짧게 쓰면 거절되는 경우가 많습니다. <strong>"전기차 오너 커뮤니티에서 18명을 모집했고, 14일간 GPS 속도 반응 지연·블루투스 볼륨 밸런스·HUD 가독성 피드백을 받아 버전 0.1.1 업데이트로 개선했다"</strong>처럼 구체적인 숫자와 반영 내역을 적어주세요!
+        </div>
+        <ul class="checklist">
+          <li class="check-item"><input type="checkbox" data-key="gp5-1" /><div class="check-text">프로덕션 액세스 신청 설문 제출 및 승인 대기 (2~7일)</div></li>
+          <li class="check-item"><input type="checkbox" data-key="gp5-2" /><div class="check-text">프로덕션 트랙에 최종 AAB 배포 → 구글 플레이 공개 출시 완료!</div></li>
+        </ul>
+        <p style="font-size:12.5px; color:var(--muted); margin-top:14px;">
+          공식 정책 근거:
+          <a class="ext" href="https://support.google.com/googleplay/android-developer/answer/11926878?hl=en" target="_blank" rel="noopener">Target API level 36 요건</a> ·
+          <a class="ext" href="https://support.google.com/googleplay/android-developer/answer/14151465?hl=en" target="_blank" rel="noopener">개인 계정 비공개 테스트 요건</a>
+        </p>
+      </section>
+    </div>
+
+    <div class="tab-panel" id="panel-free-stores">
+      <section class="section-card" id="fs-compare" data-toc="스토어 4곳 한눈에 비교">
+        <span class="step-tag green">COMPARE</span>
+        <h2>GitHub · 삼성 갤럭시 스토어 · 원스토어 · 구글 플레이 비교</h2>
+        <p>지금 당장 <strong>비용 0원·테스터 0명</strong>으로 올릴 수 있는 3곳부터 선행 배포하고, 거기서 모은 실사용자로 구글 플레이 베타까지 연결하는 전략이 가장 효율적입니다.</p>
+        <table>
+          <thead>
+            <tr>
+              <th>플랫폼</th>
+              <th>등록비</th>
+              <th>테스터 의무</th>
+              <th>제출 파일</th>
+              <th>심사 기간</th>
+              <th>계정/인증</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>GitHub Releases</strong></td>
+              <td><span class="pill free">무료</span></td>
+              <td>없음</td>
+              <td>서명 <code>.apk</code> + SHA256</td>
+              <td>즉시 공개</td>
+              <td>기존 GitHub 계정</td>
+            </tr>
+            <tr>
+              <td><strong>삼성 갤럭시 스토어</strong><br/>(Seller Portal)</td>
+              <td><span class="pill free">무료</span></td>
+              <td>없음</td>
+              <td>서명 <code>.apk</code> 또는 <code>.aab</code></td>
+              <td>보통 1~3영업일</td>
+              <td>삼성 계정 + 본인인증</td>
+            </tr>
+            <tr>
+              <td><strong>원스토어</strong><br/>(ONE Store Dev)</td>
+              <td><span class="pill free">무료</span></td>
+              <td>없음</td>
+              <td>서명 <code>.apk</code> 또는 <code>.aab</code></td>
+              <td>보통 1~3영업일</td>
+              <td>원스토어 개발자 가입 + 본인인증</td>
+            </tr>
+            <tr>
+              <td><strong>구글 플레이</strong><br/>(Play Console)</td>
+              <td><span class="pill paid">$25</span></td>
+              <td><span class="pill req">12명×14일</span></td>
+              <td>서명 <code>.aab</code> 전용</td>
+              <td>테스트 14일 + 2~7일</td>
+              <td>구글 + 신분증 인증</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="section-card" id="fs-github" data-toc="1. GitHub Releases 배포">
+        <span class="step-tag green">0원 · 즉시</span>
+        <h2>1. GitHub Releases (가장 빠른 1차 배포)</h2>
+        <p>가장 제약이 없고 업데이트가 즉시 반영됩니다. 코드 세팅이 끝나면 서명된 릴리즈 APK + <code>SHA256SUMS.txt</code> + 설치 안내 README로 바로 공개할 수 있습니다.</p>
+        <ul class="checklist">
+          <li class="check-item"><input type="checkbox" data-key="fs-gh-1" /><div class="check-text">릴리즈 서명된 <code>EV-Exhaust-v0.1.0-release.apk</code> + <code>SHA256SUMS.txt</code> 확인</div></li>
+          <li class="check-item"><input type="checkbox" data-key="fs-gh-2" /><div class="check-text">GitHub 릴리즈 태그(<code>v0.1.0</code>) 발행 및 다운로드 링크 공유</div></li>
+        </ul>
+      </section>
+
+      <section class="section-card" id="fs-samsung" data-toc="2. 삼성 갤럭시 스토어 등록">
+        <span class="step-tag">0원 · 국내 갤럭시 타깃</span>
+        <h2>2. 삼성 갤럭시 스토어 (Samsung Seller Portal)</h2>
+        <p>국내 스마트폰(특히 전기차·배달 유저)은 갤럭시 점유율이 매우 높고, 무료 앱 등록은 <strong>등록비 0원 + 12명 테스트 면제</strong>라 가성비가 최고입니다.</p>
+        <p>사이트: <a class="ext" href="https://seller.samsungapps.com" target="_blank" rel="noopener">https://seller.samsungapps.com</a></p>
+        <ul class="checklist">
+          <li class="check-item"><input type="checkbox" data-key="fs-sam-1" /><div class="check-text">삼성 계정 로그인 → Seller Portal 무료 앱 개발자 등록 (약관 동의 + 본인 인증)<span class="check-sub">무료 앱만 배포하면 사업자/결제 계좌 등록 불필요</span></div></li>
+          <li class="check-item"><input type="checkbox" data-key="fs-sam-2" /><div class="check-text">Add New Application → Android 선택 → 한국어/영어 기본 정보 입력</div></li>
+          <li class="check-item"><input type="checkbox" data-key="fs-sam-3" /><div class="check-text">Binary 탭에 서명된 <code>EV-Exhaust-release.apk</code> 업로드 (지원 기기 자동 감지)</div></li>
+          <li class="check-item"><input type="checkbox" data-key="fs-sam-4" /><div class="check-text">아이콘(512×512), 스크린샷, 개인정보처리방침 URL 입력 후 Submit (심사 1~3일)</div></li>
+        </ul>
+      </section>
+
+      <section class="section-card" id="fs-onestore" data-toc="3. 원스토어 등록">
+        <span class="step-tag">0원 · 국내 3사 통합</span>
+        <h2>3. 원스토어 (ONE Store Developer Center)</h2>
+        <p>SKT·KT·LGU+ 국내 안드로이드 통합 마켓으로, 무료 앱 개인 개발자 등록이 무료이며 심사가 빠르고 한글 피드백이 친절합니다.</p>
+        <p>사이트: <a class="ext" href="https://dev.onestore.co.kr" target="_blank" rel="noopener">https://dev.onestore.co.kr</a></p>
+        <ul class="checklist">
+          <li class="check-item"><input type="checkbox" data-key="fs-one-1" /><div class="check-text">원스토어 개발자 센터 가입 (개인 개발자, 본인 인증, 등록비 무료)</div></li>
+          <li class="check-item"><input type="checkbox" data-key="fs-one-2" /><div class="check-text">Apps → 상품 등록 → 무료 앱 선택 → 서명된 <code>EV-Exhaust-release.apk</code> 업로드</div></li>
+          <li class="check-item"><input type="checkbox" data-key="fs-one-3" /><div class="check-text">상품 아이콘(512×512), 스크린샷, 카테고리(자동차/도구), 개인정보처리방침 URL 등록 후 검증 요청 (1~3일)</div></li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="tab-panel" id="panel-app-prep">
+      <section class="section-card" id="ap-status" data-toc="코드·빌드 세팅 현황">
+        <span class="step-tag">CODE &amp; BUILD</span>
+        <h2>EV Exhaust 스토어 출시 전 기술 체크리스트</h2>
+        <p>아래 기술 항목은 전담 작업창에서 코드·에셋·문서 패키지로 일괄 세팅합니다. 완료되면 소유자는 생성된 파일만 각 스토어에 올리시면 됩니다.</p>
+        <table>
+          <thead>
+            <tr>
+              <th>항목</th>
+              <th>변경 전 (R07)</th>
+              <th>출시 세팅 목표</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Target SDK</strong></td>
+              <td>API 35 (구글 플레이 2026 반려 대상)</td>
+              <td><strong>API 36 (Android 16)</strong> 상향 + 전체 테스트 통과</td>
+            </tr>
+            <tr>
+              <td><strong>패키지명 (applicationId)</strong></td>
+              <td><code>com.evexhaust.android</code></td>
+              <td>전 세계 고유 ID 확인 / Gradle 속성으로 즉시 변경 가능하게 분리</td>
+            </tr>
+            <tr>
+              <td><strong>릴리즈 빌드 &amp; 서명</strong></td>
+              <td>Debug APK만 존재</td>
+              <td><strong>서명된 Release APK + Release AAB</strong> + R8 축소/난독화 검증 (키는 로컬 안전 보관, Git 제외)</td>
+            </tr>
+            <tr>
+              <td><strong>개인정보처리방침</strong></td>
+              <td>미작성</td>
+              <td>한국어·영문 <code>docs/privacy.html</code> 생성 (GitHub Pages URL로 즉시 활용)</td>
+            </tr>
+            <tr>
+              <td><strong>운전 안전 안내</strong></td>
+              <td>기본 UI</td>
+              <td>앱 내 간결한 운전 안전 면책 안내(실제 배기음 보조 시뮬레이터 / 운전 중 조작 주의)</td>
+            </tr>
+            <tr>
+              <td><strong>스토어 그래픽 패키지</strong></td>
+              <td>앱 아이콘만 보유</td>
+              <td>512×512 고해상도 아이콘 + 1024×500 배너 + 스크린샷 + 한/영 스토어 설명 텍스트 세트</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="section-card" id="ap-delivery" data-toc="배달 코파일럿 추가 심사 주의점">
+        <span class="step-tag rose">DELIVERY COPILOT</span>
+        <h2>배달 코파일럿 등록 시 추가로 꼭 챙길 심사 항목</h2>
+        <p>구글 플레이·갤럭시 스토어·원스토어 등록 절차 자체는 EV Exhaust와 동일하지만, <strong>배달 코파일럿</strong>은 구글 플레이에서 민감하게 심사하는 권한이 있어 아래 3가지를 미리 챙겨야 반려를 피할 수 있습니다.</p>
+        <table>
+          <thead>
+            <tr><th>민감 영역</th><th>심사 포인트</th><th>대응 방법</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>알림/화면 읽기 · 오버레이</strong><br/>(<code>NotificationListener</code> / <code>Accessibility</code> / <code>SYSTEM_ALERT_WINDOW</code>)</td>
+              <td>구글 플레이는 <strong>접근성(AccessibilityService)</strong> 사용 앱에 대해 매우 엄격하며, 자동 클릭·타 앱 조작이 의심되면 즉시 반려됨</td>
+              <td>배달 코파일럿은 <strong>자동 수락·타 앱 조작 0</strong>임을 명시하고, 앱 첫 실행 시 <strong>명시적 동의 팝업(Prominent Disclosure)</strong> + 실제 동작 데모 영상(30초~1분) 제출 필수. 가능하면 알림 리스너·수동 입력 우선, 접근성은 선택 옵션으로 분리!</td>
+            </tr>
+            <tr>
+              <td><strong>위치 · 주소 · 개인정보(PII)</strong></td>
+              <td>고객 주소·전화번호 같은 민감 정보 외부 전송 여부</td>
+              <td>현재 구현된 <strong>PII 필터·구/동 coarse 지오코딩 제한·3km 오차 차단·로컬 우선 처리</strong>를 개인정보처리방침에 그대로 명시</td>
+            </tr>
+            <tr>
+              <td><strong>상표권 (배민·쿠팡이츠)</strong></td>
+              <td>스토어 앱 이름·아이콘·스크린샷에 타사 로고나 상표를 쓰면 상표권 침해 반려</td>
+              <td>앱 이름·스크린샷·소개글에서 타사 로고 이미지 제거, 텍스트는 "배달 플랫폼 호환 보조 도구" 형태로 중립 표기</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="callout warn">
+          <strong>현실 팁:</strong> 배달 코파일럿도 <strong>GitHub Releases + 갤럭시 스토어 + 원스토어</strong>에 먼저 올려 배달 기사님들 실사용 피드백과 베타 테스터 15~20명을 모은 뒤 구글 플레이로 넘어가면 훨씬 수월합니다!
+        </div>
+      </section>
+
+      <section class="section-card" id="ap-next" data-toc="블루투스 & 릴리즈 순서">
+        <span class="step-tag green">NEXT STEP</span>
+        <h2>권장 실행 순서</h2>
+        <div class="callout good">
+          <strong>핵심 포인트:</strong> 지금 전담 작업창이 <strong>코드·빌드·스토어 패키지 세팅</strong>을 미리 다 끝내두면, 나중에 블루투스 출력 기능만 얹어서 바로 <code>assembleRelease</code> / <code>bundleRelease</code> 버튼 한 번으로 GitHub · 삼성 · 원스토어 · 구글 플레이 4곳 동시 출격이 가능합니다!
+        </div>
+        <ul class="checklist">
+          <li class="check-item"><input type="checkbox" data-key="ap-1" /><div class="check-text">전담 작업창의 스토어 출시 코드·패키지 세팅 완료 확인</div></li>
+          <li class="check-item"><input type="checkbox" data-key="ap-2" /><div class="check-text">로컬 릴리즈 키스토어(<code>.jks</code>) 파일·비밀번호 별도 안전 백업 (USB/클라우드 암호화)</div></li>
+          <li class="check-item"><input type="checkbox" data-key="ap-3" /><div class="check-text">GitHub Pages 활성화 → 개인정보처리방침 URL 동작 확인</div></li>
+          <li class="check-item"><input type="checkbox" data-key="ap-4" /><div class="check-text">GitHub Releases + 삼성 갤럭시 스토어 + 원스토어 선행 등록 → 베타 테스터 15~20명 모집 → 구글 플레이 등록</div></li>
+        </ul>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+(function() {
+  const STORAGE_KEY = "ev_exhaust_store_guide_checks_v1";
+  const tabBtns = document.querySelectorAll(".tab-btn");
+  const panels = document.querySelectorAll(".tab-panel");
+  const tocList = document.getElementById("tocList");
+  let activePanelId = "panel-gplay";
+
+  function buildToc(panelId) {
+    tocList.innerHTML = "";
+    const panel = document.getElementById(panelId);
+    if (!panel) return;
+    const sections = panel.querySelectorAll("section[data-toc]");
+    sections.forEach((sec, idx) => {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.className = "toc-link" + (idx === 0 ? " active" : "");
+      a.href = "#" + sec.id;
+      a.textContent = sec.getAttribute("data-toc");
+      a.addEventListener("click", () => {
+        document.querySelectorAll(".toc-link").forEach(el => el.classList.remove("active"));
+        a.classList.add("active");
+      });
+      li.appendChild(a);
+      tocList.appendChild(li);
+    });
+  }
+
+  function updateScrollSpy() {
+    const panel = document.getElementById(activePanelId);
+    if (!panel) return;
+    const sections = Array.from(panel.querySelectorAll("section[data-toc]"));
+    let currentId = sections[0] ? sections[0].id : null;
+    for (const sec of sections) {
+      const rect = sec.getBoundingClientRect();
+      if (rect.top <= 130) currentId = sec.id;
+    }
+    document.querySelectorAll(".toc-link").forEach(link => {
+      link.classList.toggle("active", link.getAttribute("href") === "#" + currentId);
+    });
+  }
+
+  tabBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      const target = btn.getAttribute("data-tab");
+      activePanelId = "panel-" + target;
+      tabBtns.forEach(b => {
+        const isOn = b === btn;
+        b.classList.toggle("active", isOn);
+        b.setAttribute("aria-selected", isOn ? "true" : "false");
+      });
+      panels.forEach(p => p.classList.toggle("active", p.id === activePanelId));
+      buildToc(activePanelId);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
+
+  window.addEventListener("scroll", updateScrollSpy, { passive: true });
+  buildToc(activePanelId);
+
+  // Checklist persistence
+  function loadChecks() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch { return {}; }
+  }
+  function saveChecks(map) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(map)); } catch {}
+  }
+  function refreshProgress() {
+    const boxes = Array.from(document.querySelectorAll('.check-item input[type="checkbox"]'));
+    const done = boxes.filter(b => b.checked).length;
+    const pct = boxes.length ? Math.round((done / boxes.length) * 100) : 0;
+    document.getElementById("progressText").textContent = `${pct}% (${done}/${boxes.length})`;
+    document.getElementById("progressBar").style.width = pct + "%";
+  }
+
+  const saved = loadChecks();
+  document.querySelectorAll(".check-item").forEach(item => {
+    const box = item.querySelector('input[type="checkbox"]');
+    const key = box.getAttribute("data-key");
+    if (saved[key]) {
+      box.checked = true;
+      item.classList.add("done");
+    }
+    item.addEventListener("click", (e) => {
+      if (e.target !== box) box.checked = !box.checked;
+      item.classList.toggle("done", box.checked);
+      const cur = loadChecks();
+      cur[key] = box.checked;
+      saveChecks(cur);
+      refreshProgress();
+    });
+  });
+  refreshProgress();
+
+  document.getElementById("resetChecks").addEventListener("click", () => {
+    localStorage.removeItem(STORAGE_KEY);
+    document.querySelectorAll(".check-item").forEach(item => {
+      const box = item.querySelector('input[type="checkbox"]');
+      box.checked = false;
+      item.classList.remove("done");
+    });
+    refreshProgress();
+  });
+
+  // Copy buttons
+  document.querySelectorAll(".copy-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-copy");
+      const el = document.getElementById(id);
+      if (!el) return;
+      try {
+        await navigator.clipboard.writeText(el.textContent);
+        const orig = btn.textContent;
+        btn.textContent = "복사됨!";
+        setTimeout(() => { btn.textContent = orig; }, 1400);
+      } catch {
+        btn.textContent = "선택 후 복사";
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>
