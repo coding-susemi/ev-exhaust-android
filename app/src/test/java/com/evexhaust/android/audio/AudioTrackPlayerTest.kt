@@ -233,6 +233,76 @@ class AudioTrackPlayerTest {
         assertEquals(listOf("play", "pause", "flush", "release"), sink.lifecycleEvents)
     }
 
+    @Test
+    fun externalVerifiedRouteAppliesLoudnessBoostOnlyWhenEnabledAndAudioSinkReleasesSafely() {
+        val btDevice = createTestAudioDevice(601, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Car BT")
+        val speaker = createTestAudioDevice(602, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Phone Speaker")
+        val sink = FakeAudioSink()
+        val player = AudioTrackPlayer(engine, routingController) { sink }
+        activePlayer = player
+
+        player.setPlaybackMode(PlaybackMode.SIMULATOR)
+        player.setAllowPhoneSpeakerPreview(true)
+        player.updateControl(audibleRidingSnapshot().copy(outputBoostEnabled = true))
+        routingController.start()
+        player.start()
+
+        assertEquals(0, sink.appliedBoostGainsMb.lastOrNull() ?: 0)
+
+        sink.fakeRouting.emitRoutingChanged(speaker)
+        assertEquals(0, sink.appliedBoostGainsMb.last())
+
+        sink.fakeRouting.emitRoutingChanged(btDevice)
+        assertEquals(AudioTrackPlayer.EXTERNAL_LOUDNESS_BOOST_MB, sink.appliedBoostGainsMb.last())
+
+        player.updateControl(audibleRidingSnapshot().copy(outputBoostEnabled = false))
+        assertEquals(0, sink.appliedBoostGainsMb.last())
+
+        player.updateControl(audibleRidingSnapshot().copy(outputBoostEnabled = true))
+        assertEquals(AudioTrackPlayer.EXTERNAL_LOUDNESS_BOOST_MB, sink.appliedBoostGainsMb.last())
+
+        player.setSafetyMuted(true)
+        assertEquals(0, sink.appliedBoostGainsMb.last())
+    }
+
+    @Test
+    fun androidAudioTrackSinkReleasesLoudnessEffectAndIgnoresUnsupportedFactoryFailures() {
+        val events = mutableListOf<String>()
+        val fakeEffect = object : OutputLoudnessEffect {
+            override fun setTargetGain(gainMb: Int) {
+                events += "gain:$gainMb"
+            }
+
+            override fun setEnabled(enabled: Boolean) {
+                events += "enabled:$enabled"
+            }
+
+            override fun release() {
+                events += "release"
+            }
+        }
+        val sink = AndroidAudioTrackSink(loudnessEffectFactory = { fakeEffect })
+        try {
+            sink.setOutputBoostGainMb(350)
+            sink.setOutputBoostGainMb(0)
+            sink.setOutputBoostGainMb(350)
+        } finally {
+            sink.release()
+        }
+        assertEquals(
+            listOf("gain:350", "enabled:true", "gain:0", "enabled:false", "gain:350", "enabled:true", "enabled:false", "release"),
+            events,
+        )
+
+        val fallbackSink = AndroidAudioTrackSink(loudnessEffectFactory = { throw UnsupportedOperationException("no effect") })
+        try {
+            fallbackSink.setOutputBoostGainMb(350)
+            fallbackSink.setOutputBoostGainMb(0)
+        } finally {
+            fallbackSink.release()
+        }
+    }
+
     private fun audibleRidingSnapshot(): SynthControlSnapshot =
         SynthControlSnapshot(
             speedKmh = 20f,

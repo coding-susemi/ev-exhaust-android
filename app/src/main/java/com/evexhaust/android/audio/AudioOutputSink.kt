@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRouting
 import android.media.AudioTrack
+import android.media.audiofx.LoudnessEnhancer
 
 data class AudioTrackConfig(
     val sampleRateHz: Int = DEFAULT_SAMPLE_RATE_HZ,
@@ -36,14 +37,40 @@ interface AudioSink {
 
     fun play()
     fun write(pcm: ShortArray, offsetInShorts: Int, sizeInShorts: Int): Int
+    fun setOutputBoostGainMb(gainMb: Int) {}
     fun pause()
     fun flush()
     fun release()
 }
 
-class AndroidAudioTrackSink(
+internal interface OutputLoudnessEffect {
+    fun setTargetGain(gainMb: Int)
+    fun setEnabled(enabled: Boolean)
+    fun release()
+}
+
+private class AndroidLoudnessEnhancerEffect(
+    private val enhancer: LoudnessEnhancer,
+) : OutputLoudnessEffect {
+    override fun setTargetGain(gainMb: Int) {
+        enhancer.setTargetGain(gainMb)
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        enhancer.enabled = enabled
+    }
+
+    override fun release() {
+        enhancer.release()
+    }
+}
+
+class AndroidAudioTrackSink internal constructor(
     override val config: AudioTrackConfig = AudioTrackConfig(),
+    private val loudnessEffectFactory: (Int) -> OutputLoudnessEffect? = ::createDefaultLoudnessEffect,
 ) : AudioSink {
+    constructor(config: AudioTrackConfig = AudioTrackConfig()) : this(config, ::createDefaultLoudnessEffect)
+
     private val minBufferSize = AudioTrack.getMinBufferSize(
         config.sampleRateHz,
         config.channelMask,
@@ -71,6 +98,12 @@ class AndroidAudioTrackSink(
         .setBufferSizeInBytes(bufferSizeBytes)
         .build()
 
+    private val effectLock = Any()
+    private var loudnessEffect: OutputLoudnessEffect? = null
+    private var loudnessUnavailable: Boolean = false
+    private var lastAppliedGainMb: Int = 0
+    private var released: Boolean = false
+
     override val routing: AudioRouting
         get() = audioTrack
 
@@ -81,6 +114,44 @@ class AndroidAudioTrackSink(
     override fun write(pcm: ShortArray, offsetInShorts: Int, sizeInShorts: Int): Int =
         audioTrack.write(pcm, offsetInShorts, sizeInShorts, AudioTrack.WRITE_BLOCKING)
 
+    override fun setOutputBoostGainMb(gainMb: Int) {
+        val clampedGainMb = gainMb.coerceIn(0, MAX_LOUDNESS_GAIN_MB)
+        synchronized(effectLock) {
+            if (released || loudnessUnavailable) return
+            if (clampedGainMb == lastAppliedGainMb && (clampedGainMb == 0 || loudnessEffect != null)) return
+            if (clampedGainMb == 0 && loudnessEffect == null) return
+
+            val effect = loudnessEffect ?: run {
+                val created = try {
+                    loudnessEffectFactory(audioTrack.audioSessionId)
+                } catch (_: Throwable) {
+                    null
+                }
+                if (created == null) {
+                    loudnessUnavailable = true
+                    return
+                }
+                loudnessEffect = created
+                created
+            }
+
+            try {
+                effect.setTargetGain(clampedGainMb)
+                effect.setEnabled(clampedGainMb > 0)
+                lastAppliedGainMb = clampedGainMb
+            } catch (_: Throwable) {
+                loudnessUnavailable = true
+                lastAppliedGainMb = 0
+                loudnessEffect = null
+                try {
+                    effect.release()
+                } catch (_: Throwable) {
+                    // Ignore release failures from unsupported audio effect engines.
+                }
+            }
+        }
+    }
+
     override fun pause() {
         audioTrack.pause()
     }
@@ -90,6 +161,39 @@ class AndroidAudioTrackSink(
     }
 
     override fun release() {
-        audioTrack.release()
+        val effectToRelease = synchronized(effectLock) {
+            released = true
+            lastAppliedGainMb = 0
+            val existing = loudnessEffect
+            loudnessEffect = null
+            existing
+        }
+        try {
+            if (effectToRelease != null) {
+                try {
+                    effectToRelease.setEnabled(false)
+                } catch (_: Throwable) {
+                    // Best-effort disable before native effect teardown.
+                }
+                try {
+                    effectToRelease.release()
+                } catch (_: Throwable) {
+                    // Ensure AudioTrack still releases even if effect release throws.
+                }
+            }
+        } finally {
+            audioTrack.release()
+        }
+    }
+
+    companion object {
+        const val MAX_LOUDNESS_GAIN_MB = 600
+
+        private fun createDefaultLoudnessEffect(audioSessionId: Int): OutputLoudnessEffect? =
+            try {
+                AndroidLoudnessEnhancerEffect(LoudnessEnhancer(audioSessionId))
+            } catch (_: Throwable) {
+                null
+            }
     }
 }

@@ -316,4 +316,36 @@ class EvExhaustDashboardScreenTest {
         assertTrue(titles.all { it.isNotBlank() })
         assertTrue(captions.all { it.isNotBlank() })
     }
+
+    @Test
+    fun outputBoostSettingToggleDefaultsOnAndSwitchesBetween2xAnd1x() {
+        var state by mutableStateOf(RiderDashboardUiState())
+        val toggled = mutableListOf<Boolean>()
+        composeRule.setContent {
+            EvExhaustTheme {
+                EvExhaustDashboardScreen(
+                    state = state,
+                    actions = DashboardActions(
+                        onToggleOutputBoost = { enabled ->
+                            toggled += enabled
+                            state = state.copy(preferences = state.preferences.copy(outputBoostEnabled = enabled))
+                        },
+                    ),
+                )
+            }
+        }
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_CARD)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNode(
+            hasText("2× 부스트 (+6dB)") and hasAnyAncestor(hasTestTag(DashboardTestTags.OUTPUT_BOOST_CARD)),
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_SWITCH).performClick()
+        composeRule.onNode(
+            hasText("1× 일반") and hasAnyAncestor(hasTestTag(DashboardTestTags.OUTPUT_BOOST_CARD)),
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_SWITCH).assertIsOff()
+        assertEquals(listOf(false), toggled)
+    }
 }

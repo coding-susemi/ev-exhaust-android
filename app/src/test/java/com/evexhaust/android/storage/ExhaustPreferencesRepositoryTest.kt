@@ -52,6 +52,7 @@ class ExhaustPreferencesRepositoryTest {
             assertNull(loaded.accentCustomHex)
             assertFalse(loaded.idleEngineSoundEnabled)
             assertEquals(60, loaded.peakSpeedKmh)
+            assertTrue(loaded.outputBoostEnabled)
         } finally {
             scope.cancel()
         }
@@ -76,6 +77,7 @@ class ExhaustPreferencesRepositoryTest {
             writerRepo.setAccentPreset(CockpitAccentPreset.CUSTOM)
             writerRepo.setAccentCustomHex(" #ff00aa ")
             writerRepo.setIdleEngineSound(true)
+            writerRepo.setOutputBoostEnabled(false)
 
             val written = writerRepo.preferences.first()
             assertEquals(ExhaustPreset.SF_HYPER_ION, written.preset)
@@ -87,6 +89,7 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(CockpitAccentPreset.CUSTOM, written.accentPreset)
             assertEquals("#FF00AA", written.accentCustomHex)
             assertTrue(written.idleEngineSoundEnabled)
+            assertFalse(written.outputBoostEnabled)
         } finally {
             writerScope.cancel()
         }
@@ -107,6 +110,7 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(CockpitAccentPreset.CUSTOM, reloaded.accentPreset)
             assertEquals("#FF00AA", reloaded.accentCustomHex)
             assertTrue(reloaded.idleEngineSoundEnabled)
+            assertFalse(reloaded.outputBoostEnabled)
         } finally {
             readerScope.cancel()
         }

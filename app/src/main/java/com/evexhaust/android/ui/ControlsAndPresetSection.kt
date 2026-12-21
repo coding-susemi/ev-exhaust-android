@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -172,6 +176,66 @@ private fun ModeAndSimulatorCard(
             }
 
             simulatorContent()
+        }
+    }
+}
+
+@Composable
+internal fun OutputBoostSettingCard(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val extended = LocalCockpitExtendedColors.current
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(DashboardTestTags.OUTPUT_BOOST_CARD),
+        shape = CockpitShapes.cutCard,
+        color = colors.surface,
+        border = BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(CockpitSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs),
+                ) {
+                    Text(
+                        text = "출력 부스트",
+                        style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
+                        color = colors.onSurface,
+                    )
+                    Text(
+                        text = if (enabled) "2× 부스트 (+6dB)" else "1× 일반",
+                        style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
+                        color = if (enabled) extended.accent else colors.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = onToggle,
+                    modifier = Modifier
+                        .heightIn(min = CockpitSpacing.controlTargetMin)
+                        .testTag(DashboardTestTags.OUTPUT_BOOST_SWITCH)
+                        .semantics { contentDescription = "출력 부스트" },
+                )
+            }
+            Text(
+                text = "블루투스 스피커에서 체감 음량을 2배(+6dB)로 키우고 소프트 리미터로 찢어짐을 막습니다.",
+                style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+                color = colors.onSurfaceVariant,
+            )
         }
     }
 }

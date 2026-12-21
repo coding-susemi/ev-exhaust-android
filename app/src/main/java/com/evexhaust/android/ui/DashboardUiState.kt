@@ -102,6 +102,9 @@ data class RiderDashboardUiState(
 
     val isIdleEngineSoundEnabled: Boolean
         get() = preferences.idleEngineSoundEnabled
+
+    val isOutputBoostEnabled: Boolean
+        get() = preferences.outputBoostEnabled
 }
 
 @Immutable
@@ -143,6 +146,7 @@ data class PresetAndTuningSlice(
     val accentPreset: CockpitAccentPreset = ExhaustPreferences.DEFAULT_ACCENT_PRESET,
     val accentCustomHex: String? = null,
     val idleEngineSoundEnabled: Boolean = false,
+    val outputBoostEnabled: Boolean = ExhaustPreferences.DEFAULT_OUTPUT_BOOST_ENABLED,
     val isUserMuted: Boolean = false,
 )
 
@@ -209,6 +213,7 @@ fun RiderDashboardUiState.toPresetAndTuningSlice(): PresetAndTuningSlice = Prese
     accentPreset = activeAccentPreset,
     accentCustomHex = activeAccentCustomHex,
     idleEngineSoundEnabled = isIdleEngineSoundEnabled,
+    outputBoostEnabled = isOutputBoostEnabled,
     isUserMuted = telemetry.isUserMuted,
 )
 
@@ -262,6 +267,7 @@ data class DashboardActions(
     val onSelectAccentCustomHex: (String?) -> Unit = {},
     val onToggleSimulatorPanel: () -> Unit = {},
     val onToggleIdleEngineSound: (Boolean) -> Unit = {},
+    val onToggleOutputBoost: (Boolean) -> Unit = {},
 )
 
 object DashboardTestTags {
@@ -316,6 +322,8 @@ object DashboardTestTags {
     const val ACCENT_COLOR_SELECTOR = "accent_color_selector"
     const val ACCENT_CUSTOM_HEX_FIELD = "accent_custom_hex_field"
     const val IDLE_ENGINE_SOUND_SWITCH = "idle_engine_sound_switch"
+    const val OUTPUT_BOOST_CARD = "output_boost_card"
+    const val OUTPUT_BOOST_SWITCH = "output_boost_switch"
     const val THROTTLE_VERTICAL_METER = "throttle_vertical_meter"
     const val AUDIO_OUTPUT_VERTICAL_METER = "audio_output_vertical_meter"
     const val VOLUME_MUTE_ROW = "volume_mute_row"

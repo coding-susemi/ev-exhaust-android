@@ -4,16 +4,22 @@ import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.SynthConfig
 import com.avas.core.telemetry.SynthControlSnapshot
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.tanh
 
 /**
  * Pure stateless AVAS gain curves, raised-cosine shaping, snapshot sanitization, and PCM16 conversion.
  */
 internal object AvasControlCurves {
-    const val IDLE_SPEED_GAIN_FLOOR = 0.22f
-    const val VOLUME_CURVE_EXP = 1.5f
+    const val IDLE_SPEED_GAIN_FLOOR = 0.40f
+    const val VOLUME_CURVE_EXP = 1.35f
+    const val MAKEUP_DRIVE_BOOST = 2.00f
+    const val MAKEUP_DRIVE_NORMAL = 1.0f
+    const val SOFT_SAT_KNEE = 0.80
+    const val SOFT_SAT_CEILING = 1.46
     private const val MAX_SAFE_SPEED_KMH = 120f
 
     fun raisedCosine(progress: Double): Double =
@@ -26,15 +32,19 @@ internal object AvasControlCurves {
     fun computeSpeedGain(speedKmh: Float, taperMode: HighSpeedTaperMode): Float {
         if (speedKmh <= 2f) {
             val frac = (speedKmh / 2f).coerceIn(0f, 1f)
-            return 0.25f + 0.10f * frac
+            return 0.42f + 0.14f * frac
         }
         if (speedKmh <= 5f) {
             val frac = (speedKmh - 2f) / 3f
-            return 0.35f + (0.72f - 0.35f) * frac
+            return 0.56f + (0.76f - 0.56f) * frac
+        }
+        if (speedKmh <= 10f) {
+            val frac = (speedKmh - 5f) / 5f
+            return 0.76f + (0.82f - 0.76f) * frac
         }
         if (speedKmh <= 25f) {
-            val frac = (speedKmh - 5f) / 20f
-            return 0.72f + (1.00f - 0.72f) * frac
+            val frac = (speedKmh - 10f) / 15f
+            return 0.82f + (1.00f - 0.82f) * frac
         }
         val over = speedKmh - 25f
         return when (taperMode) {
@@ -49,6 +59,24 @@ internal object AvasControlCurves {
             HighSpeedTaperMode.NONE -> 1.00f
         }
     }
+
+    fun softSaturate(
+        sample: Float,
+        knee: Double = SOFT_SAT_KNEE,
+        ceiling: Double = SOFT_SAT_CEILING,
+    ): Float {
+        if (!sample.isFinite()) return 0f
+        val x = sample.toDouble()
+        val absX = abs(x)
+        if (absX <= knee) return flushSubnormal(sample)
+        val headroom = ceiling - knee
+        val shaped = knee + headroom * tanh((absX - knee) / headroom)
+        val signed = if (x >= 0.0) shaped else -shaped
+        return flushSubnormal(signed.toFloat())
+    }
+
+    fun initialBoostDrive(config: SynthConfig): Float =
+        if (config.outputBoostEnabled) MAKEUP_DRIVE_BOOST else MAKEUP_DRIVE_NORMAL
 
     fun sanitizeUnit(value: Float): Float =
         if (value.isFinite()) value.coerceIn(0f, 1f) else 0f

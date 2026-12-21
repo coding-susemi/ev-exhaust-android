@@ -95,6 +95,7 @@ fun EvExhaustDashboardScreen(
                         verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
                     ) {
                         PeakSpeedSetting(state.preferences.peakSpeedKmh, actions.onPeakSpeedChange)
+                        OutputBoostSettingCard(state.isOutputBoostEnabled, actions.onToggleOutputBoost)
                         ModeAndSimulatorSection(state.toModeAndSimulatorSlice(), actions)
                         SecondaryAudioAndStyleCard(state.toPresetAndTuningSlice(), actions)
                         AudioRoutingSamsungCard(state.toAudioRoutingSlice(), actions)

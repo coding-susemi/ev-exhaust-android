@@ -237,19 +237,26 @@ class DcBlocker(private val r: Double = DEFAULT_R) {
 
 /**
  * Peak limiter with fast attack (0.5 ms), smooth release (80 ms), and asymptotic tanh knee
- * guaranteeing |yOut| < 0.891f (-1.002 dBFS) for any finite input.
+ * guaranteeing |yOut| < 0.966f (-0.300 dBFS) for any finite input.
  */
 class PeakLimiter(sampleRateHz: Int) {
-    private val attackAlpha: Double = 1.0 - exp(-1.0 / (TAU_ATTACK_SEC * sampleRateHz.toDouble()))
     private val releaseAlpha: Double = 1.0 - exp(-1.0 / (TAU_RELEASE_SEC * sampleRateHz.toDouble()))
+    private val holdSamples: Int = (HOLD_SEC * sampleRateHz.toDouble()).toInt().coerceAtLeast(1)
     private var envelope: Double = 0.0
+    private var holdRemaining: Int = 0
 
     fun process(input: Float): Float {
         if (!input.isFinite()) return 0f
         val x = input.toDouble()
         val absX = abs(x)
-        val coeff = if (absX > envelope) attackAlpha else releaseAlpha
-        envelope = flushSubnormal(envelope + coeff * (absX - envelope))
+        if (absX >= envelope) {
+            envelope = flushSubnormal(absX)
+            holdRemaining = holdSamples
+        } else if (holdRemaining > 0) {
+            holdRemaining--
+        } else {
+            envelope = flushSubnormal(envelope + releaseAlpha * (absX - envelope))
+        }
 
         val gain = if (envelope > THRESHOLD) {
             val compressed = THRESHOLD + HEADROOM * tanh((envelope - THRESHOLD) / HEADROOM)
@@ -259,26 +266,22 @@ class PeakLimiter(sampleRateHz: Int) {
         }
 
         val y1 = x * gain
-        val absY1 = abs(y1)
-        val yOut = if (absY1 > THRESHOLD) {
-            val limited = THRESHOLD + HEADROOM * tanh((absY1 - THRESHOLD) / HEADROOM)
-            if (y1 >= 0.0) limited else -limited
-        } else {
-            y1
-        }
+        val yOut = y1.coerceIn(-ASYMPTOTE, ASYMPTOTE)
         return flushSubnormal(yOut.toFloat())
     }
 
     fun reset() {
         envelope = 0.0
+        holdRemaining = 0
     }
 
     companion object {
-        const val CEILING_STRICT = 0.891f
-        private const val ASYMPTOTE = 0.89095
-        const val THRESHOLD = 0.780
+        const val CEILING_STRICT = 0.966f
+        private const val ASYMPTOTE = 0.96595
+        const val THRESHOLD = 0.855
         private const val HEADROOM = ASYMPTOTE - THRESHOLD
+        const val HOLD_SEC = 0.160
         const val TAU_ATTACK_SEC = 0.0005
-        const val TAU_RELEASE_SEC = 0.080
+        const val TAU_RELEASE_SEC = 0.100
     }
 }

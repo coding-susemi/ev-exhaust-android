@@ -605,6 +605,23 @@ class EvExhaustViewModelTest {
         }
     }
 
+    @Test
+    fun outputBoostDefaultsOnAndPersistsToggleToDataStoreAndAudioSettings() = runBlocking {
+        val viewModel = EvExhaustViewModel(container = container)
+        assertTrue(viewModel.uiState.value.isOutputBoostEnabled)
+        assertTrue(container.telemetry.value.audioSettings.outputBoostEnabled)
+
+        viewModel.onToggleOutputBoost(false)
+        assertFalse(viewModel.uiState.value.isOutputBoostEnabled)
+        assertFalse(container.telemetry.value.audioSettings.outputBoostEnabled)
+        assertFalse(preferencesRepository.preferences.first().outputBoostEnabled)
+
+        viewModel.onToggleOutputBoost(true)
+        assertTrue(viewModel.uiState.value.isOutputBoostEnabled)
+        assertTrue(container.telemetry.value.audioSettings.outputBoostEnabled)
+        assertTrue(preferencesRepository.preferences.first().outputBoostEnabled)
+    }
+
     companion object {
         private const val STEP_20MS_NANOS = 20_000_000L
     }

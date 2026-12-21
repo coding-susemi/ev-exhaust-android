@@ -34,10 +34,10 @@ class SyntheticWavVerificationTest {
             val wavFile = File(tempFolder.root, SampleScenario.fileNameFor(preset))
             WavWriter.writeMonoPcm16(wavFile, sr, result.pcmSamples)
 
-            // A1: finite, peak <= 0.892f, valid 44-byte RIFF/WAVE header, exact 3,360,044 bytes
+            // A1: finite, peak <= -0.3 dBFS ceiling, valid 44-byte RIFF/WAVE header, exact 3,360,044 bytes
             assertTrue("$preset contains NaN/Inf", SpectralAnalysis.hasAllFinite(samples))
             val peak = SpectralAnalysis.peakAbs(samples)
-            assertTrue("$preset peak=$peak exceeds 0.892f", peak <= 0.892f)
+            assertTrue("$preset peak=$peak exceeds ${PeakLimiter.CEILING_STRICT}", peak <= PeakLimiter.CEILING_STRICT)
             assertValidWavHeader(wavFile, SampleScenario.EXPECTED_WAV_BYTES, sr)
 
             // A2: stop & tunnel silence

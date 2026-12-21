@@ -345,6 +345,11 @@ class EvExhaustViewModel(
         viewModelScope.launch { container.preferencesRepository.setIdleEngineSound(enabled) }
     }
 
+    fun onToggleOutputBoost(enabled: Boolean) {
+        updateAudioPreferences { copy(outputBoostEnabled = enabled) }
+        viewModelScope.launch { container.preferencesRepository.setOutputBoostEnabled(enabled) }
+    }
+
     fun onPeakSpeedChange(speed: Int) {
         if (speed !in SoundPeak.rangeKmh) return
         viewModelScope.launch { container.preferencesRepository.setPeakSpeedKmh(speed) }
@@ -405,6 +410,7 @@ class EvExhaustViewModel(
             highSpeedTaperMode = highSpeedTaper,
             peakSpeedKmh = peakSpeedKmh,
             idleEngineSoundEnabled = idleEngineSoundEnabled,
+            outputBoostEnabled = outputBoostEnabled,
         )
 
     class Factory(

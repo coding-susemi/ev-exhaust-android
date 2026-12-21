@@ -94,6 +94,11 @@ internal class FakeAudioSink(
 
     val writtenBlocks = CopyOnWriteArrayList<ShortArray>()
     val lifecycleEvents = CopyOnWriteArrayList<String>()
+    val appliedBoostGainsMb = CopyOnWriteArrayList<Int>()
+
+    override fun setOutputBoostGainMb(gainMb: Int) {
+        appliedBoostGainsMb.add(gainMb)
+    }
 
     override fun play() {
         lifecycleEvents.add("play")

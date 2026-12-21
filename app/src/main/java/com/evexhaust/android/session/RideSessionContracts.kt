@@ -47,6 +47,7 @@ data class AudioControlSettings(
     val highSpeedTaperMode: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
     val idleEngineSoundEnabled: Boolean = false,
     val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
+    val outputBoostEnabled: Boolean = true,
 ) {
     fun toLiveSnapshot(
         motion: MotionTelemetry,
@@ -63,6 +64,7 @@ data class AudioControlSettings(
         isExhaustMotionAudible = motion.isExhaustMotionAudible,
         masterOutputEnabled = masterOutputEnabled,
         idleEngineSoundEnabled = this.idleEngineSoundEnabled && masterOutputEnabled && !motion.isStale,
+        outputBoostEnabled = outputBoostEnabled,
     )
 
     fun toSilencedSnapshot(): SynthControlSnapshot = SynthControlSnapshot(
@@ -77,6 +79,7 @@ data class AudioControlSettings(
         isExhaustMotionAudible = false,
         masterOutputEnabled = false,
         idleEngineSoundEnabled = false,
+        outputBoostEnabled = outputBoostEnabled,
     )
 
     companion object {
@@ -85,6 +88,7 @@ data class AudioControlSettings(
             volumeMode = config.volumeMode,
             userVolume = config.userVolume,
             highSpeedTaperMode = config.highSpeedTaperMode,
+            outputBoostEnabled = config.outputBoostEnabled,
         )
     }
 }

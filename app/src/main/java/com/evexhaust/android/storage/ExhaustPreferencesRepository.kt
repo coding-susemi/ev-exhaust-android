@@ -44,9 +44,11 @@ data class ExhaustPreferences(
     val accentCustomHex: String? = null,
     val idleEngineSoundEnabled: Boolean = false,
     val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
+    val outputBoostEnabled: Boolean = DEFAULT_OUTPUT_BOOST_ENABLED,
 ) {
     companion object {
         const val DEFAULT_USER_VOLUME = 0.8f
+        const val DEFAULT_OUTPUT_BOOST_ENABLED = true
         val DEFAULT_ACCENT_PRESET = CockpitAccentPreset.NEON_GREEN
     }
 }
@@ -140,6 +142,12 @@ class ExhaustPreferencesRepository(
         }
     }
 
+    suspend fun setOutputBoostEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.OUTPUT_BOOST_ENABLED] = enabled
+        }
+    }
+
     private fun Preferences.toExhaustPreferences(): ExhaustPreferences {
         val preset = parseEnum(this[Keys.PRESET], ExhaustPreset.SF_EV_TURBINE)
         val volumeMode = parseEnum(this[Keys.VOLUME_MODE], VolumeMode.DAY)
@@ -156,6 +164,7 @@ class ExhaustPreferencesRepository(
         val accentPreset = parseEnum(this[Keys.ACCENT_PRESET], ExhaustPreferences.DEFAULT_ACCENT_PRESET)
         val accentCustomHex = sanitizeCustomHex(this[Keys.ACCENT_CUSTOM_HEX])
         val idleEngineSoundEnabled = this[Keys.IDLE_ENGINE_SOUND_ENABLED] ?: false
+        val outputBoostEnabled = this[Keys.OUTPUT_BOOST_ENABLED] ?: ExhaustPreferences.DEFAULT_OUTPUT_BOOST_ENABLED
 
         return ExhaustPreferences(
             preset = preset,
@@ -169,6 +178,7 @@ class ExhaustPreferencesRepository(
             accentCustomHex = accentCustomHex,
             idleEngineSoundEnabled = idleEngineSoundEnabled,
             peakSpeedKmh = this[Keys.PEAK_SPEED_KMH]?.takeIf { it in SoundPeak.rangeKmh } ?: SoundPeak.DEFAULT_KMH,
+            outputBoostEnabled = outputBoostEnabled,
         )
     }
 
@@ -184,6 +194,7 @@ class ExhaustPreferencesRepository(
         val ACCENT_PRESET = stringPreferencesKey("cockpit_accent_preset")
         val ACCENT_CUSTOM_HEX = stringPreferencesKey("cockpit_accent_custom_hex")
         val IDLE_ENGINE_SOUND_ENABLED = booleanPreferencesKey("idle_engine_sound_enabled")
+        val OUTPUT_BOOST_ENABLED = booleanPreferencesKey("output_boost_enabled")
     }
 
     companion object {

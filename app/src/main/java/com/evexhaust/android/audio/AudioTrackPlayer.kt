@@ -28,6 +28,7 @@ class AudioTrackPlayer(
     private val renderBuffer = ShortArray(AudioTrackConfig.DEFAULT_BLOCK_SIZE_FRAMES)
     private val silenceBuffer = ShortArray(AudioTrackConfig.DEFAULT_BLOCK_SIZE_FRAMES)
 
+    @Volatile
     private var activeSink: AudioSink? = null
     private var audioThread: Thread? = null
     private var boundSafetyGuard: SafetyAudioGuard? = null
@@ -171,6 +172,11 @@ class AudioTrackPlayer(
                 desired.copy(masterOutputEnabled = effectiveMaster)
             },
         )
+        val sink = activeSink ?: return
+        val externalBoostActive = effectiveMaster &&
+            desired.outputBoostEnabled &&
+            routingController.state.value.verificationState == RouteVerificationState.VERIFIED_EXTERNAL
+        sink.setOutputBoostGainMb(if (externalBoostActive) EXTERNAL_LOUDNESS_BOOST_MB else 0)
     }
 
     private fun releaseSinkSafely(sink: AudioSink) {
@@ -185,8 +191,9 @@ class AudioTrackPlayer(
         }
     }
 
-    private companion object {
-        const val AUDIO_THREAD_NAME = "ev-exhaust-audio-track"
-        const val STOP_JOIN_TIMEOUT_MS = 1_500L
+    companion object {
+        const val EXTERNAL_LOUDNESS_BOOST_MB = 350
+        private const val AUDIO_THREAD_NAME = "ev-exhaust-audio-track"
+        private const val STOP_JOIN_TIMEOUT_MS = 1_500L
     }
 }

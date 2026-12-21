@@ -25,6 +25,12 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         sampleRateHz,
         AvasControlCurves.initialMasterGain(config),
     )
+    private val boostDriveSmoother = OnePoleSmoother(
+        BOOST_DRIVE_TAU_SEC,
+        sampleRateHz,
+        AvasControlCurves.initialBoostDrive(config),
+    )
+    private val satDeltaLpf = BiquadFilter(sampleRateHz)
     private val dcBlocker = DcBlocker(DcBlocker.DEFAULT_R)
     private val outputHpf = BiquadFilter(sampleRateHz)
     private val peakLimiter = PeakLimiter(sampleRateHz)
@@ -37,6 +43,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             highSpeedTaperMode = config.highSpeedTaperMode,
             isExhaustMotionAudible = false,
             masterOutputEnabled = false,
+            outputBoostEnabled = config.outputBoostEnabled,
         ),
     )
 
@@ -68,6 +75,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         get() = latestGear
 
     init {
+        satDeltaLpf.setLowPass(SAT_DELTA_LPF_HZ, BUTTERWORTH_Q)
         outputHpf.setHighPass(OUTPUT_HPF_HZ, BUTTERWORTH_Q)
     }
 
@@ -99,10 +107,25 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         }
         val targetMasterVol = snapshot.volumeMode.gainLinear *
             snapshot.userVolume.pow(AvasControlCurves.VOLUME_CURVE_EXP)
+        val targetBoostDrive = if (snapshot.outputBoostEnabled) {
+            AvasControlCurves.MAKEUP_DRIVE_BOOST
+        } else {
+            AvasControlCurves.MAKEUP_DRIVE_NORMAL
+        }
 
         val progress = sfSpeedProgress(snapshot.speedKmh, snapshot.peakSpeedKmh)
         for (i in 0 until count) {
-            writeSample(i, renderSingleSample(snapshot, progress, exhaustAudible, targetSpeedGain, targetMasterVol))
+            writeSample(
+                i,
+                renderSingleSample(
+                    snapshot,
+                    progress,
+                    exhaustAudible,
+                    targetSpeedGain,
+                    targetMasterVol,
+                    targetBoostDrive,
+                ),
+            )
         }
         publishTelemetry(snapshot.preset)
     }
@@ -117,6 +140,8 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         sfHeavyGliderVoice.reset()
         speedGainSmoother.reset(0f)
         masterGainSmoother.reset(AvasControlCurves.initialMasterGain(config))
+        boostDriveSmoother.reset(AvasControlCurves.initialBoostDrive(config))
+        satDeltaLpf.reset()
         dcBlocker.reset()
         outputHpf.reset()
         peakLimiter.reset()
@@ -140,23 +165,29 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         exhaustAudible: Boolean,
         targetSpeedGain: Float,
         targetMasterVol: Float,
+        targetBoostDrive: Float,
     ): Float {
         advancePresetWeights(snapshot.preset)
         val exhaustGate = advanceExhaustGate(exhaustAudible)
         val masterGate = advanceMasterGate(snapshot.masterOutputEnabled)
         val speedGain = speedGainSmoother.process(targetSpeedGain)
         val masterVol = masterGainSmoother.process(targetMasterVol)
+        val boostDrive = boostDriveSmoother.process(targetBoostDrive)
 
         val exhaustRaw = renderBlendedVoices(snapshot, progress)
 
         if (masterGate <= 0.0) {
+            satDeltaLpf.process(0f)
             dcBlocker.process(0f)
             outputHpf.process(0f)
             peakLimiter.process(0f)
             return 0f
         }
 
-        val mixed = exhaustRaw * exhaustGate.toFloat() * speedGain * masterVol
+        val driven = exhaustRaw * boostDrive
+        val saturated = AvasControlCurves.softSaturate(driven)
+        val shaped = driven + satDeltaLpf.process(saturated - driven)
+        val mixed = shaped * exhaustGate.toFloat() * speedGain * masterVol
         val dcCleaned = dcBlocker.process(mixed)
         val hpfOut = outputHpf.process(dcCleaned)
         val gated = hpfOut * masterGate.toFloat()
@@ -277,6 +308,8 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         const val PRESET_CROSSFADE_SEC = 0.040
         const val SPEED_GAIN_TAU_SEC = 0.030
         const val VOLUME_TAU_SEC = 0.025
+        const val BOOST_DRIVE_TAU_SEC = 0.025
+        const val SAT_DELTA_LPF_HZ = 400.0
         const val OUTPUT_HPF_HZ = 75.0
         const val BUTTERWORTH_Q = 0.7071067811865476
     }

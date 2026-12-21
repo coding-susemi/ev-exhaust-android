@@ -58,6 +58,10 @@ class KoreanLineBreakTest {
             val notification = layoutFor(NOTIFICATION_PERMISSION_BANNER, body)
             val lastLine = body.substring(notification.getLineStart(notification.lineCount - 1))
             assertTrue("Notification last line: $lastLine", lastLine.endsWith("있습니다."))
+            val boostBody = "블루투스 스피커에서 체감 음량을 2배(+6dB)로 키우고 소프트 리미터로 찢어짐을 막습니다."
+            val boostLayout = layoutFor(OUTPUT_BOOST_CARD, boostBody)
+            val boostLastLine = boostBody.substring(boostLayout.getLineStart(boostLayout.lineCount - 1))
+            assertTrue("Boost last line: $boostLastLine", boostLastLine.endsWith("막습니다."))
             val accentBody = "정지 안내와 피크 표시의 색은 바뀌지 않습니다."
             val accent = layoutFor(ACCENT_COLOR_SELECTOR, accentBody)
             val accentLastLine = accentBody.substring(accent.getLineStart(accent.lineCount - 1))

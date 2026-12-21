@@ -73,7 +73,7 @@ class ExhaustSafetyAndFailureQaTest {
                 ))
                 engine.renderBlockFloat(audio, audio.size)
                 assertTrue(SpectralAnalysis.hasAllFinite(audio))
-                assertTrue(SpectralAnalysis.peakAbs(audio) <= 0.892f)
+                assertTrue(SpectralAnalysis.peakAbs(audio) <= PeakLimiter.CEILING_STRICT)
                 assertTrue(SpectralAnalysis.maxSampleDelta(audio) <= 0.16f)
                 assertTrue(SpectralAnalysis.rms(audio, 24000, 48000) > 0.001f)
                 return engine.currentRpm
@@ -201,7 +201,7 @@ class ExhaustSafetyAndFailureQaTest {
             }
         }
         val maxDeltaBlock = maxDeltaIndex / 480
-        assertTrue("Failure QA peak=$peak > 0.892f", peak <= 0.892f)
+        assertTrue("Failure QA peak=$peak > ${PeakLimiter.CEILING_STRICT}", peak <= PeakLimiter.CEILING_STRICT)
         assertTrue("Failure QA maxDelta=$maxDelta at index=$maxDeltaIndex block=$maxDeltaBlock > 0.16f", maxDelta <= 0.16f)
         println("VERIFY_FAILURE_QA_OUTLIER: peak=$peak maxDelta=$maxDelta block=$maxDeltaBlock")
     }
@@ -239,13 +239,13 @@ class ExhaustSafetyAndFailureQaTest {
     }
 
     @Test
-    fun peakLimiterGuaranteesStrictCeilingBelow0891ForExtremeFiniteInputs() {
+    fun peakLimiterGuaranteesStrictCeilingBelowMinus03DbfsForExtremeFiniteInputs() {
         val limiter = PeakLimiter(SampleScenario.SAMPLE_RATE_HZ)
         val probes = floatArrayOf(0f, 0.5f, 0.78f, 0.9f, 1.5f, 10f, 1000f, 1e6f, -1e6f, -50f, Float.MAX_VALUE * 0.25f)
         for (input in probes) {
             val out = limiter.process(input)
             assertTrue("Non-finite limiter output for $input", out.isFinite())
-            assertTrue("Limiter output |$out| >= 0.891f for $input", abs(out) < PeakLimiter.CEILING_STRICT)
+            assertTrue("Limiter output |$out| >= ${PeakLimiter.CEILING_STRICT} for $input", abs(out) < PeakLimiter.CEILING_STRICT)
         }
     }
 }

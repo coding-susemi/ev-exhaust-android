@@ -35,6 +35,7 @@ data class SynthConfig(
     val volumeMode: VolumeMode = VolumeMode.DAY,
     val userVolume: Float = 0.8f,
     val highSpeedTaperMode: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
+    val outputBoostEnabled: Boolean = true,
 )
 
 data class SynthControlSnapshot(
@@ -49,4 +50,5 @@ data class SynthControlSnapshot(
     val masterOutputEnabled: Boolean = false,
     val idleEngineSoundEnabled: Boolean = false,
     val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
+    val outputBoostEnabled: Boolean = true,
 )

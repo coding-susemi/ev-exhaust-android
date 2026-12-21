@@ -84,9 +84,10 @@ class IdleEngineSoundTest {
     @Test
     fun idleStopsAtTwoWithoutChangingSpeedCurve() {
         val taper = idle.highSpeedTaperMode
-        assertEquals(0.25f, AvasControlCurves.computeSpeedGain(0f, taper), 0f)
-        assertEquals(0.72f, AvasControlCurves.computeSpeedGain(5f, taper), 0f)
-        assertEquals(0.22f, AvasControlCurves.IDLE_SPEED_GAIN_FLOOR, 0f)
+        assertEquals(0.42f, AvasControlCurves.computeSpeedGain(0f, taper), 0f)
+        assertEquals(0.76f, AvasControlCurves.computeSpeedGain(5f, taper), 0f)
+        assertEquals(0.82f, AvasControlCurves.computeSpeedGain(10f, taper), 0f)
+        assertEquals(0.40f, AvasControlCurves.IDLE_SPEED_GAIN_FLOOR, 0f)
         assertTrue(rms(settled("boundary", idle.copy(speedKmh = 2f))) > 0.002f)
         assertTrue(settled("above", idle.copy(speedKmh = 2.01f)).all { it == 0f })
     }
