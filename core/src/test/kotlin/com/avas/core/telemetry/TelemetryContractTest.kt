@@ -1,7 +1,10 @@
 package com.avas.core.telemetry
 
+import com.avas.core.dsp.AvasControlCurves
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -125,5 +128,150 @@ class TelemetryContractTest {
         assertEquals(HighSpeedTaperMode.GENTLE_PLATEAU, snapshot.highSpeedTaperMode)
         assertFalse(snapshot.isExhaustMotionAudible)
         assertFalse(snapshot.masterOutputEnabled)
+    }
+
+    @Test
+    fun synthV2FieldsDefaultToLegacyOffAndEnumsExposeExpectedEntries() {
+        assertEquals(
+            listOf(
+                SpeakerProfile.COMPACT_EXTERNAL,
+                SpeakerProfile.CAR_AUDIO,
+                SpeakerProfile.HEADPHONES_HELMET,
+            ),
+            SpeakerProfile.entries,
+        )
+        assertEquals(
+            listOf(
+                HandlebarRemoteMode.OFF,
+                HandlebarRemoteMode.PRESET_SWITCH,
+                HandlebarRemoteMode.MANUAL_SHIFT,
+            ),
+            HandlebarRemoteMode.entries,
+        )
+
+        val config = SynthConfig()
+        assertFalse(config.virtualShiftEnabled)
+        assertFalse(config.ignitionCeremonyEnabled)
+        assertFalse(config.chassisResonanceEnabled)
+        assertFalse(config.speakerProfileEnabled)
+        assertEquals(SpeakerProfile.CAR_AUDIO, config.speakerProfile)
+
+        val snapshot = SynthControlSnapshot()
+        assertFalse(snapshot.virtualShiftEnabled)
+        assertFalse(snapshot.ignitionCeremonyEnabled)
+        assertFalse(snapshot.chassisResonanceEnabled)
+        assertFalse(snapshot.speakerProfileEnabled)
+        assertEquals(SpeakerProfile.CAR_AUDIO, snapshot.speakerProfile)
+        assertFalse(snapshot.isTakeoffActive)
+        assertEquals(0L, snapshot.manualShiftSeq)
+        assertEquals(0, snapshot.manualShiftDelta)
+        assertEquals(0L, snapshot.ignitionTriggerSeq)
+        assertEquals(0L, snapshot.takeoffTriggerSeq)
+    }
+
+    @Test
+    fun gpsImuFusionConfigPresetsAndSanitizationHold() {
+        val defaultConfig = GpsImuFusionConfig()
+        assertEquals(GpsImuFusionConfig.LEGACY, defaultConfig)
+        assertFalse(GpsImuFusionConfig.LEGACY.kalmanFusionEnabled)
+        assertEquals(6.0f, GpsImuFusionConfig.LEGACY.overpassCoastSec, 0f)
+        assertEquals(0.80f, GpsImuFusionConfig.LEGACY.maxGpsLatencySec, 0f)
+
+        assertTrue(GpsImuFusionConfig.KALMAN_V2.kalmanFusionEnabled)
+        assertEquals(6.0f, GpsImuFusionConfig.KALMAN_V2.overpassCoastSec, 0f)
+        assertEquals(0.80f, GpsImuFusionConfig.KALMAN_V2.maxGpsLatencySec, 0f)
+
+        assertSame(GpsImuFusionConfig.KALMAN_V2, GpsImuFusionConfig.KALMAN_V2.sanitized())
+
+        val malformed = GpsImuFusionConfig(
+            kalmanFusionEnabled = true,
+            overpassCoastSec = Float.NaN,
+            maxGpsLatencySec = -3.0f,
+        ).sanitized()
+        assertTrue(malformed.kalmanFusionEnabled)
+        assertEquals(GpsImuFusionConfig.DEFAULT_OVERPASS_COAST_SEC, malformed.overpassCoastSec, 0f)
+        assertEquals(GpsImuFusionConfig.MIN_MAX_GPS_LATENCY_SEC, malformed.maxGpsLatencySec, 0f)
+    }
+
+    @Test
+    fun rawImuSampleFiveArgConstructorDefaultsQuaternionIdentityWithoutRotation() {
+        val sample = RawImuSample(1_234_567L, 0.25f, -0.5f, 9.81f, false)
+
+        assertEquals(1_234_567L, sample.timestampNanos)
+        assertEquals(0.25f, sample.ax, 0f)
+        assertEquals(-0.5f, sample.ay, 0f)
+        assertEquals(9.81f, sample.az, 0f)
+        assertFalse(sample.isLinearAcceleration)
+        assertFalse(sample.hasRotation)
+        assertEquals(0f, sample.qx, 0f)
+        assertEquals(0f, sample.qy, 0f)
+        assertEquals(0f, sample.qz, 0f)
+        assertEquals(1f, sample.qw, 0f)
+    }
+
+    @Test
+    fun wheelCircumferencePresetsAndSanitizeMmClampOutOfRangeValues() {
+        assertEquals(
+            listOf(638, 678, 798, 878, 2096),
+            WheelCircumferencePreset.entries.map { it.circumferenceMm },
+        )
+        assertEquals(638, WheelCircumferencePreset.SCOOTER_8_IN.circumferenceMm)
+        assertEquals(678, WheelCircumferencePreset.SCOOTER_8_5_IN.circumferenceMm)
+        assertEquals(798, WheelCircumferencePreset.SCOOTER_10_IN.circumferenceMm)
+        assertEquals(878, WheelCircumferencePreset.SCOOTER_11_IN.circumferenceMm)
+        assertEquals(2096, WheelCircumferencePreset.BIKE_700C.circumferenceMm)
+        assertEquals(0.798f, WheelCircumferencePreset.SCOOTER_10_IN.circumferenceM, 1e-6f)
+        assertEquals(400, WheelCircumferencePreset.MIN_MM)
+        assertEquals(2600, WheelCircumferencePreset.MAX_MM)
+        assertEquals(798, WheelCircumferencePreset.DEFAULT_MM)
+        assertEquals(WheelCircumferencePreset.SCOOTER_10_IN, WheelCircumferencePreset.fromMmOrNull(798))
+        assertNull(WheelCircumferencePreset.fromMmOrNull(999))
+
+        assertEquals(400, WheelCircumferencePreset.sanitizeMm(0))
+        assertEquals(400, WheelCircumferencePreset.sanitizeMm(-50))
+        assertEquals(2600, WheelCircumferencePreset.sanitizeMm(99999))
+        assertEquals(798, WheelCircumferencePreset.sanitizeMm(798))
+    }
+
+    @Test
+    fun sanitizeSnapshotClampsMalformedV2ControlFieldsAndKeepsCleanFastPath() {
+        val clean = SynthControlSnapshot(
+            speedKmh = 32f,
+            throttleLoad = 0.5f,
+            decelOverrun = 0.2f,
+            userVolume = 0.8f,
+            outputBoostMultiplier = 2.0f,
+            manualShiftSeq = 4L,
+            manualShiftDelta = -1,
+            ignitionTriggerSeq = 2L,
+            takeoffTriggerSeq = 3L,
+        )
+        assertSame(clean, AvasControlCurves.sanitizeSnapshot(clean))
+
+        val highDeltaAndNegativeSeq = SynthControlSnapshot(
+            speedKmh = Float.NaN,
+            throttleLoad = Float.NaN,
+            decelOverrun = Float.POSITIVE_INFINITY,
+            userVolume = Float.NEGATIVE_INFINITY,
+            outputBoostMultiplier = Float.NaN,
+            manualShiftSeq = -5L,
+            manualShiftDelta = 99,
+            ignitionTriggerSeq = -1L,
+            takeoffTriggerSeq = -9L,
+        )
+        val sanitizedHigh = AvasControlCurves.sanitizeSnapshot(highDeltaAndNegativeSeq)
+        assertEquals(0f, sanitizedHigh.speedKmh, 0f)
+        assertEquals(0f, sanitizedHigh.throttleLoad, 0f)
+        assertEquals(0f, sanitizedHigh.decelOverrun, 0f)
+        assertEquals(0f, sanitizedHigh.userVolume, 0f)
+        assertEquals(OutputBoost.DEFAULT_MULTIPLIER, sanitizedHigh.outputBoostMultiplier, 0f)
+        assertEquals(0L, sanitizedHigh.manualShiftSeq)
+        assertEquals(1, sanitizedHigh.manualShiftDelta)
+        assertEquals(0L, sanitizedHigh.ignitionTriggerSeq)
+        assertEquals(0L, sanitizedHigh.takeoffTriggerSeq)
+
+        val lowDelta = SynthControlSnapshot(manualShiftDelta = -99)
+        val sanitizedLow = AvasControlCurves.sanitizeSnapshot(lowDelta)
+        assertEquals(-1, sanitizedLow.manualShiftDelta)
     }
 }

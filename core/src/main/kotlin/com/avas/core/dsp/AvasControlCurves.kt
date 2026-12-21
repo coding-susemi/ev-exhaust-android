@@ -97,12 +97,20 @@ internal object AvasControlCurves {
         val cleanOverrun = sanitizeUnit(snapshot.decelOverrun)
         val cleanVol = sanitizeUnit(snapshot.userVolume)
         val cleanBoost = OutputBoost.sanitize(snapshot.outputBoostMultiplier)
+        val cleanManualShiftDelta = snapshot.manualShiftDelta.coerceIn(-1, 1)
+        val cleanManualShiftSeq = snapshot.manualShiftSeq.coerceAtLeast(0L)
+        val cleanIgnitionTriggerSeq = snapshot.ignitionTriggerSeq.coerceAtLeast(0L)
+        val cleanTakeoffTriggerSeq = snapshot.takeoffTriggerSeq.coerceAtLeast(0L)
         if (
             cleanSpeed == snapshot.speedKmh &&
             cleanLoad == snapshot.throttleLoad &&
             cleanOverrun == snapshot.decelOverrun &&
             cleanVol == snapshot.userVolume &&
-            cleanBoost == snapshot.outputBoostMultiplier
+            cleanBoost == snapshot.outputBoostMultiplier &&
+            cleanManualShiftDelta == snapshot.manualShiftDelta &&
+            cleanManualShiftSeq == snapshot.manualShiftSeq &&
+            cleanIgnitionTriggerSeq == snapshot.ignitionTriggerSeq &&
+            cleanTakeoffTriggerSeq == snapshot.takeoffTriggerSeq
         ) {
             return snapshot
         }
@@ -112,6 +120,10 @@ internal object AvasControlCurves {
             decelOverrun = cleanOverrun,
             userVolume = cleanVol,
             outputBoostMultiplier = cleanBoost,
+            manualShiftSeq = cleanManualShiftSeq,
+            manualShiftDelta = cleanManualShiftDelta,
+            ignitionTriggerSeq = cleanIgnitionTriggerSeq,
+            takeoffTriggerSeq = cleanTakeoffTriggerSeq,
         )
     }
 

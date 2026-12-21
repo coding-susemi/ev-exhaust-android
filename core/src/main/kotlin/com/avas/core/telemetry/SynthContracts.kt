@@ -47,6 +47,40 @@ enum class HighSpeedTaperMode {
     NONE,
 }
 
+enum class SpeakerProfile {
+    COMPACT_EXTERNAL,
+    CAR_AUDIO,
+    HEADPHONES_HELMET,
+}
+
+enum class HandlebarRemoteMode {
+    OFF,
+    PRESET_SWITCH,
+    MANUAL_SHIFT,
+}
+
+enum class WheelCircumferencePreset(val circumferenceMm: Int) {
+    SCOOTER_8_IN(638),
+    SCOOTER_8_5_IN(678),
+    SCOOTER_10_IN(798),
+    SCOOTER_11_IN(878),
+    BIKE_700C(2096);
+
+    val circumferenceM: Float
+        get() = circumferenceMm / 1000f
+
+    companion object {
+        const val MIN_MM = 400
+        const val MAX_MM = 2600
+        const val DEFAULT_MM = 798
+
+        fun sanitizeMm(value: Int): Int = value.coerceIn(MIN_MM, MAX_MM)
+
+        fun fromMmOrNull(mm: Int): WheelCircumferencePreset? =
+            entries.firstOrNull { it.circumferenceMm == mm }
+    }
+}
+
 data class SynthConfig(
     val sampleRateHz: Int = 48_000,
     val blockSizeFrames: Int = 480,
@@ -55,6 +89,11 @@ data class SynthConfig(
     val userVolume: Float = 0.8f,
     val highSpeedTaperMode: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
     val outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
+    val virtualShiftEnabled: Boolean = false,
+    val ignitionCeremonyEnabled: Boolean = false,
+    val chassisResonanceEnabled: Boolean = false,
+    val speakerProfileEnabled: Boolean = false,
+    val speakerProfile: SpeakerProfile = SpeakerProfile.CAR_AUDIO,
 )
 
 data class SynthControlSnapshot(
@@ -70,4 +109,14 @@ data class SynthControlSnapshot(
     val idleEngineSoundEnabled: Boolean = false,
     val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
     val outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
+    val virtualShiftEnabled: Boolean = false,
+    val ignitionCeremonyEnabled: Boolean = false,
+    val chassisResonanceEnabled: Boolean = false,
+    val speakerProfileEnabled: Boolean = false,
+    val speakerProfile: SpeakerProfile = SpeakerProfile.CAR_AUDIO,
+    val isTakeoffActive: Boolean = false,
+    val manualShiftSeq: Long = 0L,
+    val manualShiftDelta: Int = 0,
+    val ignitionTriggerSeq: Long = 0L,
+    val takeoffTriggerSeq: Long = 0L,
 )
