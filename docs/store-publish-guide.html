@@ -602,8 +602,8 @@
           </tbody>
         </table>
         <ul class="checklist">
-          <li class="check-item"><input type="checkbox" data-key="gp3-1" /><div class="check-text">Play App Signing 활성화 및 <code>app-release.aab</code> (<code>targetSdk 36</code>) 업로드 완료</div></li>
-          <li class="check-item"><input type="checkbox" data-key="gp3-2" /><div class="check-text">앱 아이콘(512×512), 피처 그래픽(1024×500), 스크린샷 2장 이상 및 설명 등록 완료</div></li>
+          <li class="check-item"><input type="checkbox" data-key="gp3-1" /><div class="check-text">Play App Signing 활성화 및 서명 완료된 <code>dist/store-pack/EV-Exhaust-v0.1.0-release.aab</code> (<code>targetSdk 36</code>) 업로드 완료</div></li>
+          <li class="check-item"><input type="checkbox" data-key="gp3-2" /><div class="check-text"><code>dist/store-pack/</code> 내 앱 아이콘(<code>app-icon-512x512.png</code>), 피처 그래픽(<code>feature-graphic-1024x500.png</code>), 스크린샷(<code>screenshots/*.png</code>) 및 <code>STORE-LISTING-KO-EN.md</code> 설명 등록 완료</div></li>
         </ul>
       </section>
 
@@ -642,7 +642,8 @@
 안녕하세요! 전기차 타면서 가상 배기음 재미로 틀어보려고 직접 안드로이드 앱을 만들고 있습니다.
 구글 플레이 정식 출시 전에 비공개 테스트 14일 조건 때문에 함께 써보실 테스터 15~20분 모십니다.
 
-• 특징: 광고 없음 / 100% 무료 / 서버 전송 없음(GPS 속도만 기기에서 계산) / 자체 실시간 합성 엔진(V8·슈퍼카·글라이더 등) + 사이버펑크 HUD 계기판
+• 특징: 광고 없음 / 100% 무료 / 서버 전송 없음(GPS 속도만 기기에서 계산) / 자체 실시간 7종 SF/EV 합성 엔진 + 볼륨 1.0×~5.0× 커스텀 출력 부스트 + 사이버펑크 HUD 계기판
+• USB-C AUX 연결 순서 팁: USB-C AUX 젠더 사용 시 3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야 소리가 정상 출력됩니다.
 • 참여 방법:
   1) 아래 구글 그룹스 가입 (자동 테스터 등록): [여기에 구글 그룹스 링크]
   2) 아래 구글 플레이 테스트 링크에서 '테스터 참여' 후 앱 설치: [여기에 플레이스토어 웹 링크]
@@ -733,7 +734,7 @@
         <h2>1. GitHub Releases (가장 빠른 1차 배포)</h2>
         <p>가장 제약이 없고 업데이트가 즉시 반영됩니다. 코드 세팅이 끝나면 서명된 릴리즈 APK + <code>SHA256SUMS.txt</code> + 설치 안내 README로 바로 공개할 수 있습니다.</p>
         <ul class="checklist">
-          <li class="check-item"><input type="checkbox" data-key="fs-gh-1" /><div class="check-text">릴리즈 서명된 <code>EV-Exhaust-v0.1.0-release.apk</code> + <code>SHA256SUMS.txt</code> 확인</div></li>
+          <li class="check-item"><input type="checkbox" data-key="fs-gh-1" /><div class="check-text">서명 완료된 <code>dist/store-pack/EV-Exhaust-v0.1.0-release.apk</code> + <code>dist/store-pack/SHA256SUMS.txt</code> 확인</div></li>
           <li class="check-item"><input type="checkbox" data-key="fs-gh-2" /><div class="check-text">GitHub 릴리즈 태그(<code>v0.1.0</code>) 발행 및 다운로드 링크 공유</div></li>
         </ul>
       </section>
@@ -746,7 +747,7 @@
         <ul class="checklist">
           <li class="check-item"><input type="checkbox" data-key="fs-sam-1" /><div class="check-text">삼성 계정 로그인 → Seller Portal 무료 앱 개발자 등록 (약관 동의 + 본인 인증)<span class="check-sub">무료 앱만 배포하면 사업자/결제 계좌 등록 불필요</span></div></li>
           <li class="check-item"><input type="checkbox" data-key="fs-sam-2" /><div class="check-text">Add New Application → Android 선택 → 한국어/영어 기본 정보 입력</div></li>
-          <li class="check-item"><input type="checkbox" data-key="fs-sam-3" /><div class="check-text">Binary 탭에 서명된 <code>EV-Exhaust-release.apk</code> 업로드 (지원 기기 자동 감지)</div></li>
+          <li class="check-item"><input type="checkbox" data-key="fs-sam-3" /><div class="check-text">Binary 탭에 서명 완료된 <code>dist/store-pack/EV-Exhaust-v0.1.0-release.apk</code> (또는 <code>EV-Exhaust-v0.1.0-release.aab</code>) 업로드 (지원 기기 자동 감지)</div></li>
           <li class="check-item"><input type="checkbox" data-key="fs-sam-4" /><div class="check-text">아이콘(512×512), 스크린샷, 개인정보처리방침 URL 입력 후 Submit (심사 1~3일)</div></li>
         </ul>
       </section>
@@ -758,7 +759,7 @@
         <p>사이트: <a class="ext" href="https://dev.onestore.co.kr" target="_blank" rel="noopener">https://dev.onestore.co.kr</a></p>
         <ul class="checklist">
           <li class="check-item"><input type="checkbox" data-key="fs-one-1" /><div class="check-text">원스토어 개발자 센터 가입 (개인 개발자, 본인 인증, 등록비 무료)</div></li>
-          <li class="check-item"><input type="checkbox" data-key="fs-one-2" /><div class="check-text">Apps → 상품 등록 → 무료 앱 선택 → 서명된 <code>EV-Exhaust-release.apk</code> 업로드</div></li>
+          <li class="check-item"><input type="checkbox" data-key="fs-one-2" /><div class="check-text">Apps → 상품 등록 → 무료 앱 선택 → 서명 완료된 <code>dist/store-pack/EV-Exhaust-v0.1.0-release.apk</code> (또는 <code>EV-Exhaust-v0.1.0-release.aab</code>) 업로드</div></li>
           <li class="check-item"><input type="checkbox" data-key="fs-one-3" /><div class="check-text">상품 아이콘(512×512), 스크린샷, 카테고리(자동차/도구), 개인정보처리방침 URL 등록 후 검증 요청 (1~3일)</div></li>
         </ul>
       </section>
@@ -766,50 +767,59 @@
 
     <div class="tab-panel" id="panel-app-prep">
       <section class="section-card" id="ap-status" data-toc="코드·빌드 세팅 현황">
-        <span class="step-tag">CODE &amp; BUILD</span>
+        <span class="step-tag green">CODE &amp; BUILD · READY</span>
         <h2>EV Exhaust 스토어 출시 전 기술 체크리스트</h2>
-        <p>아래 기술 항목은 전담 작업창에서 코드·에셋·문서 패키지로 일괄 세팅합니다. 완료되면 소유자는 생성된 파일만 각 스토어에 올리시면 됩니다.</p>
+        <p>아래 기술 항목과 정식 서명 릴리즈 산출물이 <code>dist/store-pack/</code>에 모두 준비되었습니다. 소유자는 생성된 파일과 문구를 각 스토어에 올리시면 됩니다.</p>
         <table>
           <thead>
             <tr>
               <th>항목</th>
               <th>변경 전 (R07)</th>
-              <th>출시 세팅 목표</th>
+              <th>최종 세팅 완료 현황</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <td><strong>Target SDK</strong></td>
               <td>API 35 (구글 플레이 2026 반려 대상)</td>
-              <td><strong>API 36 (Android 16)</strong> 상향 + 전체 테스트 통과</td>
+              <td><strong>API 36 (Android 16)</strong> 상향 + 전체 단위 테스트·린트·APK 보안 감사 통과</td>
             </tr>
             <tr>
               <td><strong>패키지명 (applicationId)</strong></td>
               <td><code>com.evexhaust.android</code></td>
-              <td>전 세계 고유 ID 확인 / Gradle 속성으로 즉시 변경 가능하게 분리</td>
+              <td>고유 ID 적용 및 Gradle 속성(<code>EV_APPLICATION_ID</code>)으로 즉시 오버라이드 가능</td>
             </tr>
             <tr>
               <td><strong>릴리즈 빌드 &amp; 서명</strong></td>
               <td>Debug APK만 존재</td>
-              <td><strong>서명된 Release APK + Release AAB</strong> + R8 축소/난독화 검증 (키는 로컬 안전 보관, Git 제외)</td>
+              <td><strong>서명 완료 <code>dist/store-pack/EV-Exhaust-v0.1.0-release.apk</code> · <code>EV-Exhaust-v0.1.0-release.aab</code></strong> + R8 매핑(<code>EV-Exhaust-v0.1.0-r8-mapping.txt</code>) + <code>SHA256SUMS.txt</code> (업로드 키스토어는 저장소 외부 <code>C:/Users/USER/.ev-exhaust-keystore/</code> 보관, Git 제외)</td>
+            </tr>
+            <tr>
+              <td><strong>오디오 부스트 &amp; USB-C AUX 안내</strong></td>
+              <td>기본 라우팅 안내</td>
+              <td><strong>볼륨 1.0×~5.0× 커스텀 출력 부스트</strong> + 앱 내 <strong>USB-C AUX 연결 순서 팁</strong>(라우팅 카드 및 삼성 가이드) 반영 완료</td>
             </tr>
             <tr>
               <td><strong>개인정보처리방침</strong></td>
               <td>미작성</td>
-              <td>한국어·영문 <code>docs/privacy.html</code> 생성 (GitHub Pages URL로 즉시 활용)</td>
+              <td>한국어·영문 <code>docs/privacy.html</code> 준비 완료 (GitHub Pages 활성화 시 즉시 URL 활용)</td>
             </tr>
             <tr>
               <td><strong>운전 안전 안내</strong></td>
               <td>기본 UI</td>
-              <td>앱 내 간결한 운전 안전 면책 안내(실제 배기음 보조 시뮬레이터 / 운전 중 조작 주의)</td>
+              <td>앱 내 운전 안전 면책 안내(실제 배기음 보조 시뮬레이터 / 운전 중 조작 주의) 반영 완료</td>
             </tr>
             <tr>
               <td><strong>스토어 그래픽 패키지</strong></td>
               <td>앱 아이콘만 보유</td>
-              <td>512×512 고해상도 아이콘 + 1024×500 배너 + 스크린샷 + 한/영 스토어 설명 텍스트 세트</td>
+              <td><code>dist/store-pack/app-icon-512x512.png</code> + <code>feature-graphic-1024x500.png</code> + <code>screenshots/*.png</code> + <code>STORE-LISTING-KO-EN.md</code> 준비 완료</td>
             </tr>
           </tbody>
         </table>
+        <div class="callout">
+          <strong>USB-C AUX 젠더 연결 순서 팁 (사용자 안내 · FAQ 공통):</strong><br/>
+          USB-C AUX 젠더는 <strong>3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결</strong>해야 소리가 정상 출력됩니다. 앱 내 <em>외부 스피커 오디오 라우팅</em> 카드와 <em>삼성 갤럭시 '앱 소리 분리 재생' 가이드</em>, 스토어 설명(<code>STORE-LISTING-KO-EN.md</code>)에 동일 안내가 포함되어 있습니다.
+        </div>
       </section>
 
       <section class="section-card" id="ap-delivery" data-toc="배달 코파일럿 추가 심사 주의점">
@@ -843,15 +853,15 @@
         </div>
       </section>
 
-      <section class="section-card" id="ap-next" data-toc="블루투스 & 릴리즈 순서">
+      <section class="section-card" id="ap-next" data-toc="서명 릴리즈 & 배포 순서">
         <span class="step-tag green">NEXT STEP</span>
         <h2>권장 실행 순서</h2>
         <div class="callout good">
-          <strong>핵심 포인트:</strong> 지금 전담 작업창이 <strong>코드·빌드·스토어 패키지 세팅</strong>을 미리 다 끝내두면, 나중에 블루투스 출력 기능만 얹어서 바로 <code>assembleRelease</code> / <code>bundleRelease</code> 버튼 한 번으로 GitHub · 삼성 · 원스토어 · 구글 플레이 4곳 동시 출격이 가능합니다!
+          <strong>핵심 포인트:</strong> 정식 서명된 <code>dist/store-pack/EV-Exhaust-v0.1.0-release.apk</code> · <code>EV-Exhaust-v0.1.0-release.aab</code> · <code>SHA256SUMS.txt</code> · <code>STORE-LISTING-KO-EN.md</code> 패키지가 모두 준비되었습니다. 키스토어 백업과 GitHub Pages 공개만 마무리하면 GitHub · 삼성 · 원스토어 · 구글 플레이 4곳에 바로 출격할 수 있습니다!
         </div>
         <ul class="checklist">
-          <li class="check-item"><input type="checkbox" data-key="ap-1" /><div class="check-text">전담 작업창의 스토어 출시 코드·패키지 세팅 완료 확인</div></li>
-          <li class="check-item"><input type="checkbox" data-key="ap-2" /><div class="check-text">로컬 릴리즈 키스토어(<code>.jks</code>) 파일·비밀번호 별도 안전 백업 (USB/클라우드 암호화)</div></li>
+          <li class="check-item"><input type="checkbox" data-key="ap-1" /><div class="check-text"><code>dist/store-pack/</code> 서명 릴리즈 산출물(<code>EV-Exhaust-v0.1.0-release.apk</code> / <code>.aab</code> / <code>SHA256SUMS.txt</code>) 확인</div></li>
+          <li class="check-item"><input type="checkbox" data-key="ap-2" /><div class="check-text">로컬 업로드 키스토어(<code>C:/Users/USER/.ev-exhaust-keystore/ev-exhaust-upload.jks</code>)와 <code>BACKUP-README.txt</code> 안내에 따라 별도 안전 백업 (외장 드라이브/암호화 보관, Git 절대 금지)</div></li>
           <li class="check-item"><input type="checkbox" data-key="ap-3" /><div class="check-text">GitHub Pages 활성화 → 개인정보처리방침 URL 동작 확인</div></li>
           <li class="check-item"><input type="checkbox" data-key="ap-4" /><div class="check-text">GitHub Releases + 삼성 갤럭시 스토어 + 원스토어 선행 등록 → 베타 테스터 15~20명 모집 → 구글 플레이 등록</div></li>
         </ul>

@@ -312,6 +312,7 @@ object DashboardTestTags {
     const val SIMULATOR_TUNNEL_BUTTON = "simulator_tunnel_button"
     const val PHONE_SPEAKER_PREVIEW_SWITCH = "phone_speaker_preview_switch"
     const val USB_HEADSET_TOGGLE_SWITCH = "usb_headset_toggle_switch"
+    const val AUX_CONNECTION_ORDER_TIP = "aux_connection_order_tip"
 
     const val VOLUME_MODE_DAY_BUTTON = "volume_mode_day_button"
     const val VOLUME_MODE_NIGHT_BUTTON = "volume_mode_night_button"

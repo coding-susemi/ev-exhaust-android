@@ -114,4 +114,57 @@ class KoreanLineBreakTest {
         assertEquals(LineBreak.WordBreak.Phrase, layout.layoutInput.style.lineBreak.wordBreak)
         return layout
     }
+
+    @Test
+    fun auxConnectionOrderTipUsesKoreanPhraseWrapAtLargeFont() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1.3f)) {
+                EvExhaustTheme {
+                    Box(Modifier.requiredSize(360.dp, 640.dp)) {
+                        EvExhaustDashboardScreen(
+                            state = RiderDashboardUiState(samsungGuideExpanded = true),
+                            actions = DashboardActions(),
+                        )
+                    }
+                }
+            }
+        }
+
+        val auxTip = "연결 순서 팁: USB-C AUX 젠더는 3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야 소리가 정상 출력됩니다."
+        val guideTip = "USB-C AUX 젠더 사용 시에는 3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야 소리가 정상 출력됩니다."
+        compose.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+
+        val tipResults = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag(DashboardTestTags.AUX_CONNECTION_ORDER_TIP, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(tipResults)) }
+        val tipLayout = tipResults.single()
+        assertEquals(auxTip, tipLayout.layoutInput.text.text)
+        assertEquals(LineBreak.WordBreak.Phrase, tipLayout.layoutInput.style.lineBreak.wordBreak)
+        val tipLastLine = auxTip.substring(tipLayout.getLineStart(tipLayout.lineCount - 1))
+        assertTrue("AUX tip last line: $tipLastLine", tipLastLine.endsWith("출력됩니다."))
+        for (line in 0 until tipLayout.lineCount) {
+            val start = tipLayout.getLineStart(line)
+            val end = tipLayout.getLineEnd(line, visibleEnd = true)
+            val segment = auxTip.substring(start, end).trim()
+            assertTrue("AUX tip line $line too short: '$segment'", segment.length >= 2)
+            assertTrue(
+                "AUX tip line $line mid-word break: '$segment'",
+                start == 0 || auxTip[start - 1].isWhitespace() || auxTip[start - 1] == '-',
+            )
+        }
+
+        val guideLayout = layoutFor(DashboardTestTags.SAMSUNG_GUIDE_CONTENT, guideTip)
+        val guideLastLine = guideTip.substring(guideLayout.getLineStart(guideLayout.lineCount - 1))
+        assertTrue("Samsung guide AUX tip last line: $guideLastLine", guideLastLine.endsWith("출력됩니다."))
+        for (line in 0 until guideLayout.lineCount) {
+            val start = guideLayout.getLineStart(line)
+            val end = guideLayout.getLineEnd(line, visibleEnd = true)
+            val segment = guideTip.substring(start, end).trim()
+            assertTrue("Samsung guide AUX tip line $line too short: '$segment'", segment.length >= 2)
+            assertTrue(
+                "Samsung guide AUX tip line $line mid-word break: '$segment'",
+                start == 0 || guideTip[start - 1].isWhitespace() || guideTip[start - 1] == '-',
+            )
+        }
+    }
 }

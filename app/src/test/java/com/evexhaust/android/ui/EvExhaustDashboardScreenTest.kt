@@ -378,4 +378,52 @@ class EvExhaustDashboardScreenTest {
             .assertTextContains("VERIFIED_EXTERNAL", substring = true)
             .assertTextContains("outputGateOpen=true", substring = true)
     }
+
+    @Test
+    fun usbAuxConnectionOrderTipIsShownUnderToggleAndInSamsungGuide() {
+        var state by mutableStateOf(RiderDashboardUiState(samsungGuideExpanded = false))
+        composeRule.setContent {
+            EvExhaustTheme {
+                EvExhaustDashboardScreen(
+                    state = state,
+                    actions = DashboardActions(
+                        onToggleSamsungGuide = {
+                            state = state.copy(samsungGuideExpanded = !state.samsungGuideExpanded)
+                        },
+                    ),
+                )
+            }
+        }
+
+        val expectedTip = "연결 순서 팁: USB-C AUX 젠더는 3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야 소리가 정상 출력됩니다."
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+
+        composeRule.onNodeWithTag(DashboardTestTags.AUX_CONNECTION_ORDER_TIP)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(expectedTip)
+
+        val toggleBounds = composeRule.onNodeWithTag(DashboardTestTags.USB_HEADSET_TOGGLE_SWITCH)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        val tipBounds = composeRule.onNodeWithTag(DashboardTestTags.AUX_CONNECTION_ORDER_TIP)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "AUX tip should sit below USB-C AUX toggle: toggle=$toggleBounds tip=$tipBounds",
+            tipBounds.top >= toggleBounds.bottom,
+        )
+
+        composeRule.onNodeWithTag(DashboardTestTags.SAMSUNG_GUIDE_TOGGLE)
+            .performScrollTo()
+            .performClick()
+
+        composeRule.onNode(
+            hasText("3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야", substring = true) and
+                hasAnyAncestor(hasTestTag(DashboardTestTags.SAMSUNG_GUIDE_CONTENT)),
+        )
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
 }

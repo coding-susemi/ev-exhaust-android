@@ -166,6 +166,17 @@ fun AudioRoutingSamsungCard(
                 )
             }
 
+            Text(
+                text = "연결 순서 팁: USB-C AUX 젠더는 3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야 소리가 정상 출력됩니다.",
+                style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+                color = colors.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.surfaceVariant, CockpitShapes.control)
+                    .padding(horizontal = CockpitSpacing.md, vertical = CockpitSpacing.sm)
+                    .testTag(DashboardTestTags.AUX_CONNECTION_ORDER_TIP),
+            )
+
             HorizontalDivider(
                 thickness = CockpitSpacing.hairline,
                 color = colors.outlineVariant,
@@ -294,6 +305,11 @@ private fun SamsungGuideSection(
                     style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = CockpitSpacing.xs),
+                )
+                Text(
+                    text = "USB-C AUX 젠더 사용 시에는 3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야 소리가 정상 출력됩니다.",
+                    style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
