@@ -1,5 +1,6 @@
 package com.avas.core.dsp
 
+import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SoundPeak
 import kotlin.math.PI
 import kotlin.math.abs
@@ -21,7 +22,8 @@ class VirtualShiftEngine(sampleRateHz: Int = 48_000) {
     private val takeoffHold = frames(180)
     private val manualHold = frames(4000)
     private val noise = Xorshift32Noise()
-    private val whoosh = BiquadFilter(sampleRateHz).apply { setBandPassZeroPeak(920.0, 1.1) }
+    private val whoosh = BiquadFilter(sampleRateHz).apply { setBandPassZeroPeak(1420.0, 1.1) }
+    private val airBand = BiquadFilter(sampleRateHz).apply { setBandPassZeroPeak(1420.0, 1.1) }
 
     var currentGear = 1
         private set
@@ -31,11 +33,15 @@ class VirtualShiftEngine(sampleRateHz: Int = 48_000) {
         private set
     var transientSample = 0f
         private set
+    // A rev match competes with the uncut engine. Compensate at mixdown, not on the voice bus.
+    private val impactGain: Float get() = if (direction < 0) 2.1f else 1.3f
+    internal val mixedImpact: Float get() = transientSample * impactGain
 
     private var lastSpeed = 0f
     private var lastPeak = 0
     private var speedProgress = 0f
-    private var baseProgress = 0f
+    private var ratioRecovery = 0f
+    private var tuning = ShiftTuning.SPORTY
     private var held = 0
     private var locked = 0
     private var takeoffRemaining = 0
@@ -55,9 +61,19 @@ class VirtualShiftEngine(sampleRateHz: Int = 48_000) {
         isTakeoffActive: Boolean = false,
         manualShiftSeq: Long = 0L,
         manualShiftDelta: Int = 0,
+        shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
     ): Float {
         val speed = flushSubnormal(AvasControlCurves.sanitizeSpeed(speedKmh))
         val peak = if (peakSpeedKmh in SoundPeak.rangeKmh) peakSpeedKmh else SoundPeak.DEFAULT_KMH
+        // Keep a pulse on one envelope even if the rider changes the setting mid-shift.
+        if (tuning.mode != shiftFeelMode && elapsed >= duration) {
+            tuning = when (shiftFeelMode) {
+                ShiftFeelMode.SOFT -> ShiftTuning.SOFT
+                ShiftFeelMode.SPORTY -> ShiftTuning.SPORTY
+                ShiftFeelMode.HARD -> ShiftTuning.HARD
+            }
+            if (lastPeak != 0) beginBlend(0, syncLength)
+        }
         val manual = if (manualShiftSeq > lastManualShiftSeq) {
             lastManualShiftSeq = manualShiftSeq
             manualShiftDelta.coerceIn(-1, 1)
@@ -74,7 +90,7 @@ class VirtualShiftEngine(sampleRateHz: Int = 48_000) {
             }
             manual != 0 -> {
                 val target = (currentGear + manual).coerceIn(1, 4)
-                if (target != currentGear) beginChange(target, frames(if (manual > 0) 32 else 45), audible = true)
+                if (target != currentGear) beginChange(target, frames(if (manual > 0) tuning.blendMs else 36), audible = true)
                 manualRemaining = manualHold - 1
                 held = 0
             }
@@ -94,13 +110,14 @@ class VirtualShiftEngine(sampleRateHz: Int = 48_000) {
             lastPeak = peak
             val x = (speed / peak).coerceIn(0f, 1f)
             speedProgress = sfSpeedProgress(speed, peak)
-            baseProgress = speedProgress + 0.14f * smooth((x - 0.08f) / 0.14f) +
-                0.14f * smooth((x - 0.45f) / 0.25f) + 0.16f * smooth((x - 0.70f) / 0.30f)
+            // Recover exactly three drops by the knee, independently of shift strength.
+            ratioRecovery = smooth((x - 0.08f) / 0.14f) +
+                smooth((x - 0.45f) / 0.25f) + smooth((x - 0.70f) / 0.30f)
         }
         val target = if (currentGear == 4 && speed >= peak) {
             speedProgress // Avoid rounding the exact knee and cap through the sum of offsets.
         } else {
-            (baseProgress - OFFSET[currentGear - 1]).coerceIn(0f, 1f)
+            (speedProgress + tuning.drop * (ratioRecovery - (currentGear - 1))).coerceIn(0f, 1f)
         }
         renderChange(target)
         return effectiveProgress
@@ -141,27 +158,33 @@ class VirtualShiftEngine(sampleRateHz: Int = 48_000) {
             else -> 0
         }
         when {
-            held >= upHold -> beginChange(currentGear + 1, frames(32), audible = true)
-            held <= -downHold -> beginChange(currentGear - 1, frames(45), audible = true)
+            held >= upHold -> beginChange(currentGear + 1, frames(tuning.blendMs), audible = true)
+            held <= -downHold -> beginChange(currentGear - 1, frames(36), audible = true)
         }
     }
 
     private fun beginChange(target: Int, blendFrames: Int, audible: Boolean) {
-        direction = if (audible) target - currentGear else 0
+        beginBlend(if (audible) target - currentGear else 0, blendFrames)
         currentGear = target
         held = 0
         locked = if (audible) lockout else 0
+    }
+
+    private fun beginBlend(delta: Int, blendFrames: Int) {
+        val previousImpact = mixedImpact
+        direction = delta
         elapsed = 0
         duration = when {
-            direction > 0 -> frames(70)
+            direction > 0 -> frames(maxOf(90, 8 + tuning.holdMs + 34))
             direction < 0 -> frames(110)
             else -> blendFrames
         }
         blendLength = blendFrames
         fromProgress = effectiveProgress
         fromCut = torqueCutGain
-        fromTransient = transientSample
+        fromTransient = previousImpact / impactGain
         whoosh.reset()
+        airBand.reset()
     }
 
     private fun renderChange(target: Float) {
@@ -179,17 +202,26 @@ class VirtualShiftEngine(sampleRateHz: Int = 48_000) {
         var pulse = fromTransient * tail
         var gain = 1f - (1f - fromCut) * tail
         if (direction > 0) {
-            gain = minOf(gain, 1f - 0.42f * pulseEnvelope(ms, 10, 15, 30))
-            pulse += 0.059f * pulseEnvelope(ms, 3, 9, 58) * sweptSine(ms, 164, 91, 50)
-            pulse += 0.015f * pulseEnvelope(ms, 5, 8, 47) * whoosh.process(noise.nextFloat())
+            gain = minOf(gain, 1f - tuning.depth * pulseEnvelope(ms, 8, tuning.holdMs, 34))
+            val punch = 0.13f * pulseEnvelope(ms, 4, 14, 72) * sweptSine(ms, 155, 92, 60)
+            val crack = 0.08f * pulseEnvelope(ms, 3, 10, 45) *
+                (sweptSine(ms, 360, 220, 42) - 0.28f * sweptSine(ms, 720, 440, 42))
+            val air = 0.035f * pulseEnvelope(ms, 7, 13, 65) * airBand.process(whoosh.process(noise.nextFloat()))
+            pulse += tuning.impact * (punch + crack + air)
         } else if (direction < 0) {
-            progress += 0.04f * pulseEnvelope(ms, 10, 20, 80)
-            pulse += 0.038f * pulseEnvelope(ms, 4, 31, 20) * sweptSine(ms, 165, 310, 55)
+            progress += tuning.blip * pulseEnvelope(ms, 12, 30, 68)
+            pulse += tuning.impact * 0.078f * pulseEnvelope(ms, 5, 35, 56) *
+                (sweptSine(ms, 165, 300, 60) - 0.1f * sweptSine(ms, 495, 900, 60))
         }
         elapsed++
         effectiveProgress = flushSubnormal(progress.coerceIn(0f, 1f))
         torqueCutGain = gain
         transientSample = flushSubnormal(pulse)
+    }
+
+    internal fun bypass(manualShiftSeq: Long) {
+        if (lastPeak != 0) reset()
+        lastManualShiftSeq = manualShiftSeq
     }
 
     fun reset() {
@@ -200,7 +232,8 @@ class VirtualShiftEngine(sampleRateHz: Int = 48_000) {
         lastSpeed = 0f
         lastPeak = 0
         speedProgress = 0f
-        baseProgress = 0f
+        ratioRecovery = 0f
+        tuning = ShiftTuning.SPORTY
         held = 0
         locked = 0
         takeoffRemaining = 0
@@ -214,14 +247,28 @@ class VirtualShiftEngine(sampleRateHz: Int = 48_000) {
         fromCut = 1f
         fromTransient = 0f
         whoosh.reset()
+        airBand.reset()
         noise.reset()
     }
 
     private companion object {
         val UP = floatArrayOf(0.22f, 0.45f, 0.70f)
         val DOWN = floatArrayOf(0.16f, 0.37f, 0.61f)
-        val OFFSET = floatArrayOf(0f, 0.14f, 0.28f, 0.44f)
     }
+}
+
+private enum class ShiftTuning(
+    val mode: ShiftFeelMode,
+    val depth: Float,
+    val holdMs: Int,
+    val blendMs: Int,
+    val drop: Float,
+    val blip: Float,
+    val impact: Float,
+) {
+    SOFT(ShiftFeelMode.SOFT, 0.55f, 32, 32, 0.17f, 0.08f, 0.46f),
+    SPORTY(ShiftFeelMode.SPORTY, 0.75f, 52, 24, 0.235f, 0.13f, 1f),
+    HARD(ShiftFeelMode.HARD, 0.88f, 70, 18, 0.28f, 0.18f, 1.55f),
 }
 
 /** Shared raised-cosine attack/hold/release window for sample-clocked one-shots. */

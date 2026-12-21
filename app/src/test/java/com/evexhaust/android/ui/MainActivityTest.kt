@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.avas.core.telemetry.HandlebarRemoteMode
+import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SpeakerProfile
 import com.evexhaust.android.MainActivity
 import com.evexhaust.android.audio.FakeAudioSink
@@ -120,6 +121,17 @@ class MainActivityTest {
             with(DashboardTestTags) {
                 fun tap(tag: String) = composeRule.onNodeWithTag(tag).performScrollTo().performClick()
                 composeRule.onNodeWithTag(SETTINGS_BUTTON).performClick()
+                composeRule.onNodeWithTag(shiftFeelTag(ShiftFeelMode.SPORTY)).assertIsSelected()
+                for (mode in ShiftFeelMode.entries) {
+                    tap(shiftFeelTag(mode)).assertIsSelected()
+                    val settings = container.telemetry.value.audioSettings
+                    assertEquals(mode, settings.toLiveSnapshot(container.telemetry.value.motionTelemetry, true).shiftFeelMode)
+                    assertEquals(mode, settings.toSilencedSnapshot().shiftFeelMode)
+                }
+                tap(VIRTUAL_SHIFT_SWITCH).assertIsOff()
+                composeRule.onNodeWithTag(shiftFeelTag(ShiftFeelMode.HARD)).assertDoesNotExist()
+                tap(VIRTUAL_SHIFT_SWITCH).assertIsOn()
+                composeRule.onNodeWithTag(shiftFeelTag(ShiftFeelMode.HARD)).assertIsSelected()
                 tap(VIRTUAL_SHIFT_SWITCH).assertIsOff()
                 tap(IGNITION_CEREMONY_SWITCH).assertIsOff()
                 tap(speakerProfileTag(SpeakerProfile.CAR_AUDIO)).assertIsSelected()
@@ -138,6 +150,7 @@ class MainActivityTest {
                 tap(handlebarRemoteTag(HandlebarRemoteMode.OFF)).assertIsSelected()
                 val saved = runBlocking { container.preferencesRepository.preferences.first() }
                 assertFalse(saved.virtualShiftEnabled)
+                assertEquals(ShiftFeelMode.HARD, saved.shiftFeelMode)
                 assertFalse(saved.ignitionCeremonyEnabled)
                 assertEquals(SpeakerProfile.CAR_AUDIO, saved.speakerProfile)
                 assertTrue(saved.bleCscEnabled)

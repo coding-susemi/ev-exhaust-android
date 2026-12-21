@@ -15,6 +15,7 @@ import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HandlebarRemoteMode
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.OutputBoost
+import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
@@ -55,6 +56,7 @@ data class ExhaustPreferences(
     val bleCscDeviceName: String? = null,
     val wheelCircumferenceMm: Int = WheelCircumferencePreset.DEFAULT_MM,
     val handlebarRemoteMode: HandlebarRemoteMode = HandlebarRemoteMode.PRESET_SWITCH,
+    val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
 ) {
     companion object {
         const val DEFAULT_USER_VOLUME = 0.8f
@@ -156,6 +158,10 @@ class ExhaustPreferencesRepository(
         }
     }
 
+    suspend fun setShiftFeelMode(mode: ShiftFeelMode) {
+        dataStore.edit { it[Keys.SHIFT_FEEL_MODE] = mode.name }
+    }
+
     suspend fun setIgnitionCeremonyEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.IGNITION_CEREMONY_ENABLED] = enabled
@@ -246,6 +252,7 @@ class ExhaustPreferencesRepository(
             peakSpeedKmh = this[Keys.PEAK_SPEED_KMH]?.takeIf { it in SoundPeak.rangeKmh } ?: SoundPeak.DEFAULT_KMH,
             outputBoostMultiplier = outputBoostMultiplier,
             virtualShiftEnabled = this[Keys.VIRTUAL_SHIFT_ENABLED] ?: true,
+            shiftFeelMode = parseEnum(this[Keys.SHIFT_FEEL_MODE], ShiftFeelMode.SPORTY),
             ignitionCeremonyEnabled = this[Keys.IGNITION_CEREMONY_ENABLED] ?: true,
             speakerProfile = parseEnum(this[Keys.SPEAKER_PROFILE], SpeakerProfile.COMPACT_EXTERNAL),
             bleCscEnabled = this[Keys.BLE_CSC_ENABLED] ?: false,
@@ -284,6 +291,7 @@ class ExhaustPreferencesRepository(
         val OUTPUT_BOOST_ENABLED = booleanPreferencesKey("output_boost_enabled")
         val OUTPUT_BOOST_MULTIPLIER = floatPreferencesKey("output_boost_multiplier")
         val VIRTUAL_SHIFT_ENABLED = booleanPreferencesKey("virtual_shift_enabled")
+        val SHIFT_FEEL_MODE = stringPreferencesKey("shift_feel_mode")
         val IGNITION_CEREMONY_ENABLED = booleanPreferencesKey("ignition_ceremony_enabled")
         val SPEAKER_PROFILE = stringPreferencesKey("speaker_profile")
         val BLE_CSC_ENABLED = booleanPreferencesKey("ble_csc_enabled")

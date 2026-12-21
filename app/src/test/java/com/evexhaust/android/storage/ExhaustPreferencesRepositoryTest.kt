@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HandlebarRemoteMode
 import com.avas.core.telemetry.HighSpeedTaperMode
+import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
 import com.avas.core.telemetry.WheelCircumferencePreset
@@ -287,6 +288,7 @@ class ExhaustPreferencesRepositoryTest {
 
             val defaults = repository.preferences.first()
             assertTrue(defaults.virtualShiftEnabled)
+            assertEquals(ShiftFeelMode.SPORTY, defaults.shiftFeelMode)
             assertTrue(defaults.ignitionCeremonyEnabled)
             assertEquals(SpeakerProfile.COMPACT_EXTERNAL, defaults.speakerProfile)
             assertFalse(defaults.bleCscEnabled)
@@ -296,6 +298,11 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(798, defaults.wheelCircumferenceMm)
             assertEquals(HandlebarRemoteMode.PRESET_SWITCH, defaults.handlebarRemoteMode)
 
+            for (feel in ShiftFeelMode.entries) {
+                repository.setShiftFeelMode(feel)
+                assertEquals(feel.name, store.data.first()[stringPreferencesKey("shift_feel_mode")])
+                assertEquals(feel, repository.preferences.first().shiftFeelMode)
+            }
             repository.setVirtualShiftEnabled(false)
             repository.setIgnitionCeremonyEnabled(false)
             repository.setSpeakerProfile(SpeakerProfile.HEADPHONES_HELMET)
@@ -324,6 +331,7 @@ class ExhaustPreferencesRepositoryTest {
 
             val reloaded = repository.preferences.first()
             assertFalse(reloaded.virtualShiftEnabled)
+            assertEquals(ShiftFeelMode.HARD, reloaded.shiftFeelMode)
             assertFalse(reloaded.ignitionCeremonyEnabled)
             assertEquals(SpeakerProfile.HEADPHONES_HELMET, reloaded.speakerProfile)
             assertTrue(reloaded.bleCscEnabled)
@@ -346,6 +354,7 @@ class ExhaustPreferencesRepositoryTest {
 
             store.edit { raw ->
                 raw[stringPreferencesKey("speaker_profile")] = "GARBAGE_PROFILE"
+                raw[stringPreferencesKey("shift_feel_mode")] = "UNKNOWN"
                 raw[stringPreferencesKey("handlebar_remote_mode")] = "GARBAGE_REMOTE"
                 raw[intPreferencesKey("wheel_circumference_mm")] = -500
                 raw[stringPreferencesKey("ble_csc_device_address")] = "   "
@@ -353,6 +362,7 @@ class ExhaustPreferencesRepositoryTest {
             }
             val recovered = repository.preferences.first()
             assertEquals(SpeakerProfile.COMPACT_EXTERNAL, recovered.speakerProfile)
+            assertEquals(ShiftFeelMode.SPORTY, recovered.shiftFeelMode)
             assertEquals(HandlebarRemoteMode.PRESET_SWITCH, recovered.handlebarRemoteMode)
             assertEquals(798, recovered.wheelCircumferenceMm)
             assertNull(recovered.bleCscDeviceAddress)

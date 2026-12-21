@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SpeakerProfile
 
 @Composable
@@ -37,6 +38,30 @@ internal fun SoundEngineV2SettingsCard(slice: SoundEngineV2Slice, actions: Dashb
             tag = DashboardTestTags.VIRTUAL_SHIFT_SWITCH,
             onChange = actions.onVirtualShiftEnabledChange,
         )
+        if (slice.virtualShiftEnabled) {
+            SettingsChoiceRow(
+                choices = ShiftFeelMode.entries,
+                selected = slice.shiftFeelMode,
+                label = {
+                    when (it) {
+                        ShiftFeelMode.SOFT -> "부드럽게"
+                        ShiftFeelMode.SPORTY -> "스포티"
+                        ShiftFeelMode.HARD -> "하드"
+                    }
+                },
+                tag = DashboardTestTags::shiftFeelTag,
+                onSelect = actions.onShiftFeelModeChange,
+            )
+            Text(
+                when (slice.shiftFeelMode) {
+                    ShiftFeelMode.SOFT -> "짧고 부드럽게 이어져요."
+                    ShiftFeelMode.SPORTY -> "탁 끊긴 뒤 힘차게 밀어줘요."
+                    ShiftFeelMode.HARD -> "길게 끊기고 강하게 울려요."
+                },
+                style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         SettingsSwitchRow(
             label = "시동 사운드 세리머니",
             caption = "시동을 켜면 시작음이 울려요.",

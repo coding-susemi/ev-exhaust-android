@@ -9,6 +9,7 @@ import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MotionState
 import com.avas.core.telemetry.MotionTelemetry
 import com.avas.core.telemetry.OutputBoost
+import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
@@ -402,6 +403,11 @@ class EvExhaustViewModel(
         viewModelScope.launch { container.preferencesRepository.setVirtualShiftEnabled(enabled) }
     }
 
+    fun onShiftFeelModeChange(mode: ShiftFeelMode) {
+        updateAudioPreferences { copy(shiftFeelMode = mode) }
+        viewModelScope.launch { container.preferencesRepository.setShiftFeelMode(mode) }
+    }
+
     fun onIgnitionCeremonyEnabledChange(enabled: Boolean) {
         updateAudioPreferences { copy(ignitionCeremonyEnabled = enabled) }
         viewModelScope.launch { container.preferencesRepository.setIgnitionCeremonyEnabled(enabled) }
@@ -518,6 +524,7 @@ class EvExhaustViewModel(
             idleEngineSoundEnabled = idleEngineSoundEnabled,
             outputBoostMultiplier = outputBoostMultiplier,
             virtualShiftEnabled = virtualShiftEnabled,
+            shiftFeelMode = shiftFeelMode,
             ignitionCeremonyEnabled = ignitionCeremonyEnabled,
             speakerProfileEnabled = true,
             chassisResonanceEnabled = true,

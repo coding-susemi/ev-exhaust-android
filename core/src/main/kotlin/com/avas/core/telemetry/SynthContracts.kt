@@ -47,6 +47,8 @@ enum class HighSpeedTaperMode {
     NONE,
 }
 
+enum class ShiftFeelMode { SOFT, SPORTY, HARD }
+
 enum class SpeakerProfile {
     COMPACT_EXTERNAL,
     CAR_AUDIO,
@@ -94,6 +96,7 @@ data class SynthConfig(
     val chassisResonanceEnabled: Boolean = false,
     val speakerProfileEnabled: Boolean = false,
     val speakerProfile: SpeakerProfile = SpeakerProfile.CAR_AUDIO,
+    val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
 )
 
 data class SynthControlSnapshot(
@@ -119,4 +122,5 @@ data class SynthControlSnapshot(
     val manualShiftDelta: Int = 0,
     val ignitionTriggerSeq: Long = 0L,
     val takeoffTriggerSeq: Long = 0L,
+    val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
 )

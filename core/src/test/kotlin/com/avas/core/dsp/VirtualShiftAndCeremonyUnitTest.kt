@@ -1,6 +1,7 @@
 package com.avas.core.dsp
 
 import com.avas.core.telemetry.ExhaustPreset
+import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SoundPeak
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -16,7 +17,7 @@ class VirtualShiftAndCeremonyUnitTest {
     private val turbine = ExhaustPreset.SF_EV_TURBINE
     private val up = floatArrayOf(0.22f, 0.45f, 0.70f)
     private val down = floatArrayOf(0.16f, 0.37f, 0.61f)
-    private val offsets = floatArrayOf(0f, 0.14f, 0.28f, 0.44f)
+    private val offsets = floatArrayOf(0f, 0.235f, 0.47f, 0.705f)
 
     private fun frames(ms: Int) = ms * 48
 
@@ -25,8 +26,8 @@ class VirtualShiftAndCeremonyUnitTest {
             val u = ((speed.toDouble() / peak - start) / (end - start)).coerceIn(0.0, 1.0)
             return 3 * u * u - 2 * u * u * u
         }
-        val value = sfSpeedProgress(speed, peak) + 0.14 * ramp(0.08, 0.22) +
-            0.14 * ramp(0.45, 0.70) + 0.16 * ramp(0.70, 1.0) - offsets[gear - 1]
+        val value = sfSpeedProgress(speed, peak) + 0.235 * ramp(0.08, 0.22) +
+            0.235 * ramp(0.45, 0.70) + 0.235 * ramp(0.70, 1.0) - offsets[gear - 1]
         return value.toFloat().coerceIn(0f, 1f)
     }
 
@@ -55,7 +56,7 @@ class VirtualShiftAndCeremonyUnitTest {
                         changes++
                     }
                     // Only the specified shift interpolation and rev-match may reverse slope.
-                    if (ms - lastChange > (if (sign == 1) 32 else 110)) {
+                    if (ms - lastChange > (if (sign == 1) 24 else 110)) {
                         assertTrue((actual - previous) * sign >= -1e-6f)
                         assertEquals(progress(speed, p, gear), actual, 5e-7f)
                     }
@@ -155,26 +156,30 @@ class VirtualShiftAndCeremonyUnitTest {
             val shift = VirtualShiftEngine()
             val upSpeed = 0.22f * p
             repeat(frames(120) - 1) { shift.processSample(upSpeed, p) }
-            val dump = chirp(frames(71), 164, 91, 50)
-            val bpf = BiquadFilter(48_000).apply { setBandPassZeroPeak(920.0, 1.1) }
+            val dump = chirp(frames(95), 155, 92, 60)
+            val mid = chirp(dump.size, 360, 220, 42)
+            val harmonic = chirp(dump.size, 720, 440, 42)
+            val bpf = BiquadFilter(48_000).apply { setBandPassZeroPeak(1420.0, 1.1) }
+            val airBand = BiquadFilter(48_000).apply { setBandPassZeroPeak(1420.0, 1.1) }
             val noise = Xorshift32Noise()
             var minGain = 1f
             var airPeak = 0f
             val upAudio = FloatArray(dump.size) { i ->
                 val value = shift.processSample(upSpeed, p)
                 assertEquals(2, shift.currentGear)
-                val gain = 1f - 0.42f * envelope(i, 10, 15, 30)
+                val gain = 1f - 0.75f * envelope(i, 8, 52, 34)
                 assertEquals(gain, shift.torqueCutGain, 1e-6f)
                 minGain = minOf(minGain, shift.torqueCutGain)
-                val thump = 0.059f * envelope(i, 3, 9, 58) * dump[i]
-                val air = 0.015f * envelope(i, 5, 8, 47) * bpf.process(noise.nextFloat())
+                val thump = 0.13f * envelope(i, 4, 14, 72) * dump[i] +
+                    0.08f * envelope(i, 3, 10, 45) * (mid[i] - 0.28f * harmonic[i])
+                val air = 0.035f * envelope(i, 7, 13, 65) * airBand.process(bpf.process(noise.nextFloat()))
                 assertEquals(thump + air, shift.transientSample, 1e-6f)
                 airPeak = maxOf(airPeak, abs(shift.transientSample - thump))
-                if (i == frames(16) - 1) assertEquals(progress(upSpeed, p, 1) - 0.07f, value, 1e-6f)
-                if (i >= frames(32) - 1) assertEquals(progress(upSpeed, p, 2), value, 1e-6f)
+                if (i == frames(12) - 1) assertEquals(progress(upSpeed, p, 1) - 0.1175f, value, 1e-6f)
+                if (i >= frames(24) - 1) assertEquals(progress(upSpeed, p, 2), value, 1e-6f)
                 shift.transientSample
             }
-            assertEquals(0.58f, minGain, 1e-6f)
+            assertEquals(0.25f, minGain, 1e-6f)
             assertTrue(airPeak > 0.001f)
             assertTrue(SpectralAnalysis.peakAbs(upAudio) > 0.055f)
             assertTrue(SpectralAnalysis.maxSampleDelta(upAudio) < 0.01f)
@@ -183,25 +188,81 @@ class VirtualShiftAndCeremonyUnitTest {
             repeat(frames(350)) { shift.processSample(upSpeed, p) }
             val downSpeed = 0.16f * p
             repeat(frames(180) - 1) { shift.processSample(downSpeed, p) }
-            val match = chirp(frames(111), 165, 310, 55)
+            val match = chirp(frames(111), 165, 300, 60)
+            val bark = chirp(match.size, 495, 900, 60)
             var maxBlip = 0f
             val downAudio = FloatArray(match.size) { i ->
                 val value = shift.processSample(downSpeed, p)
                 assertEquals(1, shift.currentGear)
                 assertEquals(1f, shift.torqueCutGain, 0f)
-                val u = ((i + 1f) / frames(45)).coerceAtMost(1f)
-                val base = progress(downSpeed, p, 2) + 0.14f * u * u * (3 - 2 * u)
+                val u = ((i + 1f) / frames(36)).coerceAtMost(1f)
+                val base = progress(downSpeed, p, 2) + 0.235f * u * u * (3 - 2 * u)
                 maxBlip = maxOf(maxBlip, value - base)
-                assertEquals(base + 0.04f * envelope(i, 10, 20, 80), value, 1e-6f)
-                assertEquals(0.038f * envelope(i, 4, 31, 20) * match[i], shift.transientSample, 1e-6f)
+                assertEquals(base + 0.13f * envelope(i, 12, 30, 68), value, 1e-6f)
+                assertEquals(0.078f * envelope(i, 5, 35, 56) * (match[i] - 0.1f * bark[i]), shift.transientSample, 1e-6f)
                 shift.transientSample
             }
-            assertEquals(0.04f, maxBlip, 1e-6f)
-            assertEquals(0.038f, SpectralAnalysis.peakAbs(downAudio), 0.0001f)
+            assertEquals(0.13f, maxBlip, 1e-6f)
+            assertEquals(0.0858f, SpectralAnalysis.peakAbs(downAudio), 0.0001f)
             assertTrue(SpectralAnalysis.maxSampleDelta(downAudio) < 0.003f)
             println("P=$p minGain=$minGain dump+airPeak=${SpectralAnalysis.peakAbs(upAudio)} " +
                 "airPeak=$airPeak blip=$maxBlip chirpPeak=${SpectralAnalysis.peakAbs(downAudio)}")
         }
+    }
+
+    @Test
+    fun strongerModesDeepenAndExtendEveryCutAndIncreaseRevMatching() {
+        for ((index, mode) in ShiftFeelMode.entries.withIndex()) {
+            val shift = VirtualShiftEngine()
+            fun tick(speed: Float) = shift.processSample(speed, shiftFeelMode = mode)
+            for ((gear, threshold) in up.withIndex()) {
+                val speed = threshold * 60
+                repeat(frames(120) - 1) { tick(speed) }
+                val before = shift.effectiveProgress
+                val gains = FloatArray(frames(120)) { tick(speed); shift.torqueCutGain }
+                val drop = before - shift.effectiveProgress
+                val depth = 1f - gains.min()
+                val hold = gains.count { it == 1f - depth } / 48f
+                assertEquals(gear + 2, shift.currentGear)
+                assertEquals(listOf(0.17f, 0.235f, 0.28f)[index], drop, 1e-6f)
+                assertEquals(listOf(0.55f, 0.75f, 0.88f)[index], depth, 1e-6f)
+                assertEquals(listOf(32f, 52f, 70f)[index], hold, 0.05f)
+                assertEquals(1f, gains.last(), 0f)
+                println("SHIFT $mode gear=${shift.currentGear} depth=$depth holdMs=$hold drop=$drop")
+                repeat(frames(350)) { tick(speed) }
+            }
+            assertEquals(0.95f, tick(60f), 0f)
+            assertEquals(1f, tick(80f), 0f)
+            shift.reset()
+            repeat(frames(500)) { tick(14f) }
+            repeat(frames(180) - 1) { tick(9f) }
+            val top = FloatArray(frames(120)) { tick(9f) }.max()
+            val blip = top - shift.effectiveProgress
+            assertEquals(listOf(0.08f, 0.13f, 0.18f)[index], blip, 1e-6f)
+            println("SHIFT $mode blip=$blip")
+        }
+    }
+
+    @Test
+    fun changingModeDuringCutKeepsThePulseAndLockoutButRetunesNextShift() {
+        val shift = VirtualShiftEngine()
+        val reference = VirtualShiftEngine()
+        repeat(frames(140)) {
+            shift.processSample(14f)
+            reference.processSample(14f)
+        }
+        fun hard() = shift.processSample(28f, shiftFeelMode = ShiftFeelMode.HARD)
+        repeat(frames(74) - 1) {
+            assertEquals(reference.processSample(28f), hard(), 0f)
+            assertEquals(reference.mixedImpact, shift.mixedImpact, 0f)
+            assertEquals(reference.torqueCutGain, shift.torqueCutGain, 0f)
+        }
+        repeat(frames(350 + 120 - 94)) { hard() }
+        assertEquals(2, shift.currentGear)
+        hard()
+        assertEquals(3, shift.currentGear)
+        repeat(frames(10)) { hard() }
+        assertEquals(0.12f, shift.torqueCutGain, 1e-6f)
     }
 
     @Test

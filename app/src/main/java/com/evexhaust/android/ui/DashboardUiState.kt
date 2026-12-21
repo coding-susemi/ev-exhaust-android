@@ -8,6 +8,7 @@ import com.avas.core.telemetry.HandlebarRemoteMode
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MotionState
 import com.avas.core.telemetry.OutputBoost
+import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
@@ -167,6 +168,7 @@ data class SoundEngineV2Slice(
     val virtualShiftEnabled: Boolean = true,
     val ignitionCeremonyEnabled: Boolean = true,
     val speakerProfile: SpeakerProfile = SpeakerProfile.COMPACT_EXTERNAL,
+    val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
 )
 
 @Immutable
@@ -253,6 +255,7 @@ fun RiderDashboardUiState.toPresetAndTuningSlice(): PresetAndTuningSlice = Prese
 
 fun RiderDashboardUiState.toSoundEngineV2Slice() = SoundEngineV2Slice(
     virtualShiftEnabled = preferences.virtualShiftEnabled,
+    shiftFeelMode = preferences.shiftFeelMode,
     ignitionCeremonyEnabled = preferences.ignitionCeremonyEnabled,
     speakerProfile = preferences.speakerProfile,
 )
@@ -321,6 +324,7 @@ data class DashboardActions(
     val onToggleIdleEngineSound: (Boolean) -> Unit = {},
     val onOutputBoostMultiplierChange: (Float) -> Unit = {},
     val onVirtualShiftEnabledChange: (Boolean) -> Unit = {},
+    val onShiftFeelModeChange: (ShiftFeelMode) -> Unit = {},
     val onIgnitionCeremonyEnabledChange: (Boolean) -> Unit = {},
     val onSpeakerProfileChange: (SpeakerProfile) -> Unit = {},
     val onBleCscEnabledChange: (Boolean) -> Unit = {},
@@ -424,6 +428,7 @@ object DashboardTestTags {
     fun accentSwatchTag(preset: CockpitAccentPreset): String = "accent_swatch_${preset.name}"
     fun outputBoostPresetTag(multiplierInt: Int): String = "output_boost_${multiplierInt}x"
     fun speakerProfileTag(profile: SpeakerProfile) = "speaker_profile_${profile.name}"
+    fun shiftFeelTag(mode: ShiftFeelMode) = "shift_feel_${mode.name}"
     fun bleCandidateTag(address: String) = "ble_candidate_$address"
     fun wheelPresetTag(preset: WheelCircumferencePreset) = "wheel_preset_${preset.name}"
     fun handlebarRemoteTag(mode: HandlebarRemoteMode) = "handlebar_remote_${mode.name}"

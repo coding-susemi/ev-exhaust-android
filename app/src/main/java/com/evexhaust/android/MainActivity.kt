@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
         onToggleIdleEngineSound = viewModel::onToggleIdleEngineSound,
         onOutputBoostMultiplierChange = viewModel::onOutputBoostMultiplierChange,
         onVirtualShiftEnabledChange = viewModel::onVirtualShiftEnabledChange,
+        onShiftFeelModeChange = viewModel::onShiftFeelModeChange,
         onIgnitionCeremonyEnabledChange = viewModel::onIgnitionCeremonyEnabledChange,
         onSpeakerProfileChange = viewModel::onSpeakerProfileChange,
         onBleCscEnabledChange = viewModel::onBleCscEnabledChange,

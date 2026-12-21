@@ -2,6 +2,7 @@ package com.avas.core.dsp
 
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
+import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.SynthConfig
 import com.avas.core.telemetry.SynthControlSnapshot
@@ -44,6 +45,44 @@ class SoundEngineV2MatrixQaTest {
             assertTrue(label, result.passed)
         }
         println("V2 matrix: ${cases.size} cases x ${V2AuditScenario.FRAMES} frames passed")
+    }
+
+    @Test
+    fun everyShiftFeelIsSafeAtMaxBoostAndBypassesBitExactlyWhenOff() {
+        val baseline = ShortArray(V2AuditScenario.FRAMES * 2)
+        val bypass = ShortArray(baseline.size)
+        for (case in V2AuditScenario.cases.filter { it.representative }) {
+            val off = case.copy(shift = false)
+            assertTrue(V2AuditScenario.render(off, baseline).passed)
+            for (mode in ShiftFeelMode.entries) {
+                val result = V2AuditScenario.render(case.copy(shiftFeelMode = mode))
+                println("SHIFT_MATRIX $mode ${case.preset} ${case.profile} peak=${result.maxPeak} " +
+                    "dc=${result.maxAbsDc} delta=${result.maxDelta}")
+                assertTrue(result.toString(), result.passed)
+                val disabled = V2AuditScenario.render(off.copy(shiftFeelMode = mode), bypass)
+                assertTrue(disabled.toString(), disabled.passed)
+                assertArrayEquals("$case $mode", baseline, bypass)
+            }
+        }
+    }
+
+    @Test
+    fun reEnablingShiftDoesNotReplayManualTapsFromBypass() {
+        val engine = ExhaustSynthEngine()
+        val block = FloatArray(480)
+        fun render(enabled: Boolean, seq: Long): Int {
+            engine.updateControl(SynthControlSnapshot(
+                speedKmh = 10f, isExhaustMotionAudible = true, masterOutputEnabled = true,
+                virtualShiftEnabled = enabled, manualShiftSeq = seq, manualShiftDelta = 1,
+            ))
+            engine.renderBlockFloat(block, block.size)
+            return engine.currentGear
+        }
+        assertEquals(2, render(true, 1L))
+        assertEquals(1, render(false, 1L))
+        assertEquals(1, render(false, 2L))
+        assertEquals(1, render(true, 2L))
+        assertEquals(2, render(true, 3L))
     }
 
     @Test
@@ -274,6 +313,7 @@ class SoundEngineV2MatrixQaTest {
             stress.copy(
                 preset = ExhaustPreset.entries[i % 7],
                 speakerProfile = SpeakerProfile.entries[i % 3],
+                shiftFeelMode = ShiftFeelMode.entries[i / 7],
                 speedKmh = if (i == 0) 0f else 65f,
                 throttleLoad = if (i == 0) 0f else 1f,
                 ignitionTriggerSeq = 1L,

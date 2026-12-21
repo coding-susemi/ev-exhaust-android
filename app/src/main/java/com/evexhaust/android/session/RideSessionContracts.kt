@@ -7,6 +7,7 @@ import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MonotonicClock
 import com.avas.core.telemetry.MotionTelemetry
 import com.avas.core.telemetry.OutputBoost
+import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.SpeedSourceKind
@@ -61,6 +62,7 @@ data class AudioControlSettings(
     val bleCscEnabled: Boolean = false,
     val bleCscDeviceAddress: String? = null,
     val wheelCircumferenceMm: Int = WheelCircumferencePreset.DEFAULT_MM,
+    val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
 ) {
     fun toLiveSnapshot(
         motion: MotionTelemetry,
@@ -83,6 +85,7 @@ data class AudioControlSettings(
         idleEngineSoundEnabled = this.idleEngineSoundEnabled && masterOutputEnabled && !motion.isStale,
         outputBoostMultiplier = outputBoostMultiplier,
         virtualShiftEnabled = virtualShiftEnabled,
+        shiftFeelMode = shiftFeelMode,
         ignitionCeremonyEnabled = ignitionCeremonyEnabled,
         chassisResonanceEnabled = chassisResonanceEnabled,
         speakerProfileEnabled = speakerProfileEnabled,
@@ -112,6 +115,7 @@ data class AudioControlSettings(
         idleEngineSoundEnabled = false,
         outputBoostMultiplier = outputBoostMultiplier,
         virtualShiftEnabled = virtualShiftEnabled,
+        shiftFeelMode = shiftFeelMode,
         ignitionCeremonyEnabled = ignitionCeremonyEnabled,
         chassisResonanceEnabled = chassisResonanceEnabled,
         speakerProfileEnabled = speakerProfileEnabled,
@@ -131,6 +135,7 @@ data class AudioControlSettings(
             highSpeedTaperMode = config.highSpeedTaperMode,
             outputBoostMultiplier = config.outputBoostMultiplier,
             virtualShiftEnabled = config.virtualShiftEnabled,
+            shiftFeelMode = config.shiftFeelMode,
             ignitionCeremonyEnabled = config.ignitionCeremonyEnabled,
             chassisResonanceEnabled = config.chassisResonanceEnabled,
             speakerProfileEnabled = config.speakerProfileEnabled,

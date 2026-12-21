@@ -5,6 +5,7 @@ import com.avas.core.dsp.ExhaustSynthEngine
 import com.avas.core.dsp.PeakLimiter
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
+import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.SynthConfig
 import com.avas.core.telemetry.SynthControlSnapshot
@@ -75,6 +76,31 @@ object SampleScenario {
             pcmSamples = pcmSamples,
             floatSamples = floatSamples,
         )
+    }
+
+    // Same low-speed run for all three modes. At a 20 km/h knee the 1→2 and 2→1
+    // thresholds are 4.4 and 3.2 km/h; allow both dwell timers to expire naturally.
+    fun renderShiftComparison(mode: ShiftFeelMode): ShortArray {
+        val engine = ExhaustSynthEngine()
+        val control = SynthControlSnapshot(
+            peakSpeedKmh = 20, throttleLoad = 0.45f, masterOutputEnabled = true,
+            virtualShiftEnabled = true, shiftFeelMode = mode, chassisResonanceEnabled = true,
+            speakerProfileEnabled = true, speakerProfile = SpeakerProfile.COMPACT_EXTERNAL,
+        )
+        val pcm = ShortArray(3 * SAMPLE_RATE_HZ)
+        val block = ShortArray(BLOCK_FRAMES)
+        for (i in 0 until pcm.size / BLOCK_FRAMES) {
+            val speed = when {
+                i < 80 -> 4f
+                i < 180 -> 5f
+                i < 240 -> 3f
+                else -> 0f
+            }
+            engine.updateControl(control.copy(speedKmh = speed, isExhaustMotionAudible = speed > 0f))
+            engine.renderBlock(block, BLOCK_FRAMES)
+            block.copyInto(pcm, i * BLOCK_FRAMES)
+        }
+        return pcm
     }
 
     private fun snapshotAt(timeSec: Double, preset: ExhaustPreset): SynthControlSnapshot {
@@ -199,6 +225,11 @@ object SampleWavCliMain {
             WavWriter.writeMonoPcm16(file, SampleScenario.SAMPLE_RATE_HZ, result.pcmSamples)
             println("Rendered ${file.name} (${file.length()} bytes)")
         }
+        for (mode in ShiftFeelMode.entries) {
+            val file = File(outDir, "shift/${mode.name.lowercase()}.wav")
+            WavWriter.writeMonoPcm16(file, SampleScenario.SAMPLE_RATE_HZ, SampleScenario.renderShiftComparison(mode))
+            println("Rendered shift/${file.name} (${file.length()} bytes)")
+        }
     }
 }
 
@@ -221,6 +252,7 @@ internal object V2AuditScenario {
         val shift: Boolean,
         val ignition: Boolean,
         val takeoff: Boolean,
+        val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
     ) {
         val representative: Boolean get() = shift && ignition && takeoff && boost == 5f
     }
@@ -259,6 +291,7 @@ internal object V2AuditScenario {
             // Let a normal stop release the engine path before testing the hard interlock.
             idleEngineSoundEnabled = block in IDLE until STOP,
             virtualShiftEnabled = c.shift,
+            shiftFeelMode = c.shiftFeelMode,
             ignitionCeremonyEnabled = c.ignition,
             ignitionTriggerSeq = if (block > MUTE) 2L else 1L,
             isTakeoffActive = c.takeoff && block in TAKEOFF until LAUNCH,

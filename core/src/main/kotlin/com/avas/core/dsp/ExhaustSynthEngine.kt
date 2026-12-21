@@ -51,6 +51,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             masterOutputEnabled = false,
             outputBoostMultiplier = AvasControlCurves.boostDriveForMultiplier(config.outputBoostMultiplier),
             virtualShiftEnabled = config.virtualShiftEnabled,
+            shiftFeelMode = config.shiftFeelMode,
             ignitionCeremonyEnabled = config.ignitionCeremonyEnabled,
             chassisResonanceEnabled = config.chassisResonanceEnabled,
             speakerProfileEnabled = config.speakerProfileEnabled,
@@ -143,7 +144,12 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             snapshot.userVolume.pow(AvasControlCurves.VOLUME_CURVE_EXP)
         val targetBoostDrive = AvasControlCurves.boostDriveForMultiplier(snapshot.outputBoostMultiplier)
 
-        val progress = if (snapshot.virtualShiftEnabled) 0f else sfSpeedProgress(snapshot.speedKmh, snapshot.peakSpeedKmh)
+        val progress = if (snapshot.virtualShiftEnabled) {
+            0f
+        } else {
+            virtualShiftEngine.bypass(snapshot.manualShiftSeq)
+            sfSpeedProgress(snapshot.speedKmh, snapshot.peakSpeedKmh)
+        }
         val compact = snapshot.speakerProfileEnabled && snapshot.speakerProfile == SpeakerProfile.COMPACT_EXTERNAL
         for (i in 0 until count) {
             val masterGate = advanceMasterGate(snapshot.masterOutputEnabled).toFloat()
@@ -235,13 +241,14 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
                 snapshot.isTakeoffActive,
                 snapshot.manualShiftSeq,
                 snapshot.manualShiftDelta,
+                snapshot.shiftFeelMode,
             )
         } else {
             progress
         }
         val voices = renderBlendedVoices(snapshot, effectiveProgress)
         val shifted = if (snapshot.virtualShiftEnabled) {
-            voices * virtualShiftEngine.torqueCutGain + virtualShiftEngine.transientSample
+            voices * virtualShiftEngine.torqueCutGain
         } else {
             voices
         }
@@ -281,7 +288,12 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         val driven = voiced * baseDrive
         val saturated = AvasControlCurves.softSaturate(driven)
         val shaped = driven + satDeltaLpf.process(saturated - driven)
-        val moving = shaped * exhaustGate.toFloat() * speedGain
+        // Only the impact gets a low-speed floor. Keep it inside both gates and the output EQ.
+        var moving = shaped * exhaustGate.toFloat() * speedGain
+        if (snapshot.virtualShiftEnabled) {
+            val impactGain = maxOf(speedGain, 0.98f)
+            moving += virtualShiftEngine.mixedImpact * baseDrive * impactGain * exhaustGate.toFloat()
+        }
         val mixed = (moving + oneShots) * masterVol
         val dcCleaned = dcBlocker.process(mixed)
         // The disabled profile already applies the original 75 Hz Butterworth high-pass.

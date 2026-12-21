@@ -2,6 +2,8 @@ package com.avas.core.dsp
 
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
+import com.avas.core.telemetry.ShiftFeelMode
+import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.SynthConfig
 import com.avas.core.telemetry.SynthControlSnapshot
 import com.avas.core.telemetry.VolumeMode
@@ -21,6 +23,56 @@ class SyntheticWavVerificationTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    @Test
+    fun compactShiftEnergyIncreasesAcrossModesAfterEqAndInLowSpeedPcm() {
+        val sr = SampleScenario.SAMPLE_RATE_HZ
+        var previousBand = 0f
+        var previousPeak = 0f
+        var previousUp = 0f
+        var previousDown = 0f
+        for (mode in ShiftFeelMode.entries) {
+            // Isolate the impact: don't count stronger engine harmonics as a louder pop.
+            val shift = VirtualShiftEngine()
+            val eq = SpeakerProfileProcessor()
+            val low = BiquadFilter(sr).apply { setHighPass(200.0, 0.707) }
+            val high = BiquadFilter(sr).apply { setLowPass(1200.0, 0.707) }
+            val impact = FloatArray(sr / 10)
+            val onset = 120 * 48 - 1
+            repeat(onset + impact.size) { i ->
+                shift.processSample(5f, 20, shiftFeelMode = mode)
+                val out = eq.processOutputEq(
+                    shift.mixedImpact, true, SpeakerProfile.COMPACT_EXTERNAL, ExhaustPreset.SF_EV_TURBINE,
+                )
+                if (i >= onset) impact[i - onset] = high.process(low.process(out))
+            }
+            val band = SpectralAnalysis.rms(impact, 0, impact.size)
+            val peak = SpectralAnalysis.peakAbs(impact)
+
+            val pcm = SampleScenario.renderShiftComparison(mode)
+            val file = tempFolder.newFile("$mode.wav")
+            WavWriter.writeMonoPcm16(file, sr, pcm)
+            assertValidWavHeader(file, 44 + sr * 3 * 2, sr)
+            val buffer = ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+            val audio = FloatArray(pcm.size) { buffer.getShort(44 + it * 2) / 32767f }
+            val up = SpectralAnalysis.rms(audio, 920 * 48, 960 * 48)
+            val down = SpectralAnalysis.rms(audio, 1980 * 48, 2060 * 48)
+            println("SHIFT_WAV $mode bandRms=$band bandPeak=$peak lowUpRms=$up downRms=$down")
+            assertTrue("$mode band=$band peak=$peak", band > previousBand * 1.4f && peak > previousPeak * 1.4f)
+            // At 5 km/h the engine is at 0.76 gain. Losing the impact floor must fail
+            // even if the three attenuated hits still sort in the same order.
+            if (mode == ShiftFeelMode.SPORTY) assertTrue("low-speed floor: $up", up >= 0.15f)
+            assertTrue("$mode up=$up", up > previousUp * 1.1f)
+            assertTrue("$mode down=$down", down > previousDown * 1.1f)
+            assertTrue(SpectralAnalysis.peakAbs(audio) < 0.966f)
+            assertTrue(SpectralAnalysis.maxSampleDelta(audio) <= 0.16f)
+            assertEquals(0f, SpectralAnalysis.rms(audio, 2900 * 48, audio.size), 0f)
+            previousBand = band
+            previousPeak = peak
+            previousUp = up
+            previousDown = down
+        }
+    }
 
     @Test
     fun thirtyFiveSecondScenarioSatisfiesA1ThroughA6AcrossAllPresets() {
