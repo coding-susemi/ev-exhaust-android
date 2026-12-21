@@ -64,8 +64,9 @@ GPS+IMU 속도 추정과 순수 Kotlin DSP 합성 엔진(`:core`)을 결합해 7
 
 ## 오프라인·권한 및 안전 계약 요약
 
-- **완전 오프라인**: `INTERNET`, `ACCESS_NETWORK_STATE`, `RECORD_AUDIO`, `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `ACCESS_BACKGROUND_LOCATION`, `READ_PHONE_STATE`, `SYSTEM_ALERT_WINDOW`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE_SPECIAL_USE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE`, `FOREGROUND_SERVICE_MEDIA_PROJECTION` 권한과 `AccessibilityService`를 일절 포함하지 않습니다.
-- **허용 권한(8개)**: 필수 7개(`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `FOREGROUND_SERVICE_LOCATION`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `POST_NOTIFICATIONS`, `WAKE_LOCK`) + AndroidX `com.evexhaust.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
+- **완전 오프라인**: `INTERNET`, `ACCESS_NETWORK_STATE`, `RECORD_AUDIO`, `ACCESS_BACKGROUND_LOCATION`, `READ_PHONE_STATE`, `SYSTEM_ALERT_WINDOW`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE_SPECIAL_USE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE`, `FOREGROUND_SERVICE_MEDIA_PROJECTION`, `CAMERA` 권한과 `AccessibilityService`를 일절 포함하지 않습니다.
+- **허용 권한(12개)**: 필수 11개(`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `FOREGROUND_SERVICE_LOCATION`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `POST_NOTIFICATIONS`, `WAKE_LOCK`, 선택형 온디바이스 BLE CSC 휠 스피드 센서용 `BLUETOOTH_SCAN`[`usesPermissionFlags="neverForLocation"`], `BLUETOOTH_CONNECT`, Android 10–11 레거시 `BLUETOOTH`/`BLUETOOTH_ADMIN`[`maxSdkVersion="30"`]) + AndroidX `com.evexhaust.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
+- **선택형 온디바이스 BLE CSC 센서 고지**: `android.hardware.bluetooth_le`는 `required="false"`로 선언되며, BLE 스캔은 포그라운드 12초 제한 + `neverForLocation`으로만 수행해 BLE에서 위치를 추출하지 않습니다. 사용자가 페어링한 센서 MAC 주소·표시 이름은 기기 내부 Android DataStore에만 로컬 저장되며 외부 서버로 일절 전송되지 않습니다.
 - **매니페스트 잠금**: `android:allowBackup="false"`, `EvExhaustForegroundService`는 `android:exported="false"` 및 `android:foregroundServiceType="location|mediaPlayback"`(`0x0a`).
 - **외부 스피커 안전 게이트**: `GPS 실주행` 모드에서는 실제 출력 경로가 외부 스피커로 확인되기 전까지 PCM 무음을 유지하며, 통화/BT 끊김/경로 불일치 이후에는 자동 재개되지 않고 **다시 켜기(경로 재확인)**로만 복구됩니다.
 
@@ -92,8 +93,8 @@ GPS+IMU 속도 추정과 순수 Kotlin DSP 합성 엔진(`:core`)을 결합해 7
   - `com.avas.core.telemetry.SpeedSource` / `SpeedSourceKind.BLE_CSC`
   - `com.avas.core.telemetry.RawBleCscMeasurement` (`timestampNanos`, `cumulativeWheelRevolutions`, `lastWheelEventTime1024`)
   - `com.avas.core.fusion.BleCscDecoder`: `UINT32` 회전수 및 `UINT16` 1/1024초 타임스탬프 랩어라운드, 무회전 감쇠(`2.0s`), 연결 끊김 stale 감쇠(`2.5s`)를 처리하고 `SpeedSample`을 방출합니다.
-- **Stage 2에서 `:app`에 추가할 작업**
-  1. Android BLE GATT 클라이언트 어댑터를 구현해 Cycling Speed and Cadence 서비스(`0x1816`)의 CSC Measurement 특성(`0x2A5B`) 알림을 구독합니다.
-  2. 수신 바이트의 Cumulative Wheel Revolutions(`uint32`)와 Last Wheel Event Time(`uint16`, 1/1024s)을 `RawBleCscMeasurement`로 파싱해 `BleCscDecoder.onMeasurement(...)`에 전달하고, 주기적 틱에서 `BleCscDecoder.tick(nowNanos)`를 호출합니다.
-  3. `RideSessionCoordinator`에 주입하는 `SpeedSource`만 `BleCscDecoder`(또는 BLE CSC 우선 + GPS 폴백 조합)로 교체합니다. `MotionStateEngine`, `ExhaustSynthEngine`, `AudioTrackPlayer`, Compose 대시보드는 `SpeedSample` 인터페이스만 소비하므로 재작성이 필요 없습니다.
-  4. Stage 2 도입 시점에 한해 `AndroidManifest.xml`에 BLE 권한(`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`)을 추가하고 `scripts/audit-apk.ps1` 허용 목록을 명시적으로 갱신합니다.
+- **`:app` Android BLE CSC 어댑터 및 매니페스트 정책**
+  1. `AndroidBleCscAdapter`는 Cycling Speed and Cadence 서비스(`0x1816`)의 CSC Measurement 특성(`0x2A5B`)과 CCCD(`0x2902`)를 `BluetoothDevice.TRANSPORT_LE`로 구독하며, API 33+ 및 API 29–32 콜백과 12초 포그라운드 제한 스캔, 세대(`AtomicLong`) 기반 구세대 콜백 폐기를 지원합니다.
+  2. 수신 바이트는 `BleCscDecoder.parseCscMeasurementPayload(bytes, clock.nowNanos())`로 파싱되어 `RawBleCscMeasurement`로 전달되며, `BleCscDecoder`가 `SpeedSample`을 방출합니다.
+  3. `AndroidManifest.xml`에는 `BLUETOOTH_SCAN`(`usesPermissionFlags="neverForLocation"`), `BLUETOOTH_CONNECT`, `BLUETOOTH`/`BLUETOOTH_ADMIN`(`maxSdkVersion="30"`), `android.hardware.bluetooth_le`(`required="false"`)가 선언되어 있으며, `scripts/audit-apk.ps1`이 허용 목록(11/12)과 `neverForLocation`(`0x10000`)·금지 권한(`FOREGROUND_SERVICE_CONNECTED_DEVICE` 등)을 자동 감사합니다.
+  4. 저장된 센서 MAC/이름은 로컬 Android DataStore에만 유지되며 네트워크 통신이나 BLE 기반 위치 추정은 수행하지 않습니다.

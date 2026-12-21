@@ -4,8 +4,12 @@ import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.FeatureInfo
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Looper
@@ -217,13 +221,15 @@ class EvExhaustServiceFailureAndManifestTest {
     }
 
     @Test
-    fun manifestDeclaresExactSevenStageOnePermissionsAndSecureServiceConfig() {
+    fun manifestDeclaresExactElevenPermissionsAndSecureServiceConfig() {
         val packageInfo = app.packageManager.getPackageInfo(
             app.packageName,
-            PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES,
+            PackageManager.GET_PERMISSIONS or
+                PackageManager.GET_SERVICES or
+                PackageManager.GET_CONFIGURATIONS,
         )
 
-        val expectedPermissions = setOf(
+        val expectedAllElevenPermissions = setOf(
             "android.permission.FOREGROUND_SERVICE",
             "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
             "android.permission.FOREGROUND_SERVICE_LOCATION",
@@ -231,11 +237,20 @@ class EvExhaustServiceFailureAndManifestTest {
             "android.permission.ACCESS_COARSE_LOCATION",
             "android.permission.POST_NOTIFICATIONS",
             "android.permission.WAKE_LOCK",
+            "android.permission.BLUETOOTH_SCAN",
+            "android.permission.BLUETOOTH_CONNECT",
+            "android.permission.BLUETOOTH",
+            "android.permission.BLUETOOTH_ADMIN",
+        )
+        // On API 35, Android's PackageManager omits BLUETOOTH / BLUETOOTH_ADMIN due to maxSdkVersion="30".
+        val expectedApi35ActivePermissions = expectedAllElevenPermissions - setOf(
+            "android.permission.BLUETOOTH",
+            "android.permission.BLUETOOTH_ADMIN",
         )
         val declaredPermissions = packageInfo.requestedPermissions?.toSet().orEmpty()
         val androidPermissions = declaredPermissions.filter { it.startsWith("android.permission.") }.toSet()
         val nonAndroidPermissions = declaredPermissions - androidPermissions
-        assertEquals(expectedPermissions, androidPermissions)
+        assertEquals(expectedApi35ActivePermissions, androidPermissions)
         assertTrue(
             "Unexpected non-Android permissions: $nonAndroidPermissions",
             nonAndroidPermissions.all { it == "${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" },
@@ -245,8 +260,6 @@ class EvExhaustServiceFailureAndManifestTest {
             "android.permission.INTERNET",
             "android.permission.ACCESS_NETWORK_STATE",
             "android.permission.RECORD_AUDIO",
-            "android.permission.BLUETOOTH_SCAN",
-            "android.permission.BLUETOOTH_CONNECT",
             "android.permission.ACCESS_BACKGROUND_LOCATION",
             "android.permission.READ_PHONE_STATE",
             "android.permission.SYSTEM_ALERT_WINDOW",
@@ -254,8 +267,55 @@ class EvExhaustServiceFailureAndManifestTest {
             "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
             "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
             "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
+            "android.permission.CAMERA",
         )
         assertTrue(declaredPermissions.intersect(forbiddenPermissions).isEmpty())
+
+        val bleFeature = packageInfo.reqFeatures?.firstOrNull {
+            it.name == PackageManager.FEATURE_BLUETOOTH_LE
+        }
+        assertNotNull("Expected optional bluetooth_le feature declaration", bleFeature)
+        assertEquals(0, bleFeature!!.flags and FeatureInfo.FLAG_REQUIRED)
+
+        val manifestFile = listOf(
+            File("src/main/AndroidManifest.xml"),
+            File("app/src/main/AndroidManifest.xml"),
+        ).firstOrNull { it.isFile }
+            ?: error("Could not locate AndroidManifest.xml from ${File(".").absolutePath}")
+        val doc = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+        }.newDocumentBuilder().parse(manifestFile)
+
+        val androidNs = "http://schemas.android.com/apk/res/android"
+        val permissionNodes = doc.getElementsByTagName("uses-permission")
+        val xmlPermissionElements = (0 until permissionNodes.length)
+            .map { permissionNodes.item(it) as Element }
+            .associateBy { it.getAttributeNS(androidNs, "name") }
+
+        assertEquals(expectedAllElevenPermissions, xmlPermissionElements.keys)
+        assertTrue(xmlPermissionElements.keys.intersect(forbiddenPermissions).isEmpty())
+        assertEquals(
+            "neverForLocation",
+            xmlPermissionElements.getValue("android.permission.BLUETOOTH_SCAN")
+                .getAttributeNS(androidNs, "usesPermissionFlags"),
+        )
+        assertEquals(
+            "30",
+            xmlPermissionElements.getValue("android.permission.BLUETOOTH")
+                .getAttributeNS(androidNs, "maxSdkVersion"),
+        )
+        assertEquals(
+            "30",
+            xmlPermissionElements.getValue("android.permission.BLUETOOTH_ADMIN")
+                .getAttributeNS(androidNs, "maxSdkVersion"),
+        )
+
+        val featureNodes = doc.getElementsByTagName("uses-feature")
+        val bleFeatureElement = (0 until featureNodes.length)
+            .map { featureNodes.item(it) as Element }
+            .firstOrNull { it.getAttributeNS(androidNs, "name") == PackageManager.FEATURE_BLUETOOTH_LE }
+        assertNotNull(bleFeatureElement)
+        assertEquals("false", bleFeatureElement!!.getAttributeNS(androidNs, "required"))
 
         assertEquals(0, app.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
         assertEquals(EvExhaustApplication::class.java.name, app.applicationInfo.className)
@@ -268,5 +328,30 @@ class EvExhaustServiceFailureAndManifestTest {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
             fgsInfo.foregroundServiceType,
         )
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun manifestAtApi30IncludesLegacyBluetoothPermissionsWithinMaxSdk30() {
+        val packageInfo = app.packageManager.getPackageInfo(
+            app.packageName,
+            PackageManager.GET_PERMISSIONS,
+        )
+        val declaredPermissions = packageInfo.requestedPermissions?.toSet().orEmpty()
+        val androidPermissions = declaredPermissions.filter { it.startsWith("android.permission.") }.toSet()
+        val expectedAllElevenPermissions = setOf(
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+            "android.permission.FOREGROUND_SERVICE_LOCATION",
+            "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_COARSE_LOCATION",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.WAKE_LOCK",
+            "android.permission.BLUETOOTH_SCAN",
+            "android.permission.BLUETOOTH_CONNECT",
+            "android.permission.BLUETOOTH",
+            "android.permission.BLUETOOTH_ADMIN",
+        )
+        assertEquals(expectedAllElevenPermissions, androidPermissions)
     }
 }

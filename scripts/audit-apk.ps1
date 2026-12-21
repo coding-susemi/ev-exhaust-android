@@ -13,16 +13,18 @@ $RequiredPermissions = @(
     'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
     'android.permission.FOREGROUND_SERVICE_LOCATION', 'android.permission.ACCESS_FINE_LOCATION',
     'android.permission.ACCESS_COARSE_LOCATION', 'android.permission.POST_NOTIFICATIONS',
-    'android.permission.WAKE_LOCK'
+    'android.permission.WAKE_LOCK', 'android.permission.BLUETOOTH_SCAN',
+    'android.permission.BLUETOOTH_CONNECT', 'android.permission.BLUETOOTH',
+    'android.permission.BLUETOOTH_ADMIN'
 )
 $AllowedPermissions = $RequiredPermissions + @('com.evexhaust.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION')
 $ForbiddenPermissions = @(
     'android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE',
-    'android.permission.RECORD_AUDIO', 'android.permission.BLUETOOTH_SCAN',
-    'android.permission.BLUETOOTH_CONNECT', 'android.permission.ACCESS_BACKGROUND_LOCATION',
+    'android.permission.RECORD_AUDIO', 'android.permission.ACCESS_BACKGROUND_LOCATION',
     'android.permission.READ_PHONE_STATE', 'android.permission.SYSTEM_ALERT_WINDOW',
     'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
-    'android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE', 'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION'
+    'android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE', 'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION',
+    'android.permission.CAMERA'
 )
 
 function Resolve-Aapt2Path {
@@ -65,8 +67,14 @@ function Test-XmlTreeDump([string]$XmlTreeText) {
 
     $foundApp = $false
     $foundFgs = $false
+    $foundBluetoothScan = $false
     foreach ($block in ([regex]::Split($XmlTreeText, '(?m)(?=^\s*E:\s+)'))) {
-        if ($block -match '^\s*E:\s+application\b') {
+        if ($block -match '^\s*E:\s+uses-permission\b' -and $block -match 'android\.permission\.BLUETOOTH_SCAN') {
+            $foundBluetoothScan = $true
+            if ($block -notmatch 'usesPermissionFlags\([^\)]*\)=(\(type 0x11\))?0x0*10000\b|neverForLocation\b') {
+                $violations.Add('XMLTREE_BLUETOOTH_SCAN_MISSING_NEVER_FOR_LOCATION')
+            }
+        } elseif ($block -match '^\s*E:\s+application\b') {
             $foundApp = $true
             if ($block -notmatch 'allowBackup\([^\)]*\)=(\(type 0x12\)0x0\b|false\b)') {
                 $violations.Add('XMLTREE_ALLOW_BACKUP_NOT_FALSE')
@@ -82,6 +90,7 @@ function Test-XmlTreeDump([string]$XmlTreeText) {
             }
         }
     }
+    if (-not $foundBluetoothScan) { $violations.Add('XMLTREE_MISSING_BLUETOOTH_SCAN') }
     if (-not $foundApp) { $violations.Add('XMLTREE_MISSING_APPLICATION') }
     if (-not $foundFgs) { $violations.Add('XMLTREE_MISSING_FGS') }
     return @($violations)
@@ -106,10 +115,17 @@ function Invoke-SelfTest {
         "uses-permission: name='android.permission.ACCESS_COARSE_LOCATION'",
         "uses-permission: name='android.permission.POST_NOTIFICATIONS'",
         "uses-permission: name='android.permission.WAKE_LOCK'",
+        "uses-permission: name='android.permission.BLUETOOTH_SCAN'",
+        "uses-permission: name='android.permission.BLUETOOTH_CONNECT'",
+        "uses-permission: name='android.permission.BLUETOOTH' maxSdkVersion='30'",
+        "uses-permission: name='android.permission.BLUETOOTH_ADMIN' maxSdkVersion='30'",
         'permission: com.evexhaust.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION',
         "uses-permission: name='com.evexhaust.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'"
     )
     $cleanXml = @"
+      E: uses-permission (line=12)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.permission.BLUETOOTH_SCAN"
+        A: http://schemas.android.com/apk/res/android:usesPermissionFlags(0x01010644)=(type 0x11)0x10000
       E: application (line=25)
         A: http://schemas.android.com/apk/res/android:allowBackup(0x01010280)=false
           E: service (line=46)
@@ -126,10 +142,13 @@ function Invoke-SelfTest {
 
     $dirtyPerms = @($cleanPerms | Where-Object { $_ -notmatch 'WAKE_LOCK' }) + @(
         "uses-permission: name='android.permission.INTERNET'",
-        "uses-permission: name='android.permission.BLUETOOTH_SCAN'",
-        "uses-permission: name='android.permission.CAMERA'"
+        "uses-permission: name='android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE'",
+        "uses-permission: name='android.permission.CAMERA'",
+        "uses-permission: name='android.permission.NFC'"
     )
     $dirtyXml = @"
+      E: uses-permission (line=12)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.permission.BLUETOOTH_SCAN"
       E: application (line=25)
         A: http://schemas.android.com/apk/res/android:allowBackup(0x01010280)=true
           E: service (line=46)
@@ -143,9 +162,11 @@ function Invoke-SelfTest {
     $dirtyEval = Invoke-AuditEvaluation -PermissionLines $dirtyPerms -XmlTreeText $dirtyXml
     $expected = @(
         'FORBIDDEN_PERMISSION: android.permission.INTERNET',
-        'FORBIDDEN_PERMISSION: android.permission.BLUETOOTH_SCAN',
-        'NON_ALLOWLISTED_PERMISSION: android.permission.CAMERA',
+        'FORBIDDEN_PERMISSION: android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE',
+        'FORBIDDEN_PERMISSION: android.permission.CAMERA',
+        'NON_ALLOWLISTED_PERMISSION: android.permission.NFC',
         'MISSING_REQUIRED_PERMISSION: android.permission.WAKE_LOCK',
+        'XMLTREE_BLUETOOTH_SCAN_MISSING_NEVER_FOR_LOCATION',
         'XMLTREE_ALLOW_BACKUP_NOT_FALSE',
         'XMLTREE_FORBIDDEN_ACCESSIBILITY_SERVICE',
         'XMLTREE_FGS_NOT_EXPORTED_FALSE',
@@ -203,7 +224,7 @@ Write-Output "[audit-apk] APK: $resolvedApk"
 Write-Output "[audit-apk] aapt2: $aapt2Path"
 Write-Output "[audit-apk] Permissions found ($($result.FoundPermissions.Count)):"
 foreach ($p in $result.FoundPermissions) { Write-Output "  - $p" }
-Write-Output '[audit-apk] Manifest checks: allowBackup=false, EvExhaustForegroundService(exported=false, foregroundServiceType=location|mediaPlayback/0x0a), AccessibilityService=0'
+Write-Output '[audit-apk] Manifest checks: BLUETOOTH_SCAN(usesPermissionFlags=neverForLocation/0x10000), allowBackup=false, EvExhaustForegroundService(exported=false, foregroundServiceType=location|mediaPlayback/0x0a), AccessibilityService=0'
 Write-Output "[audit-apk] Violations: $($result.Violations.Count)"
 
 if ($result.Violations.Count -gt 0) {

@@ -187,10 +187,12 @@
       <strong>핵심 요약 / Key Summary:</strong>
       EV Exhaust는 <strong>서버 수집·외부 전송이 0건</strong>인 완전 오프라인 앱입니다.
       GPS 위치 권한은 <strong>기기 내부에서 실시간 이동 속도만 계산</strong>해 가상 배기음(AVAS)을 합성하는 데에만 사용되며,
-      위도·경도·고도 및 주행 기록은 읽거나 저장·전송하지 않습니다.<br />
+      위도·경도·고도 및 주행 기록은 읽거나 저장·전송하지 않습니다.
+      선택형 BLE CSC 휠 스피드 센서를 연결하는 경우에도 <code>neverForLocation</code> 플래그가 적용된 온디바이스 휠 속도 수신에만 사용되며 위치 추출이나 외부 전송은 일절 없습니다.<br />
       EV Exhaust is a <strong>100% offline app with zero server collection or transmission</strong>.
       Location permission is used strictly on-device to read real-time speed for sound synthesis;
       latitude, longitude, altitude, and trip logs are never read, stored, or transmitted.
+      Optional BLE CSC wheel speed sensor pairing uses <code>neverForLocation</code> strictly on-device to read wheel revolutions with zero location extraction and zero network transmission.
     </div>
 
     <section id="ko" class="policy" lang="ko">
@@ -240,6 +242,16 @@
             </td>
           </tr>
           <tr>
+            <td><code>BLUETOOTH_SCAN</code><br />(<code>neverForLocation</code>)<br /><code>BLUETOOTH_CONNECT</code><br /><code>BLUETOOTH</code> / <code>BLUETOOTH_ADMIN</code><br />(Android 10–11, <code>maxSdkVersion="30"</code>)</td>
+            <td>
+              <strong>선택형 온디바이스 BLE CSC 휠 스피드 센서 연동 전용:</strong>
+              이용자가 전동 킥보드·자전거용 표준 BLE CSC(<code>0x1816</code> / <code>0x2A5B</code>) 휠 스피드 센서를 직접 검색·연결할 때에만 사용합니다.
+              포그라운드 제한 스캔(12초) 및 주행 세션 중 GATT 연결로 휠 회전수만 기기 내부에서 읽으며,
+              <code>BLUETOOTH_SCAN</code>에는 <code>usesPermissionFlags="neverForLocation"</code>이 적용되어 <strong>BLE 스캔으로부터 물리적 위치를 추정·수집하지 않습니다.</strong>
+              BLE 센서 없이도 GPS 실주행 및 실내 시뮬레이터 모드를 사용할 수 있습니다.
+            </td>
+          </tr>
+          <tr>
             <td><code>WAKE_LOCK</code></td>
             <td>
               주행음 합성 세션이 활성화된 동안 오디오 버퍼 끊김을 방지하기 위해 최소 범위로 사용하며, 세션 종료 시 즉시 해제합니다.
@@ -248,15 +260,16 @@
         </tbody>
       </table>
       <p>
-        앱은 <code>RECORD_AUDIO</code>(마이크), <code>ACCESS_BACKGROUND_LOCATION</code>(백그라운드 상시 위치),
-        <code>BLUETOOTH_SCAN</code>/<code>BLUETOOTH_CONNECT</code>, <code>READ_PHONE_STATE</code>, <code>SYSTEM_ALERT_WINDOW</code> 등
+        앱은 <code>INTERNET</code>, <code>RECORD_AUDIO</code>(마이크), <code>ACCESS_BACKGROUND_LOCATION</code>(백그라운드 상시 위치),
+        <code>FOREGROUND_SERVICE_CONNECTED_DEVICE</code>, <code>CAMERA</code>, <code>READ_PHONE_STATE</code>, <code>SYSTEM_ALERT_WINDOW</code> 등
         불필요한 민감 권한을 요청하지 않습니다.
       </p>
 
       <h3>3. 기기 내부 저장 정보 및 삭제 방법</h3>
       <p>
-        이용자가 선택한 사운드 프리셋, 음량, 주간/야간 모드, 주행음 피크 속도, 계기판 강조 색상, USB-C AUX 허용 여부 등
-        <strong>앱 환경설정 값만 기기 내부 저장소(Android DataStore)에 보관</strong>됩니다.
+        이용자가 선택한 사운드 프리셋, 음량, 주간/야간 모드, 주행음 피크 속도, 계기판 강조 색상, USB-C AUX 허용 여부,
+        그리고 선택적으로 등록한 <strong>BLE CSC 휠 스피드 센서의 로컬 MAC 주소·표시 이름·휠 둘레 설정 등 앱 환경설정 값만 기기 내부 저장소(Android DataStore)에 보관</strong>됩니다.
+        저장된 센서 정보는 외부 서버로 일절 전송되지 않습니다.
       </p>
       <ul>
         <li><code>android:allowBackup="false"</code> 설정으로 구글 클라우드 자동 백업 대상에서 제외됩니다.</li>
@@ -334,6 +347,16 @@
             </td>
           </tr>
           <tr>
+            <td><code>BLUETOOTH_SCAN</code><br />(<code>neverForLocation</code>)<br /><code>BLUETOOTH_CONNECT</code><br /><code>BLUETOOTH</code> / <code>BLUETOOTH_ADMIN</code><br />(Android 10–11, <code>maxSdkVersion="30"</code>)</td>
+            <td>
+              <strong>Optional on-device BLE CSC wheel speed sensor only:</strong>
+              Used only if you choose to scan for and connect an external standard BLE Cycling Speed and Cadence (<code>0x1816</code> / <code>0x2A5B</code>) wheel speed sensor.
+              Scanning is foreground-only and time-bounded (12 seconds), and GATT connections stay active only during an active ride session.
+              <code>BLUETOOTH_SCAN</code> declares <code>usesPermissionFlags="neverForLocation"</code>; <strong>the App never derives or collects physical location from Bluetooth scans and never transmits sensor data off-device.</strong>
+              Both GPS Ride and Indoor Simulator modes work without a BLE sensor.
+            </td>
+          </tr>
+          <tr>
             <td><code>WAKE_LOCK</code></td>
             <td>
               Prevents audio synthesis dropouts while an active ride session is running; released immediately when stopped.
@@ -342,13 +365,13 @@
         </tbody>
       </table>
       <p>
-        The App does not request <code>RECORD_AUDIO</code>, <code>ACCESS_BACKGROUND_LOCATION</code>,
-        <code>BLUETOOTH_SCAN</code>, <code>BLUETOOTH_CONNECT</code>, <code>READ_PHONE_STATE</code>, or <code>SYSTEM_ALERT_WINDOW</code>.
+        The App does not request <code>INTERNET</code>, <code>RECORD_AUDIO</code>, <code>ACCESS_BACKGROUND_LOCATION</code>,
+        <code>FOREGROUND_SERVICE_CONNECTED_DEVICE</code>, <code>CAMERA</code>, <code>READ_PHONE_STATE</code>, or <code>SYSTEM_ALERT_WINDOW</code>.
       </p>
 
       <h3>3. Local On-Device Preferences &amp; Data Deletion</h3>
       <p>
-        Only local app preferences (selected sound preset, volume level, Day/Night mode, peak speed setting, UI accent color, and USB-C AUX option) are stored privately on your device via Android DataStore.
+        Only local app preferences (selected sound preset, volume level, Day/Night mode, peak speed setting, UI accent color, USB-C AUX option, and—if you opt in to a BLE CSC wheel speed sensor—the locally saved sensor MAC address, display name, and wheel circumference) are stored privately on your device via Android DataStore. Zero preference or sensor data is ever transmitted to a server.
       </p>
       <ul>
         <li>Cloud auto-backup is explicitly disabled (<code>android:allowBackup="false"</code>).</li>
