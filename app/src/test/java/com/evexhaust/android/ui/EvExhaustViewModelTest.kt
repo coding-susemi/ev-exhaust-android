@@ -7,10 +7,12 @@ import androidx.activity.ComponentActivity
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import com.avas.core.telemetry.ExhaustPreset
+import com.avas.core.telemetry.HandlebarRemoteMode
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MonotonicClock
 import com.avas.core.telemetry.MotionState
 import com.avas.core.telemetry.MotionTelemetry
+import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
 import com.evexhaust.android.audio.AudioRoutingState
 import com.evexhaust.android.audio.FakeAudioSink
@@ -100,6 +102,41 @@ class EvExhaustViewModelTest {
         dataStoreScope.cancel()
         audioManager.mode = AudioManager.MODE_NORMAL
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun savedV2SettingsReachLiveEngineAndSlowSlicesAndDisconnectClearsBothDeviceFields() = runBlocking {
+        val address = "AA:BB:CC:DD:EE:01"
+        preferencesRepository.setBleCscEnabled(true)
+        preferencesRepository.setBleCscDevice(address, "Wheel")
+        preferencesRepository.setWheelCircumferenceMm(850)
+        preferencesRepository.setSpeakerProfile(SpeakerProfile.HEADPHONES_HELMET)
+        preferencesRepository.setHandlebarRemoteMode(HandlebarRemoteMode.MANUAL_SHIFT)
+        val model = EvExhaustViewModel(container)
+        val settings = container.telemetry.value.audioSettings
+        assertTrue(settings.speakerProfileEnabled)
+        assertTrue(settings.chassisResonanceEnabled)
+        assertTrue(settings.virtualShiftEnabled)
+        assertTrue(settings.ignitionCeremonyEnabled)
+        assertEquals(SpeakerProfile.HEADPHONES_HELMET, settings.speakerProfile)
+        assertTrue(settings.bleCscEnabled)
+        assertEquals(address, settings.bleCscDeviceAddress)
+        assertEquals(850, settings.wheelCircumferenceMm)
+        assertEquals(HandlebarRemoteMode.MANUAL_SHIFT, container.handlebarRemoteMode.value)
+        val shell = model.slowShellState.value
+        assertEquals(settings.speakerProfile, shell.toSoundEngineV2Slice().speakerProfile)
+        assertEquals("Wheel", shell.toScooterConnectionSlice().bleCscDeviceName)
+        model.onBlePermissionUpdated(granted = false, denied = true)
+        model.onStartBleScan()
+        assertFalse(container.bleCscAdapter.isScanning)
+        assertTrue(model.slowShellState.value.toScooterConnectionSlice().blePermissionDenied)
+        model.onWheelCircumferenceMmChange(100)
+        model.onDisconnectBleDevice()
+        assertNull(container.telemetry.value.audioSettings.bleCscDeviceAddress)
+        val stored = preferencesRepository.preferences.first()
+        assertNull(stored.bleCscDeviceName)
+        assertNull(stored.bleCscDeviceAddress)
+        assertEquals(850, stored.wheelCircumferenceMm)
     }
 
     @Test

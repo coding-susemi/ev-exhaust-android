@@ -36,6 +36,13 @@ class MainActivity : ComponentActivity() {
         syncPermissionState()
     }
 
+    private val blePermissionsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        // On Android 10/11 BLE and GPS share the fine location grant.
+        syncPermissionState(bleResult = result)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         bindActivityHooks()
@@ -63,6 +70,11 @@ class MainActivity : ComponentActivity() {
         bindActivityHooks()
         syncPermissionState()
         viewModel.onRefreshOutputDevices()
+    }
+
+    override fun onStop() {
+        viewModel.onStopBleScan()
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -103,6 +115,19 @@ class MainActivity : ComponentActivity() {
         onToggleSimulatorPanel = viewModel::onToggleSimulatorPanel,
         onToggleIdleEngineSound = viewModel::onToggleIdleEngineSound,
         onOutputBoostMultiplierChange = viewModel::onOutputBoostMultiplierChange,
+        onVirtualShiftEnabledChange = viewModel::onVirtualShiftEnabledChange,
+        onIgnitionCeremonyEnabledChange = viewModel::onIgnitionCeremonyEnabledChange,
+        onSpeakerProfileChange = viewModel::onSpeakerProfileChange,
+        onBleCscEnabledChange = viewModel::onBleCscEnabledChange,
+        onRequestBlePermission = {
+            blePermissionsLauncher.launch(container.bleCscAdapter.requiredPermissions().toTypedArray())
+        },
+        onStartBleScan = viewModel::onStartBleScan,
+        onStopBleScan = viewModel::onStopBleScan,
+        onSelectBleDevice = viewModel::onSelectBleDevice,
+        onDisconnectBleDevice = viewModel::onDisconnectBleDevice,
+        onWheelCircumferenceMmChange = viewModel::onWheelCircumferenceMmChange,
+        onHandlebarRemoteModeChange = viewModel::onHandlebarRemoteModeChange,
     )
 
     private fun requestRuntimePermissions() {
@@ -124,7 +149,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun syncPermissionState() {
+    private fun syncPermissionState(bleResult: Map<String, Boolean>? = null) {
+        val adapter = container.bleCscAdapter
+        val hasBle = if (bleResult == null) adapter.hasRequiredPermissions()
+        else adapter.requiredPermissions().all { bleResult[it] == true }
+        viewModel.onBlePermissionUpdated(granted = hasBle, denied = bleResult != null && !hasBle)
         val hasGps = ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.ACCESS_FINE_LOCATION,

@@ -4,15 +4,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.avas.core.telemetry.ExhaustPreset
+import com.avas.core.telemetry.HandlebarRemoteMode
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MotionState
 import com.avas.core.telemetry.MotionTelemetry
 import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
+import com.avas.core.telemetry.WheelCircumferencePreset
 import com.evexhaust.android.audio.AudioRoutingState
 import com.evexhaust.android.audio.SafetyAudioState
 import com.evexhaust.android.bootstrap.EvExhaustAppContainer
+import com.evexhaust.android.sensors.BleCscActionResult
+import com.evexhaust.android.sensors.BleCscConnectionState
 import com.evexhaust.android.service.ServiceLifecycleState
 import com.evexhaust.android.service.StartGateResult
 import com.evexhaust.android.session.AudioControlSettings
@@ -36,6 +41,8 @@ private data class LocalUiFlags(
     val gpsPermissionDenied: Boolean = false,
     val gpsPermissionGranted: Boolean = false,
     val notificationPermissionDenied: Boolean = false,
+    val blePermissionGranted: Boolean = false,
+    val blePermissionDenied: Boolean = false,
     val samsungGuideExpanded: Boolean = true,
     val simulatorPanelExpanded: Boolean = true,
 )
@@ -123,7 +130,9 @@ class EvExhaustViewModel(
         coreRuntime,
         latestPreferences,
         localFlags,
-    ) { runtime, prefs, flags ->
+        container.bleScannedDevices,
+        container.bleConnectionState,
+    ) { runtime, prefs, flags, candidates, connection ->
         RiderDashboardUiState(
             selectedMode = flags.selectedMode,
             telemetry = runtime.telemetry,
@@ -134,6 +143,10 @@ class EvExhaustViewModel(
             gpsPermissionDenied = flags.gpsPermissionDenied,
             gpsPermissionGranted = flags.gpsPermissionGranted,
             notificationPermissionDenied = flags.notificationPermissionDenied,
+            blePermissionGranted = flags.blePermissionGranted,
+            blePermissionDenied = flags.blePermissionDenied,
+            bleScanCandidates = candidates,
+            bleConnectionState = connection,
             allowPhoneSpeakerPreview = runtime.allowPhoneSpeakerPreview,
             audioOutputGateOpen = runtime.outputGateOpen,
             samsungGuideExpanded = flags.samsungGuideExpanded,
@@ -186,7 +199,9 @@ class EvExhaustViewModel(
         slowRuntime,
         latestPreferences,
         localFlags,
-    ) { runtime, prefs, flags ->
+        container.bleScannedDevices,
+        container.bleConnectionState,
+    ) { runtime, prefs, flags, candidates, connection ->
         RiderDashboardUiState(
             selectedMode = flags.selectedMode,
             telemetry = runtime.slowTelemetry.toSlowRideUiTelemetry(),
@@ -197,6 +212,10 @@ class EvExhaustViewModel(
             gpsPermissionDenied = flags.gpsPermissionDenied,
             gpsPermissionGranted = flags.gpsPermissionGranted,
             notificationPermissionDenied = flags.notificationPermissionDenied,
+            blePermissionGranted = flags.blePermissionGranted,
+            blePermissionDenied = flags.blePermissionDenied,
+            bleScanCandidates = candidates,
+            bleConnectionState = connection,
             allowPhoneSpeakerPreview = runtime.allowPhoneSpeakerPreview,
             audioOutputGateOpen = runtime.outputGateOpen,
             samsungGuideExpanded = flags.samsungGuideExpanded,
@@ -215,6 +234,8 @@ class EvExhaustViewModel(
             gpsPermissionDenied = localFlags.value.gpsPermissionDenied,
             gpsPermissionGranted = localFlags.value.gpsPermissionGranted,
             notificationPermissionDenied = localFlags.value.notificationPermissionDenied,
+            bleScanCandidates = container.bleScannedDevices.value,
+            bleConnectionState = container.bleConnectionState.value,
             allowPhoneSpeakerPreview = container.allowPhoneSpeakerPreview.value,
             audioOutputGateOpen = container.outputGateOpen.value,
             samsungGuideExpanded = localFlags.value.samsungGuideExpanded,
@@ -245,6 +266,16 @@ class EvExhaustViewModel(
     }
 
     fun onRefreshOutputDevices() { container.routingController.refreshAvailableOutputs() }
+
+    fun onBlePermissionUpdated(granted: Boolean, denied: Boolean = false) {
+        localFlags.update {
+            it.copy(
+                blePermissionGranted = granted,
+                blePermissionDenied = !granted && (denied || it.blePermissionDenied),
+            )
+        }
+        if (!granted) onStopBleScan()
+    }
 
     fun onToggleStartStop() {
         val current = uiState.value
@@ -366,6 +397,69 @@ class EvExhaustViewModel(
         viewModelScope.launch { container.preferencesRepository.setPeakSpeedKmh(speed) }
     }
 
+    fun onVirtualShiftEnabledChange(enabled: Boolean) {
+        updateAudioPreferences { copy(virtualShiftEnabled = enabled) }
+        viewModelScope.launch { container.preferencesRepository.setVirtualShiftEnabled(enabled) }
+    }
+
+    fun onIgnitionCeremonyEnabledChange(enabled: Boolean) {
+        updateAudioPreferences { copy(ignitionCeremonyEnabled = enabled) }
+        viewModelScope.launch { container.preferencesRepository.setIgnitionCeremonyEnabled(enabled) }
+    }
+
+    fun onSpeakerProfileChange(profile: SpeakerProfile) {
+        updateAudioPreferences { copy(speakerProfile = profile) }
+        viewModelScope.launch { container.preferencesRepository.setSpeakerProfile(profile) }
+    }
+
+    fun onBleCscEnabledChange(enabled: Boolean) {
+        if (!enabled) onStopBleScan()
+        updateAudioPreferences { copy(bleCscEnabled = enabled) }
+        viewModelScope.launch { container.preferencesRepository.setBleCscEnabled(enabled) }
+    }
+
+    fun onStartBleScan() {
+        if (!latestPreferences.value.bleCscEnabled || !localFlags.value.blePermissionGranted) return
+        // The adapter shares one state between discovery and the live ride's GATT connection.
+        when (container.bleConnectionState.value) {
+            is BleCscConnectionState.Connected, is BleCscConnectionState.Connecting,
+            BleCscConnectionState.Scanning -> return
+            else -> if (container.startBleCscScan() == BleCscActionResult.PermissionMissing) {
+                onBlePermissionUpdated(granted = false, denied = true)
+            }
+        }
+    }
+
+    fun onStopBleScan() {
+        if (container.bleCscAdapter.isScanning) container.stopBleCscScan()
+    }
+
+    fun onSelectBleDevice(address: String, name: String?) {
+        if (!localFlags.value.blePermissionGranted || !latestPreferences.value.bleCscEnabled) return
+        onStopBleScan()
+        // RideSessionCoordinator owns GATT and connects the saved sensor only in a GPS ride.
+        updateAudioPreferences { copy(bleCscDeviceAddress = address, bleCscDeviceName = name) }
+        viewModelScope.launch { container.preferencesRepository.setBleCscDevice(address, name) }
+    }
+
+    fun onDisconnectBleDevice() {
+        onStopBleScan()
+        updateAudioPreferences { copy(bleCscDeviceAddress = null, bleCscDeviceName = null) }
+        viewModelScope.launch { container.preferencesRepository.setBleCscDevice(null, null) }
+    }
+
+    fun onWheelCircumferenceMmChange(mm: Int) {
+        if (mm !in WheelCircumferencePreset.MIN_MM..WheelCircumferencePreset.MAX_MM) return
+        updateAudioPreferences { copy(wheelCircumferenceMm = mm) }
+        viewModelScope.launch { container.preferencesRepository.setWheelCircumferenceMm(mm) }
+    }
+
+    fun onHandlebarRemoteModeChange(mode: HandlebarRemoteMode) {
+        container.setHandlebarRemoteMode(mode)
+        latestPreferences.update { it.copy(handlebarRemoteMode = mode) }
+        viewModelScope.launch { container.preferencesRepository.setHandlebarRemoteMode(mode) }
+    }
+
     fun onToggleMute() = container.toggleUserMute()
 
     fun onRequestResume() { container.requestResume() }
@@ -403,6 +497,7 @@ class EvExhaustViewModel(
 
     private fun applyPreferencesToContainer(prefs: ExhaustPreferences) {
         container.updateAudioSettings(prefs.toAudioControlSettings())
+        container.setHandlebarRemoteMode(prefs.handlebarRemoteMode)
         container.setAllowUsbHeadsetAsExternal(prefs.allowUsbHeadsetAsExternal)
         val savedKey = prefs.preferredDeviceKey ?: return
         val matched = container.routingController.listExternalOutputDevices().firstOrNull { device ->
@@ -422,6 +517,14 @@ class EvExhaustViewModel(
             peakSpeedKmh = peakSpeedKmh,
             idleEngineSoundEnabled = idleEngineSoundEnabled,
             outputBoostMultiplier = outputBoostMultiplier,
+            virtualShiftEnabled = virtualShiftEnabled,
+            ignitionCeremonyEnabled = ignitionCeremonyEnabled,
+            speakerProfileEnabled = true,
+            chassisResonanceEnabled = true,
+            speakerProfile = speakerProfile,
+            bleCscEnabled = bleCscEnabled,
+            bleCscDeviceAddress = bleCscDeviceAddress,
+            wheelCircumferenceMm = wheelCircumferenceMm,
         )
 
     class Factory(

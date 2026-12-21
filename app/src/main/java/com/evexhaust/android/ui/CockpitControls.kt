@@ -1,9 +1,15 @@
 package com.evexhaust.android.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -17,12 +23,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -39,12 +49,45 @@ import com.evexhaust.android.R
 @Composable
 internal fun SettingsGear(onClick: () -> Unit) {
     val ink = MaterialTheme.colorScheme.onSurface
+    val accent = LocalCockpitExtendedColors.current.accent
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val bounce = spring<Float>(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.90f else 1f,
+        animationSpec = bounce,
+        label = "settingsGearScale",
+    )
+    val rotation by animateFloatAsState(
+        targetValue = if (isPressed) 24f else 0f,
+        animationSpec = bounce,
+        label = "settingsGearRotation",
+    )
+    val highlight by animateColorAsState(
+        targetValue = if (isPressed) accent else accent.copy(alpha = 0f),
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "settingsGearHighlight",
+    )
     IconButton(
-        onClick = onClick,
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        interactionSource = interactionSource,
         modifier = Modifier.size(48.dp).testTag(DashboardTestTags.SETTINGS_BUTTON)
-            .semantics { contentDescription = "설정" },
+            .semantics { contentDescription = "설정" }
+            .drawBehind {
+                val stroke = CockpitSpacing.hairline.toPx()
+                drawCircle(highlight, alpha = 0.14f)
+                drawCircle(highlight, radius = size.minDimension / 2 - stroke / 2, style = Stroke(stroke))
+            },
     ) {
-        Canvas(Modifier.size(26.dp)) {
+        Canvas(Modifier.size(26.dp).graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            rotationZ = rotation
+        }) {
             val u = size.width / 26f
             drawCircle(ink, 8.5f * u, style = Stroke(3f * u))
             drawCircle(ink, 3f * u, style = Stroke(2f * u))

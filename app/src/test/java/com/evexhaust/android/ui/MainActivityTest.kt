@@ -2,6 +2,7 @@ package com.evexhaust.android.ui
 
 import android.Manifest
 import android.app.Application
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioDeviceInfo
@@ -10,28 +11,41 @@ import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import com.avas.core.telemetry.HandlebarRemoteMode
+import com.avas.core.telemetry.SpeakerProfile
 import com.evexhaust.android.MainActivity
 import com.evexhaust.android.audio.FakeAudioSink
 import com.evexhaust.android.audio.createTestAudioDevice
 import com.evexhaust.android.bootstrap.EvExhaustAppContainer
 import com.evexhaust.android.bootstrap.EvExhaustApplication
 import com.evexhaust.android.bootstrap.EvExhaustContainerConfig
+import com.evexhaust.android.sensors.AndroidBleCscAdapter
+import com.evexhaust.android.sensors.BleCscDeviceCandidate
+import com.evexhaust.android.sensors.BleCscScanner
 import com.evexhaust.android.storage.ExhaustPreferencesRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +55,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -55,6 +70,7 @@ class MainActivityTest {
     private lateinit var app: Application
     private lateinit var dataStoreScope: CoroutineScope
     private lateinit var container: EvExhaustAppContainer
+    private val wheel = BleCscDeviceCandidate("AA:BB:CC:DD:EE:01", "Wheel", -51)
 
     @Before
     fun setUp() {
@@ -70,6 +86,20 @@ class MainActivityTest {
                 sinkFactory = { FakeAudioSink() },
                 tickDispatcher = Dispatchers.Unconfined,
                 preferencesRepository = repository,
+                bleCscAdapter = AndroidBleCscAdapter(app, scannerFactory = {
+                    object : BleCscScanner {
+                        override fun startScan(
+                            serviceUuid: UUID,
+                            onCandidate: (BleCscDeviceCandidate) -> Unit,
+                            onFailure: (Int) -> Unit,
+                        ): Boolean {
+                            onCandidate(wheel)
+                            return true
+                        }
+
+                        override fun stopScan() = Unit
+                    }
+                }),
             ),
         )
         EvExhaustApplication.installContainerForTesting(container)
@@ -80,6 +110,93 @@ class MainActivityTest {
         EvExhaustApplication.installContainerForTesting(null)
         container.close()
         dataStoreScope.cancel()
+    }
+
+    @Test
+    fun settingsPersistV2SoundSensorWheelAndRemoteAndApplyLive() {
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        shadowOf(app.getSystemService(BluetoothManager::class.java).adapter).setEnabled(true)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            with(DashboardTestTags) {
+                fun tap(tag: String) = composeRule.onNodeWithTag(tag).performScrollTo().performClick()
+                composeRule.onNodeWithTag(SETTINGS_BUTTON).performClick()
+                tap(VIRTUAL_SHIFT_SWITCH).assertIsOff()
+                tap(IGNITION_CEREMONY_SWITCH).assertIsOff()
+                tap(speakerProfileTag(SpeakerProfile.CAR_AUDIO)).assertIsSelected()
+                tap(SCOOTER_PANEL_TOGGLE)
+                tap(BLE_CSC_SWITCH).assertIsOn()
+                tap(BLE_SCAN_BUTTON)
+                composeRule.onNodeWithTag(BLE_CONNECTION_STATUS).assertTextContains("스캔 중")
+                tap(BLE_STOP_SCAN_BUTTON)
+                assertFalse(container.bleCscAdapter.isScanning)
+                tap(BLE_SCAN_BUTTON)
+                tap(bleCandidateTag(wheel.address))
+                composeRule.onNodeWithTag(BLE_SAVED_DEVICE).assertTextContains("Wheel")
+                assertFalse(container.bleCscAdapter.isScanning)
+                composeRule.onNodeWithTag(WHEEL_FIELD).performScrollTo().performTextReplacement("850")
+                tap(WHEEL_APPLY)
+                tap(handlebarRemoteTag(HandlebarRemoteMode.OFF)).assertIsSelected()
+                val saved = runBlocking { container.preferencesRepository.preferences.first() }
+                assertFalse(saved.virtualShiftEnabled)
+                assertFalse(saved.ignitionCeremonyEnabled)
+                assertEquals(SpeakerProfile.CAR_AUDIO, saved.speakerProfile)
+                assertTrue(saved.bleCscEnabled)
+                assertEquals(wheel.address, saved.bleCscDeviceAddress)
+                assertEquals(wheel.name, saved.bleCscDeviceName)
+                assertEquals(850, saved.wheelCircumferenceMm)
+                assertEquals(HandlebarRemoteMode.OFF, saved.handlebarRemoteMode)
+                assertEquals(HandlebarRemoteMode.OFF, container.handlebarRemoteMode.value)
+                val live = container.telemetry.value.audioSettings
+                assertTrue(live.speakerProfileEnabled && live.chassisResonanceEnabled)
+                assertFalse(live.virtualShiftEnabled)
+                assertFalse(live.ignitionCeremonyEnabled)
+                assertEquals(saved.speakerProfile, live.speakerProfile)
+                assertEquals(saved.bleCscDeviceAddress, live.bleCscDeviceAddress)
+                assertEquals(850, live.wheelCircumferenceMm)
+                tap(BLE_DISCONNECT_BUTTON)
+                composeRule.onNodeWithTag(BLE_SAVED_DEVICE).assertDoesNotExist()
+                assertNull(runBlocking { container.preferencesRepository.preferences.first() }.bleCscDeviceAddress)
+            }
+        }
+    }
+
+    @Test
+    fun nearbyDeviceDenialStaysInlineAndGrantOnResumeEnablesScan() {
+        verifyBleRequestAndDenial(listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT))
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun android11BleLauncherRequestsOnlyFineLocation() {
+        verifyBleRequestAndDenial(listOf(Manifest.permission.ACCESS_FINE_LOCATION))
+    }
+
+    private fun verifyBleRequestAndDenial(permissions: List<String>) {
+        shadowOf(app).denyPermissions(*permissions.toTypedArray())
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            with(DashboardTestTags) {
+                composeRule.onNodeWithTag(SETTINGS_BUTTON).performClick()
+                composeRule.onNodeWithTag(SCOOTER_PANEL_TOGGLE).performScrollTo().performClick()
+                composeRule.onNodeWithTag(BLE_CSC_SWITCH).performScrollTo().performClick()
+                composeRule.onNodeWithTag(BLE_PERMISSION_REQUEST_BUTTON).performScrollTo().performClick()
+                scenario.onActivity { activity ->
+                    val request = requireNotNull(shadowOf(activity).lastRequestedPermission)
+                    assertEquals(permissions, request.requestedPermissions.toList())
+                    assertTrue(activity.activityResultRegistry.dispatchResult(
+                        request.requestCode,
+                        permissions.associateWith { false },
+                    ))
+                }
+                composeRule.onNodeWithTag(BLE_PERMISSION_BANNER).performScrollTo().assertIsDisplayed()
+                    .assertTextContains("거부", substring = true)
+                composeRule.onNodeWithTag(BLE_SCAN_BUTTON).assertDoesNotExist()
+                scenario.moveToState(Lifecycle.State.STARTED)
+                shadowOf(app).grantPermissions(*permissions.toTypedArray())
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                composeRule.onNodeWithTag(BLE_PERMISSION_BANNER).assertDoesNotExist()
+                composeRule.onNodeWithTag(BLE_SCAN_BUTTON).performScrollTo().assertIsDisplayed()
+            }
+        }
     }
 
     @Test

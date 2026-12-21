@@ -51,6 +51,7 @@ fun EvExhaustDashboardScreen(
     modifier: Modifier = Modifier,
     showIntro: Boolean = false,
 ) {
+    LocalCockpitRecompositionObserver.current?.invoke("DashboardShell")
     var settings by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = settings) { settings = false }
     val carbonPainter = painterResource(id = R.drawable.cockpit_bg_carbon)
@@ -88,7 +89,7 @@ fun EvExhaustDashboardScreen(
                         TextButton(
                             onClick = { settings = false },
                             modifier = Modifier.testTag(DashboardTestTags.CLOSE_SETTINGS).heightIn(min = 48.dp),
-                        ) { Text("닫기") }
+                        ) { Text("닫기", style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap()) }
                     }
                     Column(
                         Modifier
@@ -98,6 +99,8 @@ fun EvExhaustDashboardScreen(
                     ) {
                         PeakSpeedSetting(state.preferences.peakSpeedKmh, actions.onPeakSpeedChange)
                         OutputBoostSettingCard(state.activeOutputBoostMultiplier, actions.onOutputBoostMultiplierChange)
+                        SoundEngineV2SettingsCard(state.toSoundEngineV2Slice(), actions)
+                        ScooterBleAndRemoteCard(state.toScooterConnectionSlice(), actions)
                         ModeAndSimulatorSection(state.toModeAndSimulatorSlice(), actions)
                         SecondaryAudioAndStyleCard(state.toPresetAndTuningSlice(), actions)
                         AudioRoutingSamsungCard(state.toAudioRoutingSlice(), actions)

@@ -4,11 +4,14 @@ import android.media.AudioDeviceInfo
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.avas.core.telemetry.ExhaustPreset
+import com.avas.core.telemetry.HandlebarRemoteMode
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MotionState
 import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
+import com.avas.core.telemetry.WheelCircumferencePreset
 import com.evexhaust.android.audio.AudioOutputDevice
 import com.evexhaust.android.audio.AudioRoutingState
 import com.evexhaust.android.audio.RouteBlockCause
@@ -16,6 +19,8 @@ import com.evexhaust.android.audio.RouteVerificationState
 import com.evexhaust.android.audio.SafetyAudioState
 import com.evexhaust.android.audio.SafetyMuteReason
 import com.evexhaust.android.audio.audioDeviceTypeDiagnosticName
+import com.evexhaust.android.sensors.BleCscConnectionState
+import com.evexhaust.android.sensors.BleCscDeviceCandidate
 import com.evexhaust.android.service.ServiceErrorReason
 import com.evexhaust.android.service.ServiceLifecycleState
 import com.evexhaust.android.session.RideMode
@@ -42,6 +47,10 @@ data class RiderDashboardUiState(
     val audioOutputGateOpen: Boolean? = null,
     val samsungGuideExpanded: Boolean = true,
     val simulatorPanelExpanded: Boolean = true,
+    val blePermissionGranted: Boolean = false,
+    val blePermissionDenied: Boolean = false,
+    val bleScanCandidates: List<BleCscDeviceCandidate> = emptyList(),
+    val bleConnectionState: BleCscConnectionState = BleCscConnectionState.Disconnected,
 ) {
     val isRunning: Boolean
         get() = telemetry.isRunning || serviceLifecycleState is ServiceLifecycleState.Running
@@ -154,6 +163,28 @@ data class PresetAndTuningSlice(
 )
 
 @Immutable
+data class SoundEngineV2Slice(
+    val virtualShiftEnabled: Boolean = true,
+    val ignitionCeremonyEnabled: Boolean = true,
+    val speakerProfile: SpeakerProfile = SpeakerProfile.COMPACT_EXTERNAL,
+)
+
+@Immutable
+data class ScooterConnectionSlice(
+    val bleCscEnabled: Boolean = false,
+    val bleCscDeviceAddress: String? = null,
+    val bleCscDeviceName: String? = null,
+    val wheelCircumferenceMm: Int = WheelCircumferencePreset.DEFAULT_MM,
+    val handlebarRemoteMode: HandlebarRemoteMode = HandlebarRemoteMode.PRESET_SWITCH,
+    val blePermissionGranted: Boolean = false,
+    val blePermissionDenied: Boolean = false,
+    val bleScanCandidates: List<BleCscDeviceCandidate> = emptyList(),
+    val bleConnectionState: BleCscConnectionState = BleCscConnectionState.Disconnected,
+) {
+    val isScanning: Boolean get() = bleConnectionState == BleCscConnectionState.Scanning
+}
+
+@Immutable
 data class ModeAndSimulatorSlice(
     val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
     val selectedMode: RideMode = RideMode.GPS_RIDE,
@@ -220,6 +251,24 @@ fun RiderDashboardUiState.toPresetAndTuningSlice(): PresetAndTuningSlice = Prese
     isUserMuted = telemetry.isUserMuted,
 )
 
+fun RiderDashboardUiState.toSoundEngineV2Slice() = SoundEngineV2Slice(
+    virtualShiftEnabled = preferences.virtualShiftEnabled,
+    ignitionCeremonyEnabled = preferences.ignitionCeremonyEnabled,
+    speakerProfile = preferences.speakerProfile,
+)
+
+fun RiderDashboardUiState.toScooterConnectionSlice() = ScooterConnectionSlice(
+    bleCscEnabled = preferences.bleCscEnabled,
+    bleCscDeviceAddress = preferences.bleCscDeviceAddress,
+    bleCscDeviceName = preferences.bleCscDeviceName,
+    wheelCircumferenceMm = preferences.wheelCircumferenceMm,
+    handlebarRemoteMode = preferences.handlebarRemoteMode,
+    blePermissionGranted = blePermissionGranted,
+    blePermissionDenied = blePermissionDenied,
+    bleScanCandidates = bleScanCandidates,
+    bleConnectionState = bleConnectionState,
+)
+
 fun RiderDashboardUiState.toModeAndSimulatorSlice(): ModeAndSimulatorSlice = ModeAndSimulatorSlice(
     peakSpeedKmh = preferences.peakSpeedKmh,
     selectedMode = selectedMode,
@@ -271,6 +320,17 @@ data class DashboardActions(
     val onToggleSimulatorPanel: () -> Unit = {},
     val onToggleIdleEngineSound: (Boolean) -> Unit = {},
     val onOutputBoostMultiplierChange: (Float) -> Unit = {},
+    val onVirtualShiftEnabledChange: (Boolean) -> Unit = {},
+    val onIgnitionCeremonyEnabledChange: (Boolean) -> Unit = {},
+    val onSpeakerProfileChange: (SpeakerProfile) -> Unit = {},
+    val onBleCscEnabledChange: (Boolean) -> Unit = {},
+    val onRequestBlePermission: () -> Unit = {},
+    val onStartBleScan: () -> Unit = {},
+    val onStopBleScan: () -> Unit = {},
+    val onSelectBleDevice: (address: String, name: String?) -> Unit = { _, _ -> },
+    val onDisconnectBleDevice: () -> Unit = {},
+    val onWheelCircumferenceMmChange: (Int) -> Unit = {},
+    val onHandlebarRemoteModeChange: (HandlebarRemoteMode) -> Unit = {},
 )
 
 object DashboardTestTags {
@@ -329,6 +389,24 @@ object DashboardTestTags {
     const val OUTPUT_BOOST_CARD = "output_boost_card"
     const val OUTPUT_BOOST_VALUE_TEXT = "output_boost_value_text"
     const val OUTPUT_BOOST_SLIDER = "output_boost_slider"
+    const val SOUND_ENGINE_V2_CARD = "sound_engine_v2_card"
+    const val VIRTUAL_SHIFT_SWITCH = "virtual_shift_switch"
+    const val IGNITION_CEREMONY_SWITCH = "ignition_ceremony_switch"
+    const val SPEAKER_PROFILE_SELECTOR = "speaker_profile_selector"
+    const val SCOOTER_CONNECTION_CARD = "scooter_connection_card"
+    const val SCOOTER_PANEL_TOGGLE = "scooter_panel_toggle"
+    const val BLE_CSC_SWITCH = "ble_csc_switch"
+    const val BLE_PERMISSION_BANNER = "ble_permission_banner"
+    const val BLE_PERMISSION_REQUEST_BUTTON = "ble_permission_request_button"
+    const val BLE_CONNECTION_STATUS = "ble_connection_status"
+    const val BLE_SCAN_BUTTON = "ble_scan_button"
+    const val BLE_STOP_SCAN_BUTTON = "ble_stop_scan_button"
+    const val BLE_SAVED_DEVICE = "ble_saved_device"
+    const val BLE_DISCONNECT_BUTTON = "ble_disconnect_button"
+    const val WHEEL_FIELD = "wheel_circumference_mm"
+    const val WHEEL_ERROR = "wheel_error"
+    const val WHEEL_APPLY = "wheel_apply"
+    const val HANDLEBAR_REMOTE_SELECTOR = "handlebar_remote_selector"
     const val THROTTLE_VERTICAL_METER = "throttle_vertical_meter"
     const val AUDIO_OUTPUT_VERTICAL_METER = "audio_output_vertical_meter"
     const val VOLUME_MUTE_ROW = "volume_mute_row"
@@ -345,6 +423,10 @@ object DashboardTestTags {
     fun outputDeviceChipTag(deviceId: Int): String = "output_device_$deviceId"
     fun accentSwatchTag(preset: CockpitAccentPreset): String = "accent_swatch_${preset.name}"
     fun outputBoostPresetTag(multiplierInt: Int): String = "output_boost_${multiplierInt}x"
+    fun speakerProfileTag(profile: SpeakerProfile) = "speaker_profile_${profile.name}"
+    fun bleCandidateTag(address: String) = "ble_candidate_$address"
+    fun wheelPresetTag(preset: WheelCircumferencePreset) = "wheel_preset_${preset.name}"
+    fun handlebarRemoteTag(mode: HandlebarRemoteMode) = "handlebar_remote_${mode.name}"
 }
 
 fun MotionState.toKoreanLabel(): String = when (this) {
