@@ -1,5 +1,6 @@
 package com.avas.core.fusion
 
+import com.avas.core.telemetry.GpsImuFusionConfig
 import com.avas.core.telemetry.MonotonicClock
 import com.avas.core.telemetry.RawGpsFix
 import com.avas.core.telemetry.RawImuSample
@@ -12,11 +13,13 @@ import kotlin.math.min
 
 class GpsImuFusionSource(
     private val clock: MonotonicClock,
+    private val config: GpsImuFusionConfig = GpsImuFusionConfig.LEGACY,
 ) : SpeedSource {
 
     override val kind: SpeedSourceKind = SpeedSourceKind.GPS_IMU
 
     private val takeoffTracker = ImuTakeoffTracker()
+    private var kalman = if (config.kalmanFusionEnabled) KalmanSpeedFusionEngine(config) else null
     private var listener: SpeedSampleListener? = null
     private var isRunning: Boolean = false
 
@@ -49,6 +52,7 @@ class GpsImuFusionSource(
 
     override fun reset() {
         takeoffTracker.reset()
+        if (config.kalmanFusionEnabled) kalman = KalmanSpeedFusionEngine(config)
         lastAcceptedGpsNanos = null
         lastAcceptedGpsSpeedMps = 0f
         hasPendingAccelJump = false
@@ -71,6 +75,15 @@ class GpsImuFusionSource(
         val dtSec = if (prevNanos != null) nanosToSeconds(fix.timestampNanos - prevNanos) else null
         if (dtSec != null && shouldRejectAccelJump(fix.speedMps, dtSec)) {
             return false
+        }
+
+        kalman?.let { engine ->
+            engine.onGpsFix(fix, clock.nowNanos())
+            lastAcceptedGpsNanos = fix.timestampNanos
+            lastAcceptedGpsSpeedMps = fix.speedMps
+            lastGpsQuality = computeGpsQuality(fix)
+            takeoffTracker.onGpsConfirmed(fix.speedMps >= GPS_CONFIRM_SPEED_MPS)
+            return true
         }
 
         val vMeasured = applyStationaryDeadband(fix)
@@ -103,6 +116,13 @@ class GpsImuFusionSource(
     }
 
     fun onImuSample(sample: RawImuSample) {
+        kalman?.let { engine ->
+            engine.onImuSample(sample)
+            if (!engine.predicting) {
+                takeoffTracker.onImuSample(sample, lastAcceptedGpsSpeedMps >= GPS_CONFIRM_SPEED_MPS)
+            }
+            return
+        }
         takeoffTracker.onImuSample(sample, vGpsFilteredMps >= GPS_CONFIRM_SPEED_MPS)
     }
 
@@ -117,6 +137,12 @@ class GpsImuFusionSource(
         }
         if (prevTick == null || nowNanos >= prevTick) {
             lastTickNanos = nowNanos
+        }
+
+        kalman?.let { engine ->
+            val sample = tickKalman(engine, nowNanos, dtSec)
+            if (isRunning) listener?.onSpeedSample(sample)
+            return sample
         }
 
         val gpsAgeSec = lastAcceptedGpsNanos?.let { max(0f, nanosToSeconds(nowNanos - it)) }
@@ -164,13 +190,37 @@ class GpsImuFusionSource(
         return sample
     }
 
+    private fun tickKalman(engine: KalmanSpeedFusionEngine, now: Long, dt: Float): SpeedSample {
+        engine.advanceTime(now, dt)
+        val confirmed = lastAcceptedGpsSpeedMps >= GPS_CONFIRM_SPEED_MPS
+        takeoffTracker.advanceTime(dt, confirmed || engine.predicting, engine.isStale)
+        val speed = engine.estimatedSpeedMps
+        val takeoff = !engine.isStale && !engine.predicting && takeoffTracker.isTakeoffActive(speed)
+        val confidence = when {
+            engine.isStale -> 0f
+            engine.isCoasting -> MIN_GPS_QUALITY
+            lastAcceptedGpsNanos != null -> lastGpsQuality
+            takeoff -> IMU_ONLY_CONFIDENCE
+            else -> 0f
+        }
+        return SpeedSample(
+            timestampNanos = now,
+            speedMps = if (takeoff) max(speed, takeoffTracker.boostMps) else speed,
+            accelMps2 = engine.accelerationMps2,
+            confidence = confidence,
+            isTakeoffActive = takeoff,
+            isStale = engine.isStale,
+            sourceKind = kind,
+        )
+    }
+
     private fun isValidFix(fix: RawGpsFix): Boolean {
-        if (!fix.hasSpeed) return false
+        if (!fix.hasSpeed || (kalman != null && fix.timestampNanos < 0L)) return false
         if (!fix.speedMps.isFinite() || fix.speedMps !in MIN_GPS_SPEED_MPS..MAX_GPS_SPEED_MPS) return false
         if (!fix.horizontalAccuracyM.isFinite() || fix.horizontalAccuracyM !in MIN_HORIZ_ACC_M..MAX_HORIZ_ACC_M) {
             return false
         }
-        if (fix.hasSpeedAccuracy) {
+        if (kalman == null && fix.hasSpeedAccuracy) {
             if (!fix.speedAccuracyMps.isFinite() || fix.speedAccuracyMps !in 0f..MAX_SPEED_ACC_MPS) {
                 return false
             }
@@ -208,7 +258,7 @@ class GpsImuFusionSource(
     }
 
     private fun computeGpsQuality(fix: RawGpsFix): Float =
-        if (fix.hasSpeedAccuracy) {
+        if (fix.hasSpeedAccuracy && fix.speedAccuracyMps.isFinite()) {
             (1f - (fix.speedAccuracyMps - 0.5f) / 4.5f).coerceIn(MIN_GPS_QUALITY, 1.0f)
         } else {
             DEFAULT_GPS_QUALITY
