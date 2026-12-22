@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +38,20 @@ import com.evexhaust.android.R
 private val PeakInk = Color(0xFFFFBD23)
 private val LimitInk = Color(0xFFF4F8FF)
 private val SteelEdge = Color(0xFF718B9A)
+internal data class HudRowMetrics(
+    val compact: Boolean,
+    val gap: Dp,
+    val launchWidth: Dp,
+    val phoneWidth: Dp,
+    val phoneInset: Dp,
+    val keySpacing: Dp,
+    val switchWidth: Dp,
+    val switchHeight: Dp,
+    val lampSize: Dp,
+) {
+    val keyReserve: Dp = launchWidth + phoneWidth + gap * 3
+}
+
 internal object HudTokens {
     val cut = CutCornerShape(CockpitSpacing.sm)
     val gap = CockpitSpacing.md
@@ -53,13 +67,22 @@ internal object HudTokens {
     val lampGap = 2.dp
     val switchWidth = 26.dp
     val switchHeight = CockpitSpacing.lg
+    val compactGap = CockpitSpacing.sm
+    val compactLaunchWidth = 56.dp
+    val compactPhoneWidth = 96.dp
+    val compactPhoneInset = 5.dp
+    val compactKeySpacing = CockpitSpacing.xs
+    val compactSwitchWidth = 22.dp
+    val compactSwitchHeight = 14.dp
+    val compactLampSize = 10.dp
+    val minCompactPlateWidth = 65.dp
+    val minWidePlateWidth = 84.dp
     val focusStroke = 2.dp
     val highlightHalfWidth = 11.dp
     val plateHeight = 40.dp
     val stackedHeight = 30.dp
     val shortHeight = 26.dp
     val narrowPlateWidth = 90.dp
-    val plateLabelWidth = narrowPlateWidth - lampSize - lampGap - CockpitSpacing.sm
     val shortWidth = 86.dp
     val maxInlineWidth = 96.dp
     val gpsNarrowInset = 18.5.dp
@@ -70,10 +93,38 @@ internal object HudTokens {
     val stackedBand = stackedMin + MainInstruments.blockGap
     val shortMin = stackedMin - MainInstruments.blockGap
     val shortWindow = 540.dp
-    val keySize = TextAutoSize.StepBased(11.sp, 14.sp)
-    val plateSize = TextAutoSize.StepBased(11.sp, 15.sp)
+    val keySize = TextAutoSize.StepBased(8.sp, 14.sp)
+    val plateSize = TextAutoSize.StepBased(8.sp, 15.sp)
 
-    fun stack(width: Dp, fontScale: Float) = width < keyReserve + 84.dp * 2 || fontScale > 1.1f
+    val wideMetrics = HudRowMetrics(
+        compact = false,
+        gap = gap,
+        launchWidth = launchWidth,
+        phoneWidth = phoneWidth,
+        phoneInset = phoneInset,
+        keySpacing = keySpacing,
+        switchWidth = switchWidth,
+        switchHeight = switchHeight,
+        lampSize = lampSize,
+    )
+
+    val compactMetrics = HudRowMetrics(
+        compact = true,
+        gap = compactGap,
+        launchWidth = compactLaunchWidth,
+        phoneWidth = compactPhoneWidth,
+        phoneInset = compactPhoneInset,
+        keySpacing = compactKeySpacing,
+        switchWidth = compactSwitchWidth,
+        switchHeight = compactSwitchHeight,
+        lampSize = compactLampSize,
+    )
+
+    fun inlineMetrics(width: Dp): HudRowMetrics =
+        if (width >= wideMetrics.keyReserve + minWidePlateWidth * 2) wideMetrics else compactMetrics
+
+    fun stack(width: Dp) =
+        width < compactMetrics.keyReserve + minCompactPlateWidth * 2
 
     @Composable
     fun label() = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap()
@@ -100,24 +151,28 @@ internal fun HudFace(ink: Color, modifier: Modifier, content: @Composable () -> 
 }
 
 @Composable
-internal fun HudLamp(ink: Color) {
-    Spacer(Modifier.size(HudTokens.lampSize).drawBehind { lamp(center, ink) })
+internal fun HudLamp(ink: Color, size: Dp = HudTokens.lampSize) {
+    Spacer(Modifier.size(size).drawBehind { lamp(center, ink, size) })
 }
 
 @Composable
-internal fun GaugePlate(peak: Int?, modifier: Modifier) {
+internal fun GaugePlate(
+    peak: Int?,
+    modifier: Modifier,
+    lampSize: Dp = HudTokens.lampSize,
+) {
     val ink = if (peak == null) LimitInk else PeakInk
     val text = if (peak == null) "${SoundPeak.CAP_KMH} 상한" else "$peak 피크"
     HudFace(ink, modifier.testTag(if (peak == null) "hud_limit" else "hud_peak")) {
         Row(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().padding(horizontal = CockpitSpacing.xs),
             horizontalArrangement = Arrangement.spacedBy(HudTokens.lampGap, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HudLamp(ink)
+            HudLamp(ink, lampSize)
             Text(
                 text, color = ink, maxLines = 1, softWrap = false,
-                modifier = Modifier.widthIn(max = HudTokens.plateLabelWidth),
+                modifier = Modifier.weight(1f, fill = false),
                 style = HudTokens.label().withTabularNumerals(),
                 autoSize = HudTokens.plateSize,
             )
@@ -137,10 +192,10 @@ private fun peakContactDegrees(peakSpeedKmh: Int, simulator: Boolean): Float {
     return GAUGE_START_ANGLE + GAUGE_SWEEP_ANGLE * progress
 }
 
-private fun DrawScope.lamp(point: Offset, ink: Color) {
-    val glow = CockpitSpacing.sm.toPx()
+private fun DrawScope.lamp(point: Offset, ink: Color, lampSize: Dp = HudTokens.lampSize) {
+    val glow = (lampSize * (2f / 3f)).toPx()
     drawCircle(Brush.radialGradient(listOf(ink, Color.Transparent), point, glow), glow, point, alpha = 0.65f)
-    drawCircle(ink, HudTokens.lampSize.toPx() / 4, point)
+    drawCircle(ink, lampSize.toPx() / 4, point)
 }
 
 @Composable
@@ -155,7 +210,7 @@ internal fun GaugeTraces(hud: GaugeHud, peak: Int, simulator: Boolean) {
         val peakUnit = radialUnit(peakAngle)
         val limitUnit = radialUnit(limitAngle)
         val peakLamp = origin + peakUnit * (radius * 0.917f)
-        val bypassHint = hud.stacked && hud.diameter >= 220.dp
+        val bypassHint = simulator && hud.diameter in 220.dp..260.dp
         val limitRatio = when {
             bypassHint -> 0.853f
             hud.stacked -> 0.98f

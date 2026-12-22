@@ -81,7 +81,8 @@ fun TelemetryHeroCard(
         ) {
             // The meter rails can use the horizontal screen padding; the dial stays square.
             val span = maxWidth + meterGutter * 2
-            val narrow = HudTokens.stack(maxWidth, LocalDensity.current.fontScale)
+            val metrics = HudTokens.inlineMetrics(maxWidth)
+            val narrow = HudTokens.stack(maxWidth)
             val fullWidth = span >= 400.dp
             val gpsMargin = if (simulator == null && fullWidth) HudTokens.gpsWideMargin else 0.dp
             val stacked = simulator != null && narrow
@@ -90,19 +91,12 @@ fun TelemetryHeroCard(
                 simulator == null -> if (fullWidth) HudTokens.maxInlineWidth else HudTokens.narrowPlateWidth
                 shortStack -> minOf(HudTokens.shortWidth, (maxWidth - HudTokens.phoneWidth - HudTokens.gap) / 2)
                 narrow -> HudTokens.narrowPlateWidth
-                else -> minOf(HudTokens.maxInlineWidth, (maxWidth - HudTokens.keyReserve) / 2)
+                else -> minOf(HudTokens.maxInlineWidth, (maxWidth - metrics.keyReserve) / 2)
             }
             val plateHeight = when {
                 shortStack -> HudTokens.shortHeight
                 stacked -> HudTokens.stackedHeight
                 else -> HudTokens.plateHeight
-            }
-            val plateBottom = when {
-                shortStack -> CockpitSpacing.controlTargetMin + MainInstruments.blockGap
-                stacked -> CockpitSpacing.controlTargetMin + HudTokens.gap
-                simulator != null -> (CockpitSpacing.controlTargetMin - plateHeight) / 2
-                fullWidth -> HudTokens.gpsWideInset
-                else -> HudTokens.gpsNarrowInset
             }
             val reserve = if (stacked) HudTokens.stackedBand else MainInstruments.chipBand
             val dialBudget = maxHeight - if (narrow) HudTokens.stackedBand else reserve
@@ -113,6 +107,19 @@ fun TelemetryHeroCard(
                 (maxHeight - reserve - diameter).coerceIn(0.dp, 11.dp)
             } else 0.dp
             val bottom = minOf(reserve, maxHeight - diameter).coerceAtLeast(0.dp)
+            val dialBottom = (maxHeight - bottom + dialBias) / 2 + diameter / 2
+            val inlinePlateBottom = (CockpitSpacing.controlTargetMin - plateHeight) / 2
+            val plateBottom = when {
+                shortStack -> CockpitSpacing.controlTargetMin + MainInstruments.blockGap
+                stacked -> CockpitSpacing.controlTargetMin + HudTokens.gap
+                simulator != null -> inlinePlateBottom
+                fullWidth -> HudTokens.gpsWideInset
+                else -> minOf(
+                    HudTokens.gpsNarrowInset,
+                    (maxHeight - dialBottom - plateHeight - HudTokens.traceGap - HudTokens.traceKnee)
+                        .coerceAtLeast(inlinePlateBottom),
+                )
+            }
             val plateTop = maxHeight - plateBottom - plateHeight
             val hud = GaugeHud(
                 diameter, (maxWidth - plateWidth) / 2 - gpsMargin,
@@ -125,14 +132,20 @@ fun TelemetryHeroCard(
                 )
                 GaugeCallouts(diameter)
             }
+            val plateLamp = if (simulator != null && !stacked) metrics.lampSize else HudTokens.lampSize
             val plate = Modifier.padding(start = gpsMargin, end = gpsMargin, bottom = plateBottom).size(plateWidth, plateHeight)
-            GaugePlate(slice.peakSpeedKmh, Modifier.align(Alignment.BottomStart).then(plate))
+            GaugePlate(slice.peakSpeedKmh, Modifier.align(Alignment.BottomStart).then(plate), plateLamp)
             if (simulator != null) {
                 Box(Modifier.align(Alignment.BottomCenter)) {
-                    SimulatorChips(simulator.allowPhoneSpeakerPreview, slice.motionState == MotionState.TAKEOFF_ANTICIPATION, actions)
+                    SimulatorChips(
+                        simulator.allowPhoneSpeakerPreview,
+                        slice.motionState == MotionState.TAKEOFF_ANTICIPATION,
+                        actions,
+                        if (stacked) HudTokens.wideMetrics else metrics,
+                    )
                 }
             }
-            GaugePlate(null, Modifier.align(Alignment.BottomEnd).then(plate))
+            GaugePlate(null, Modifier.align(Alignment.BottomEnd).then(plate), plateLamp)
         }
         controls()
     }

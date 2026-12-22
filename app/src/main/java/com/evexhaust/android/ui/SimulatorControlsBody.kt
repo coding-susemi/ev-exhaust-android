@@ -139,7 +139,12 @@ internal fun SimulatorRing(target: Float, onSpeedChange: (Float) -> Unit, modifi
 }
 
 @Composable
-internal fun SimulatorChips(preview: Boolean, takingOff: Boolean, actions: DashboardActions) {
+internal fun SimulatorChips(
+    preview: Boolean,
+    takingOff: Boolean,
+    actions: DashboardActions,
+    metrics: HudRowMetrics = HudTokens.wideMetrics,
+) {
     val colors = MaterialTheme.colorScheme
     val label = HudTokens.label()
     val launchSource = remember { MutableInteractionSource() }
@@ -152,38 +157,38 @@ internal fun SimulatorChips(preview: Boolean, takingOff: Boolean, actions: Dashb
     var phoneFocus by remember { mutableStateOf(false) }
     fun key(focused: Boolean) = Modifier.height(CockpitSpacing.controlTargetMin)
         .clip(HudTokens.cut).then(if (focused) Modifier.border(HudTokens.focusStroke, Color.White, HudTokens.cut) else Modifier)
-    Row(horizontalArrangement = Arrangement.spacedBy(HudTokens.gap)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
         HudFace(
             launchInk,
-            key(launchFocus).width(HudTokens.launchWidth).testTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON)
+            key(launchFocus).width(metrics.launchWidth).testTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON)
                 .onFocusChanged { launchFocus = it.isFocused }
                 .semantics {
                     contentDescription = "출발 펀치"
                     stateDescription = if (takingOff) "출발 중" else "대기"
                 }.clickable(launchSource, LocalIndication.current, role = Role.Button, onClick = actions.onSimulatorTakeoffPulse),
         ) {
-            Row(Modifier.padding(horizontal = HudTokens.keySpacing), verticalAlignment = Alignment.CenterVertically) {
-                HudLamp(launchInk)
-                Text("출발", style = label, color = colors.primary, maxLines = 1, softWrap = false,
+            Row(Modifier.padding(horizontal = metrics.keySpacing), verticalAlignment = Alignment.CenterVertically) {
+                HudLamp(launchInk, metrics.lampSize)
+                Text("출발", Modifier.weight(1f, fill = false), style = label, color = colors.primary, maxLines = 1, softWrap = false,
                     autoSize = HudTokens.keySize)
             }
         }
         HudFace(
             routeInk,
-            key(phoneFocus).width(HudTokens.phoneWidth).testTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH)
+            key(phoneFocus).width(metrics.phoneWidth).testTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH)
                 .onFocusChanged { phoneFocus = it.isFocused }
                 .semantics { contentDescription = "폰 스피커로 실내 미리듣기" }
                 .toggleable(preview, phoneSource, LocalIndication.current, role = Role.Switch, onValueChange = actions.onTogglePhoneSpeakerPreview),
         ) {
-            Row(Modifier.padding(horizontal = HudTokens.phoneInset), Arrangement.spacedBy(HudTokens.keySpacing), Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = metrics.phoneInset), Arrangement.spacedBy(metrics.keySpacing), Alignment.CenterVertically) {
                 Text("폰 출력", Modifier.weight(1f), style = label, color = CockpitColors.TextPrimary,
                     textAlign = TextAlign.Center, maxLines = 1, softWrap = false, autoSize = HudTokens.keySize)
                 Box(
-                    Modifier.size(HudTokens.switchWidth, HudTokens.switchHeight).background(CockpitColors.Background, CockpitShapes.control)
+                    Modifier.size(metrics.switchWidth, metrics.switchHeight).background(CockpitColors.Background, CockpitShapes.control)
                         .border(CockpitSpacing.hairline, routeInk, CockpitShapes.control).padding(horizontal = HudTokens.lampGap),
                     contentAlignment = if (preview) Alignment.CenterEnd else Alignment.CenterStart,
                 ) {
-                    HudLamp(routeInk)
+                    HudLamp(routeInk, metrics.lampSize)
                 }
             }
         }

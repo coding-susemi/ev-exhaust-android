@@ -90,6 +90,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
@@ -102,6 +103,10 @@ class R05DashboardTest {
 
     private var captureDirectory = File(CAPTURE_OUTPUT_DIR)
     private lateinit var measurer: TextMeasurer
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xhdpi")
+    fun cockpitLabelsFit360At100() = checkLabelFit(360, 800, 1f)
 
     @Test
     @Config(qualifiers = "w360dp-h800dp-xhdpi")
@@ -119,9 +124,135 @@ class R05DashboardTest {
     @Config(qualifiers = "w412dp-h915dp-xhdpi")
     fun cockpitLabelsFit412At130() = checkLabelFit(412, 915, 1.3f)
 
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xhdpi")
+    fun simHudInlineRow360At100() = verifySimHudInlineRow(360, 800, 1f)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xhdpi")
+    fun simHudInlineRow360At130() = verifySimHudInlineRow(360, 800, 1.3f)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xhdpi")
+    fun simHudInlineRow360At150() = verifySimHudInlineRow(360, 800, 1.5f)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun simHudInlineRow412At100() = verifySimHudInlineRow(412, 915, 1f)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun simHudInlineRow412At130() = verifySimHudInlineRow(412, 915, 1.3f)
+
+    private fun verifySimHudInlineRow(widthDp: Int, heightDp: Int, scale: Float) {
+        RuntimeEnvironment.setFontScale(scale)
+        val harness = mountDashboard(matchedGpsState(), scale)
+        val gpsRows = captureMainControlRowBoundsPx()
+        val gpsDial = composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
+
+        harness.state = matchedSimulationState()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Four main control rows must stay fixed Y px on GPS -> SIM at ${widthDp}dp ${scale}x",
+            gpsRows,
+            captureMainControlRowBoundsPx(),
+        )
+        val simDial = composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).fetchSemanticsNode().boundsInRoot
+        assertEquals("Dial width must stay unchanged between GPS and SIM", gpsDial.width, simDial.width, 0.5f)
+        if (widthDp == 360) {
+            assertEquals("Dial vertical center must stay fixed on 360dp GPS -> SIM", gpsDial.center.y, simDial.center.y, 0.5f)
+        }
+        assertSimHudInlineGeometry(widthDp, heightDp, scale)
+    }
+
+    private fun assertSimHudInlineGeometry(
+        widthDp: Int,
+        heightDp: Int,
+        scale: Float,
+        report: StringBuilder? = null,
+    ) {
+        val peakNode = composeRule.onNodeWithTag("hud_peak").assertIsDisplayed()
+        val launchNode = composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertIsDisplayed()
+        val phoneNode = composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertIsDisplayed()
+        val limitNode = composeRule.onNodeWithTag("hud_limit").assertIsDisplayed()
+
+        val peak = peakNode.getUnclippedBoundsInRoot()
+        val launch = launchNode.getUnclippedBoundsInRoot()
+        val phone = phoneNode.getUnclippedBoundsInRoot()
+        val limit = limitNode.getUnclippedBoundsInRoot()
+
+        val peakCenterY = (peak.top + peak.bottom) / 2
+        val launchCenterY = (launch.top + launch.bottom) / 2
+        val phoneCenterY = (phone.top + phone.bottom) / 2
+        val limitCenterY = (limit.top + limit.bottom) / 2
+
+        val gapPeakLaunch = launch.left - peak.right
+        val gapLaunchPhone = phone.left - launch.right
+        val gapPhoneLimit = limit.left - phone.right
+
+        report?.appendLine(
+            "SIM-HUD ${widthDp}x${heightDp}@${scale}x " +
+                "peak=[${peak.left.value},${peak.right.value},cy=${peakCenterY.value},h=${peak.height.value}] " +
+                "launch=[${launch.left.value},${launch.right.value},cy=${launchCenterY.value},h=${launch.height.value}] " +
+                "phone=[${phone.left.value},${phone.right.value},cy=${phoneCenterY.value},h=${phone.height.value}] " +
+                "limit=[${limit.left.value},${limit.right.value},cy=${limitCenterY.value},h=${limit.height.value}] " +
+                "gaps=[${gapPeakLaunch.value},${gapLaunchPhone.value},${gapPhoneLimit.value}]",
+        )
+
+        assertTrue("peak and launch must share one horizontal row: $peak vs $launch", abs(peakCenterY.value - launchCenterY.value) <= 0.5f)
+        assertTrue("launch and phone must share one horizontal row: $launch vs $phone", abs(launchCenterY.value - phoneCenterY.value) <= 0.5f)
+        assertTrue("phone and limit must share one horizontal row: $phone vs $limit", abs(phoneCenterY.value - limitCenterY.value) <= 0.5f)
+        assertTrue("peak and launch vertical spans must overlap", peak.top < launch.bottom && launch.top < peak.bottom)
+        assertTrue("limit and phone vertical spans must overlap", limit.top < phone.bottom && phone.top < limit.bottom)
+
+        val expectedGap = if (widthDp >= 412) 12.dp else 8.dp
+        assertEquals(16.dp, peak.left)
+        assertEquals(widthDp.dp - 16.dp, limit.right)
+        assertTrue("peak.right ($peak) + $expectedGap <= launch.left ($launch)", peak.right + expectedGap <= launch.left)
+        assertTrue("launch.right ($launch) + $expectedGap <= phone.left ($phone)", launch.right + expectedGap <= phone.left)
+        assertTrue("phone.right ($phone) + $expectedGap <= limit.left ($limit)", phone.right + expectedGap <= limit.left)
+        assertTrue("button gap must be >= 8dp, got $gapLaunchPhone", gapLaunchPhone >= 8.dp)
+
+        assertTrue("launch touch target >= 48x48dp, got $launch", launch.height >= 48.dp && launch.width >= 48.dp)
+        assertTrue("phone touch target height >= 48dp, got $phone", phone.height >= 48.dp && phone.width >= 94.dp)
+
+        val chipsCenterX = (launch.left + phone.right) / 2
+        assertTrue(
+            "SIM buttons must stay centered in ${widthDp}dp viewport: center=$chipsCenterX",
+            abs(chipsCenterX.value - widthDp / 2f) <= 0.5f,
+        )
+        assertTrue(
+            "Left and right plate-to-button gaps must be symmetric: $gapPeakLaunch vs $gapPhoneLimit",
+            abs(gapPeakLaunch.value - gapPhoneLimit.value) <= 0.5f,
+        )
+
+        val hint = composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STOP_HINT_PILL, useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Stop hint $hint must clear inline HUD row",
+            hint.bottom + 10.dp <= minOf(peak.top, launch.top, phone.top, limit.top),
+        )
+        val rail = composeRule.onNodeWithTag("${DashboardTestTags.THROTTLE_VERTICAL_METER}_rail", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue("Plates $peak must clear throttle rail $rail", peak.top >= rail.bottom + 8.dp)
+
+        for (title in listOf("60 피크", "출발", "폰 출력", "80 상한", "중앙 터치 시 정지")) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText(title, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+            val text = layouts.single()
+            assertEquals("$title must remain single line", 1, text.lineCount)
+            assertFalse("$title must not overflow", text.hasVisualOverflow)
+            assertFalse("$title must not ellipsize", text.isLineEllipsized(0))
+            assertEquals("$title must show all characters", title.length, text.getLineEnd(0, visibleEnd = true))
+        }
+    }
+
     private fun checkLabelFit(width: Int, height: Int, scale: Float) {
         RuntimeEnvironment.setFontScale(scale)
-        captureDirectory = File("build/r06-v3-wrapfix-captures")
+        captureDirectory = File("build/r06-v3-inline-captures")
         val suffix = if (scale == 1f) "$width" else "$width-${(scale * 100).roundToInt()}"
         val harness = mountDashboard(matchedGpsState(), scale)
         val rows = captureMainControlRowBoundsPx()
@@ -174,7 +305,10 @@ class R05DashboardTest {
             if (screen == "Main-Stale") assertTrue("GPS 신호 끊김" in labels)
             if (screen == "Settings-Profile") assertTrue(labels.any { it.endsWith("헬멧·이어폰") })
             if (screen == "Main-ModeMenu") assertTrue(labels.containsAll(listOf("GPS", "SIM", "시뮬레이터")))
-            if (screen == "Main-Sim") assertTrue(labels.containsAll(listOf("폰 출력", "출발", "중앙 터치 시 정지")))
+            if (screen == "Main-Sim") {
+                assertTrue(labels.containsAll(listOf("폰 출력", "출발", "중앙 터치 시 정지")))
+                assertSimHudInlineGeometry(width, height, scale, report)
+            }
             if (screen == "Main-PresetMenu") assertTrue(labels.containsAll(ExhaustPreset.entries.map { it.toKoreanTitle() }))
             return frame
         }
@@ -876,8 +1010,8 @@ class R05DashboardTest {
                 val rendered = frame("$mode-$name", ms)
                 assertEquals("$mode $kmh km/h target dot", android.graphics.Color.WHITE, rendered.getPixel(x, y))
             }
-            target(24, "Target", 96, 207, 345)
-            target(68, "Settled", 640, 548, 471)
+            target(24, "Target", 96, 207, 387)
+            target(68, "Settled", 640, 548, 513)
             assertEquals(68f, harness.state.telemetry.simulatorTargetKmh, 0f)
             composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertIsOff()
         }
@@ -913,7 +1047,11 @@ class R05DashboardTest {
             val text = layout.single()
             assertFalse(text.hasVisualOverflow)
             assertEquals(text.layoutInput.text.length, text.getLineEnd(0, visibleEnd = true))
-            assertEquals(15f, text.layoutInput.style.fontSize.value, 0f)
+            if (!simulator || widthDp >= 412) {
+                assertEquals(15f, text.layoutInput.style.fontSize.value, 0f)
+            } else {
+                assertTrue(text.layoutInput.style.fontSize.value >= 10f)
+            }
         }
         val rail = composeRule.onNodeWithTag("${DashboardTestTags.THROTTLE_VERTICAL_METER}_rail", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
@@ -921,16 +1059,16 @@ class R05DashboardTest {
         if (simulator) {
             val launch = composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).getUnclippedBoundsInRoot()
             val phone = composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).getUnclippedBoundsInRoot()
-            assertTrue(launch.height >= 48.dp && launch.width >= 60.dp && phone.height >= 48.dp && phone.width >= 104.dp)
-            assertTrue(launch.right + 12.dp <= phone.left)
+            val minGap = if (widthDp >= 412) 12.dp else 8.dp
+            val minLaunchWidth = if (widthDp >= 412) 60.dp else 56.dp
+            val minPhoneWidth = if (widthDp >= 412) 104.dp else 96.dp
+            assertTrue(launch.height >= 48.dp && launch.width >= minLaunchWidth && phone.height >= 48.dp && phone.width >= minPhoneWidth)
+            assertTrue(launch.right + minGap <= phone.left)
             val hint = composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STOP_HINT_PILL, useUnmergedTree = true)
                 .getUnclippedBoundsInRoot()
             assertTrue("Stop $hint vs plates $left and keys $launch", hint.bottom + 10.dp <= minOf(left.top, launch.top))
-            if (widthDp == 360) {
-                assertTrue(left.bottom + 12.dp <= launch.top && right.bottom + 12.dp <= phone.top)
-            } else {
-                assertTrue(left.right + 12.dp <= launch.left && phone.right + 12.dp <= right.left)
-            }
+            assertTrue(abs(((left.top + left.bottom) / 2).value - ((launch.top + launch.bottom) / 2).value) <= 0.5f)
+            assertTrue(left.right + minGap <= launch.left && phone.right + minGap <= right.left)
             for (title in listOf("출발", "폰 출력", "중앙 터치 시 정지")) {
                 val text = mutableListOf<TextLayoutResult>()
                 composeRule.onNodeWithText(title, useUnmergedTree = true)
