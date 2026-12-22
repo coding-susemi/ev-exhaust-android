@@ -5,13 +5,17 @@ import android.graphics.Canvas
 import android.media.AudioDeviceInfo
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
@@ -45,6 +49,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.text.TextLayoutResult
@@ -91,6 +96,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
@@ -143,6 +149,227 @@ class R05DashboardTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xhdpi")
     fun simHudInlineRow412At130() = verifySimHudInlineRow(412, 915, 1.3f)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun cyberpunkFourHudDegenerateSizesDoNotCrash() {
+        composeRule.setContent {
+            EvExhaustTheme {
+                Box(Modifier.size(64.dp).testTag(CAPTURE_ROOT_TAG)) {
+                    Column {
+                        for (dim in listOf(0.dp, 1.dp, 2.dp)) {
+                            HudFace(ComposeColor(0xFFFFBD23), Modifier.size(dim), HudFaceStyle.PLATE) {}
+                            HudFace(
+                                CockpitNightOledColorScheme.primary,
+                                Modifier.size(dim),
+                                HudFaceStyle.CONTROL,
+                                active = true,
+                                pressed = true,
+                            ) {}
+                            HudLamp(ComposeColor(0xFFFFBD23), dim)
+                            HudNeonSwitch(checked = false, accent = CockpitNightOledColorScheme.primary, pressed = false, width = dim, height = dim)
+                            HudNeonSwitch(checked = true, accent = CockpitNightOledColorScheme.primary, pressed = true, width = dim, height = dim)
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val rendered = composeRule.onNodeWithTag(CAPTURE_ROOT_TAG).captureToImage().asAndroidBitmap()
+        assertTrue(rendered.width > 0 && rendered.height > 0)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun cyberpunkFourHudStatesContrastAndAlignment() {
+        RuntimeEnvironment.setFontScale(1f)
+        captureDirectory = File("build/r06-v4-cyberpunk-captures")
+        val harness = mountDashboard(matchedSimulationState(), 1f)
+        val primary = CockpitNightOledColorScheme.primary
+
+        fun relativeLuminance(argb: Int): Double {
+            fun channel(c: Int): Double {
+                val s = c / 255.0
+                return if (s <= 0.03928) s / 12.92 else ((s + 0.055) / 1.055).pow(2.4)
+            }
+            return 0.2126 * channel(android.graphics.Color.red(argb)) +
+                0.7152 * channel(android.graphics.Color.green(argb)) +
+                0.0722 * channel(android.graphics.Color.blue(argb))
+        }
+
+        fun contrastRatio(fgArgb: Int, bgArgb: Int): Double {
+            val l1 = relativeLuminance(fgArgb)
+            val l2 = relativeLuminance(bgArgb)
+            val hi = maxOf(l1, l2)
+            val lo = minOf(l1, l2)
+            return (hi + 0.05) / (lo + 0.05)
+        }
+
+        fun brightestInteriorBg(bitmap: Bitmap, x0: Int, x1: Int, yBands: List<IntRange>): Int {
+            var worstArgb = android.graphics.Color.BLACK
+            var worstLum = -1.0
+            for (yBand in yBands) {
+                for (y in yBand) {
+                    for (x in x0..x1) {
+                        val px = bitmap.getPixel(x, y)
+                        val lum = relativeLuminance(px)
+                        if (lum > worstLum) {
+                            worstLum = lum
+                            worstArgb = px
+                        }
+                    }
+                }
+            }
+            assertTrue("Expected sampled HUD background pixels", worstLum >= 0.0)
+            return worstArgb
+        }
+
+        fun assertCleanTouchApron(bitmap: Bitmap, sampleX: Int, touchTopPx: Int, topPx: Int, bottomPx: Int, touchBottomPx: Int, label: String) {
+            for (y in touchTopPx until topPx) {
+                val px = bitmap.getPixel(sampleX, y)
+                assertTrue(
+                    "$label top 4dp touch apron at y=$y must stay background, got #${Integer.toHexString(px)}",
+                    android.graphics.Color.red(px) < 40 && android.graphics.Color.green(px) < 50 && android.graphics.Color.blue(px) < 60,
+                )
+            }
+            for (y in (bottomPx + 1)..touchBottomPx) {
+                val px = bitmap.getPixel(sampleX, y)
+                assertTrue(
+                    "$label bottom 4dp touch apron at y=$y must stay background, got #${Integer.toHexString(px)}",
+                    android.graphics.Color.red(px) < 40 && android.graphics.Color.green(px) < 50 && android.graphics.Color.blue(px) < 60,
+                )
+            }
+        }
+
+        val initialFrame = composeRule.onNodeWithTag(CAPTURE_ROOT_TAG).captureToImage().asAndroidBitmap()
+        assertSimHudInlineGeometry(412, 915, 1f, frame = initialFrame)
+
+        val pxPerDp = initialFrame.width.toFloat() / 412f
+        val peakRect = composeRule.onNodeWithTag("hud_peak").getUnclippedBoundsInRoot()
+        val launchTouch = composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).getUnclippedBoundsInRoot()
+        val phoneTouch = composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).getUnclippedBoundsInRoot()
+        val launchRect = composeRule.onNodeWithTag("hud_launch_face", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val phoneRect = composeRule.onNodeWithTag("hud_phone_face", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val limitRect = composeRule.onNodeWithTag("hud_limit").getUnclippedBoundsInRoot()
+        val topPx = (peakRect.top.value * pxPerDp).roundToInt()
+        val bottomPx = (peakRect.bottom.value * pxPerDp).roundToInt() - 1
+        val touchTopPx = (launchTouch.top.value * pxPerDp).roundToInt()
+        val touchBottomPx = (launchTouch.bottom.value * pxPerDp).roundToInt() - 1
+        val phoneSampleX = ((phoneRect.left.value + 14f) * pxPerDp).roundToInt()
+        val launchSampleX = ((launchRect.left.value + 14f) * pxPerDp).roundToInt()
+        val bgBands = listOf(
+            ((peakRect.top.value + 5.5f) * pxPerDp).roundToInt()..((peakRect.top.value + 9.5f) * pxPerDp).roundToInt(),
+            ((peakRect.bottom.value - 9.5f) * pxPerDp).roundToInt()..((peakRect.bottom.value - 5.5f) * pxPerDp).roundToInt(),
+        )
+
+        for (preset in CockpitAccentPreset.entries) {
+            val accent = resolveCockpitAccent(preset).accent
+            harness.state = harness.state.copy(
+                allowPhoneSpeakerPreview = true,
+                preferences = harness.state.preferences.copy(accentPreset = preset),
+            )
+            composeRule.waitForIdle()
+            val presetFrame = composeRule.onNodeWithTag(CAPTURE_ROOT_TAG).captureToImage().asAndroidBitmap()
+            assertEquals(
+                "$preset launch idle rim must match preset accent",
+                hudCyberRimColor(HudFaceStyle.CONTROL, accent, active = false).toArgb(),
+                presetFrame.getPixel(launchSampleX, topPx),
+            )
+            assertEquals(
+                "$preset phone ON rim must match preset accent",
+                hudCyberRimColor(HudFaceStyle.CONTROL, accent, active = true).toArgb(),
+                presetFrame.getPixel(phoneSampleX, topPx),
+            )
+            val checks = listOf(
+                Triple("60 피크", ComposeColor(0xFFFFBD23).toArgb(), peakRect),
+                Triple("출발", accent.toArgb(), launchRect),
+                Triple("폰 출력", CockpitColors.TextPrimary.toArgb(), phoneRect),
+                Triple("80 상한", ComposeColor(0xFFF4F8FF).toArgb(), limitRect),
+            )
+            for ((name, fg, rect) in checks) {
+                val x0 = ((rect.left.value + 22f) * pxPerDp).roundToInt()
+                val x1 = ((rect.right.value - 22f) * pxPerDp).roundToInt().coerceAtLeast(x0 + 2)
+                val worstBg = brightestInteriorBg(presetFrame, x0, x1, bgBands)
+                val ratio = contrastRatio(fg, worstBg)
+                val minRatio = if (preset == CockpitAccentPreset.NEON_GREEN || name != "출발") 7.0 else 4.5
+                assertTrue("$preset $name worst-case interior contrast must be >= $minRatio:1, got $ratio", ratio >= minRatio)
+            }
+        }
+
+        harness.state = matchedSimulationState()
+        composeRule.waitForIdle()
+        val launchNode = composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON)
+        val phoneNode = composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH)
+
+        val phoneOnRim = initialFrame.getPixel(phoneSampleX, topPx)
+        val launchIdleRim = initialFrame.getPixel(launchSampleX, topPx)
+        phoneNode.performClick()
+        composeRule.waitForIdle()
+        val phoneOffFrame = capturePng("Sim-PhoneOff-412.png", 412, 915)
+        val expectedPhoneOffRim = hudCyberRimColor(HudFaceStyle.CONTROL, MainInstruments.output, active = false).toArgb()
+        assertEquals("Phone OFF top rim must match cool cyan-steel state", expectedPhoneOffRim, phoneOffFrame.getPixel(phoneSampleX, topPx))
+        assertEquals("Phone OFF bottom rim must match cool cyan-steel state", expectedPhoneOffRim, phoneOffFrame.getPixel(phoneSampleX, bottomPx))
+        assertTrue("Phone ON and OFF rims must be visually distinct", phoneOnRim != expectedPhoneOffRim)
+
+        val ride = harness.state.telemetry
+        harness.state = harness.state.copy(
+            allowPhoneSpeakerPreview = true,
+            telemetry = ride.copy(
+                motionTelemetry = ride.motionTelemetry.copy(motionState = MotionState.TAKEOFF_ANTICIPATION),
+            ),
+        )
+        composeRule.waitForIdle()
+        val launchActiveFrame = capturePng("Sim-LaunchActive-412.png", 412, 915)
+        val expectedLaunchActiveRim = hudCyberRimColor(HudFaceStyle.CONTROL, primary, active = true).toArgb()
+        assertEquals("Launch active top rim must ignite in neon primary", expectedLaunchActiveRim, launchActiveFrame.getPixel(launchSampleX, topPx))
+        assertEquals("Launch active bottom rim must ignite in neon primary", expectedLaunchActiveRim, launchActiveFrame.getPixel(launchSampleX, bottomPx))
+        assertTrue("Launch idle and active rims must be visually distinct", launchIdleRim != expectedLaunchActiveRim)
+
+        harness.state = matchedSimulationState()
+        composeRule.waitForIdle()
+        launchNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        val launchPressedFrame = composeRule.onNodeWithTag(CAPTURE_ROOT_TAG).captureToImage().asAndroidBitmap()
+        val expectedLaunchPressedRim = hudCyberRimColor(HudFaceStyle.CONTROL, primary, active = false, pressed = true).toArgb()
+        assertEquals("Launch pressed top rim must intensify", expectedLaunchPressedRim, launchPressedFrame.getPixel(launchSampleX, topPx))
+        assertEquals("Launch pressed bottom rim must intensify", expectedLaunchPressedRim, launchPressedFrame.getPixel(launchSampleX, bottomPx))
+        assertCleanTouchApron(launchPressedFrame, launchSampleX, touchTopPx, topPx, bottomPx, touchBottomPx, "launchPressed")
+        launchNode.performTouchInput { cancel() }
+        composeRule.waitForIdle()
+
+        phoneNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        val phonePressedFrame = composeRule.onNodeWithTag(CAPTURE_ROOT_TAG).captureToImage().asAndroidBitmap()
+        val expectedPhonePressedRim = hudCyberRimColor(HudFaceStyle.CONTROL, primary, active = true, pressed = true).toArgb()
+        val phonePressedTop = phonePressedFrame.getPixel(phoneSampleX, topPx)
+        val phonePressedBottom = phonePressedFrame.getPixel(phoneSampleX, bottomPx)
+        assertTrue(
+            "Phone pressed top rim must brighten over ON rim: pressed=#${Integer.toHexString(phonePressedTop)} vs on=#${Integer.toHexString(phoneOnRim)}",
+            relativeLuminance(phonePressedTop) > relativeLuminance(phoneOnRim) + 0.08,
+        )
+        assertTrue(
+            "Phone pressed bottom rim must brighten over ON rim: pressed=#${Integer.toHexString(phonePressedBottom)} vs on=#${Integer.toHexString(phoneOnRim)}",
+            relativeLuminance(phonePressedBottom) > relativeLuminance(phoneOnRim) + 0.08,
+        )
+        assertTrue(
+            "Phone pressed top rim must stay within ripple blend of pressed rim token",
+            abs(android.graphics.Color.red(phonePressedTop) - android.graphics.Color.red(expectedPhonePressedRim)) <= 24 &&
+                abs(android.graphics.Color.green(phonePressedTop) - android.graphics.Color.green(expectedPhonePressedRim)) <= 24 &&
+                abs(android.graphics.Color.blue(phonePressedTop) - android.graphics.Color.blue(expectedPhonePressedRim)) <= 24,
+        )
+        assertCleanTouchApron(phonePressedFrame, phoneSampleX, touchTopPx, topPx, bottomPx, touchBottomPx, "phonePressed")
+        phoneNode.performTouchInput { cancel() }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { assertTrue(harness.inputMode.requestInputMode(InputMode.Keyboard)) }
+        phoneNode.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        phoneNode.assertIsFocused()
+        val phoneFocusFrame = composeRule.onNodeWithTag(CAPTURE_ROOT_TAG).captureToImage().asAndroidBitmap()
+        assertEquals("Phone focus border top must align at 40dp face top", android.graphics.Color.WHITE, phoneFocusFrame.getPixel(phoneSampleX, topPx))
+        assertEquals("Phone focus border bottom must align at 40dp face bottom", android.graphics.Color.WHITE, phoneFocusFrame.getPixel(phoneSampleX, bottomPx))
+        assertCleanTouchApron(phoneFocusFrame, phoneSampleX, (phoneTouch.top.value * pxPerDp).roundToInt(), topPx, bottomPx, (phoneTouch.bottom.value * pxPerDp).roundToInt() - 1, "phoneFocus")
+    }
 
     private fun verifySimHudInlineRow(widthDp: Int, heightDp: Int, scale: Float) {
         RuntimeEnvironment.setFontScale(scale)
@@ -251,23 +478,23 @@ class R05DashboardTest {
             val bottomPx = (peak.bottom.value * pxPerDp).roundToInt() - 1
             val touchTopPx = (launch.top.value * pxPerDp).roundToInt()
             val touchBottomPx = (launch.bottom.value * pxPerDp).roundToInt() - 1
-            val steelEdge = 0xFF718B9A.toInt()
+            val accentPrimary = CockpitNightOledColorScheme.primary
             val faces = listOf(
-                "peak" to peak,
-                "launchFace" to launchFace,
-                "phoneFace" to phoneFace,
-                "limit" to limit,
+                Triple("peak", peak, hudCyberRimColor(HudFaceStyle.PLATE, ComposeColor(0xFFFFBD23)).toArgb()),
+                Triple("launchFace", launchFace, hudCyberRimColor(HudFaceStyle.CONTROL, accentPrimary, active = false).toArgb()),
+                Triple("phoneFace", phoneFace, hudCyberRimColor(HudFaceStyle.CONTROL, accentPrimary, active = true).toArgb()),
+                Triple("limit", limit, hudCyberRimColor(HudFaceStyle.PLATE, ComposeColor(0xFF36E0F6)).toArgb()),
             )
-            for ((name, rect) in faces) {
-                val sampleX = ((rect.left.value + 12f) * pxPerDp).roundToInt()
-                assertEquals("$name top SteelEdge pixel must align at y=$topPx", steelEdge, frame.getPixel(sampleX, topPx))
-                assertEquals("$name bottom SteelEdge pixel must align at y=$bottomPx", steelEdge, frame.getPixel(sampleX, bottomPx))
+            for ((name, rect, expectedRim) in faces) {
+                val sampleX = ((rect.left.value + 14f) * pxPerDp).roundToInt()
+                assertEquals("$name top cyberpunk rim pixel must align at y=$topPx", expectedRim, frame.getPixel(sampleX, topPx))
+                assertEquals("$name bottom cyberpunk rim pixel must align at y=$bottomPx", expectedRim, frame.getPixel(sampleX, bottomPx))
                 if (name == "launchFace" || name == "phoneFace") {
                     for (y in touchTopPx until topPx) {
                         val px = frame.getPixel(sampleX, y)
                         assertTrue(
                             "$name top 4dp touch apron at y=$y must stay background, got #${Integer.toHexString(px)}",
-                            px != steelEdge && android.graphics.Color.red(px) < 40 &&
+                            px != expectedRim && android.graphics.Color.red(px) < 40 &&
                                 android.graphics.Color.green(px) < 50 && android.graphics.Color.blue(px) < 60,
                         )
                     }
@@ -275,7 +502,7 @@ class R05DashboardTest {
                         val px = frame.getPixel(sampleX, y)
                         assertTrue(
                             "$name bottom 4dp touch apron at y=$y must stay background, got #${Integer.toHexString(px)}",
-                            px != steelEdge && android.graphics.Color.red(px) < 40 &&
+                            px != expectedRim && android.graphics.Color.red(px) < 40 &&
                                 android.graphics.Color.green(px) < 50 && android.graphics.Color.blue(px) < 60,
                         )
                     }
@@ -317,7 +544,7 @@ class R05DashboardTest {
 
     private fun checkLabelFit(width: Int, height: Int, scale: Float) {
         RuntimeEnvironment.setFontScale(scale)
-        captureDirectory = File("build/r06-v3-height-captures")
+        captureDirectory = File("build/r06-v4-cyberpunk-captures")
         val suffix = if (scale == 1f) "$width" else "$width-${(scale * 100).roundToInt()}"
         val harness = mountDashboard(matchedGpsState(), scale)
         val rows = captureMainControlRowBoundsPx()

@@ -2,7 +2,6 @@ package com.evexhaust.android.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
@@ -154,8 +152,9 @@ internal fun SimulatorChips(
     val phoneSource = remember { MutableInteractionSource() }
     val launchPressed by launchSource.collectIsPressedAsState()
     val phonePressed by phoneSource.collectIsPressedAsState()
-    val launchInk = if (launchPressed) Color.White else if (takingOff) colors.primary else MainInstruments.steel
-    val routeInk = if (phonePressed) Color.White else if (preview) colors.primary else MainInstruments.steel
+    val launchLampInk = if (launchPressed) Color.White else if (takingOff) colors.primary else colors.primary.copy(alpha = 0.82f)
+    val launchAccent = colors.primary
+    val routeAccent = if (preview) colors.primary else MainInstruments.output
     var launchFocus by remember { mutableStateOf(false) }
     var phoneFocus by remember { mutableStateOf(false) }
     fun face(source: MutableInteractionSource, focused: Boolean, tag: String) =
@@ -173,11 +172,29 @@ internal fun SimulatorChips(
                 }.clickable(launchSource, indication = null, role = Role.Button, onClick = actions.onSimulatorTakeoffPulse),
             contentAlignment = Alignment.Center,
         ) {
-            HudFace(launchInk, face(launchSource, launchFocus, "hud_launch_face")) {
-                Row(Modifier.padding(horizontal = metrics.keySpacing), verticalAlignment = Alignment.CenterVertically) {
-                    HudLamp(launchInk, metrics.lampSize)
-                    Text("출발", Modifier.weight(1f, fill = false), style = label, color = colors.primary, maxLines = 1, softWrap = false,
-                        autoSize = HudTokens.keySize)
+            HudFace(
+                ink = launchLampInk,
+                modifier = face(launchSource, launchFocus, "hud_launch_face"),
+                style = HudFaceStyle.CONTROL,
+                accent = launchAccent,
+                active = takingOff,
+                pressed = launchPressed,
+            ) {
+                Row(
+                    Modifier.padding(horizontal = metrics.keySpacing),
+                    horizontalArrangement = Arrangement.spacedBy(HudTokens.lampGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HudLamp(launchLampInk, metrics.lampSize)
+                    Text(
+                        "출발",
+                        Modifier.weight(1f, fill = false),
+                        style = label,
+                        color = if (launchPressed) Color.White else colors.primary,
+                        maxLines = 1,
+                        softWrap = false,
+                        autoSize = HudTokens.keySize,
+                    )
                 }
             }
         }
@@ -189,17 +206,24 @@ internal fun SimulatorChips(
                 .toggleable(preview, phoneSource, indication = null, role = Role.Switch, onValueChange = actions.onTogglePhoneSpeakerPreview),
             contentAlignment = Alignment.Center,
         ) {
-            HudFace(routeInk, face(phoneSource, phoneFocus, "hud_phone_face")) {
+            HudFace(
+                ink = if (phonePressed) Color.White else routeAccent,
+                modifier = face(phoneSource, phoneFocus, "hud_phone_face"),
+                style = HudFaceStyle.CONTROL,
+                accent = routeAccent,
+                active = preview,
+                pressed = phonePressed,
+            ) {
                 Row(Modifier.padding(horizontal = metrics.phoneInset), Arrangement.spacedBy(metrics.keySpacing), Alignment.CenterVertically) {
                     Text("폰 출력", Modifier.weight(1f), style = label, color = CockpitColors.TextPrimary,
                         textAlign = TextAlign.Center, maxLines = 1, softWrap = false, autoSize = HudTokens.keySize)
-                    Box(
-                        Modifier.size(metrics.switchWidth, metrics.switchHeight).background(CockpitColors.Background, CockpitShapes.control)
-                            .border(CockpitSpacing.hairline, routeInk, CockpitShapes.control).padding(horizontal = HudTokens.lampGap),
-                        contentAlignment = if (preview) Alignment.CenterEnd else Alignment.CenterStart,
-                    ) {
-                        HudLamp(routeInk, metrics.lampSize)
-                    }
+                    HudNeonSwitch(
+                        checked = preview,
+                        accent = colors.primary,
+                        pressed = phonePressed,
+                        width = metrics.switchWidth,
+                        height = metrics.switchHeight,
+                    )
                 }
             }
         }

@@ -1,7 +1,5 @@
 package com.evexhaust.android.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -17,15 +15,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -33,11 +35,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.avas.core.telemetry.SoundPeak
-import com.evexhaust.android.R
 
 private val PeakInk = Color(0xFFFFBD23)
 private val LimitInk = Color(0xFFF4F8FF)
+private val LimitCyberAccent = Color(0xFF36E0F6)
 private val SteelEdge = Color(0xFF718B9A)
+private val CyberPlateTop = Color(0xFF0B1522)
+private val CyberPlateMid = Color(0xFF070E18)
+private val CyberPlateBottom = Color(0xFF040910)
+private val CyberControlTop = Color(0xFF101F30)
+private val CyberControlMid = Color(0xFF0A1420)
+private val CyberControlBottom = Color(0xFF060C14)
+private val CyberPlateRim = Color(0xFF3E6378)
+private val CyberControlRim = Color(0xFF5689A2)
+private val CyberSwitchTrackOff = Color(0xFF050B12)
+private val CyberSwitchRimOff = Color(0xFF4F7488)
+private val CyberSwitchKnobOff = Color(0xFF96B2C4)
 internal data class HudRowMetrics(
     val compact: Boolean,
     val gap: Dp,
@@ -131,28 +144,363 @@ internal object HudTokens {
         .copy(fontWeight = FontWeight.Bold, letterSpacing = 0.sp, lineHeight = 1.35.em)
 }
 
-private val SteelFace = Brush.verticalGradient(
-    0f to Color(0xBE698391), 0.08f to Color(0xA7385262),
-    0.48f to Color(0x701A2F3C), 0.53f to Color(0x8008131D),
-    0.92f to Color(0x94060D16), 1f to Color(0xB340586A),
-)
+private fun chamferedPolygonPath(
+    width: Float,
+    height: Float,
+    cut: Float,
+    inset: Float,
+): Path {
+    val l = inset
+    val t = inset
+    val r = (width - inset).coerceAtLeast(l)
+    val b = (height - inset).coerceAtLeast(t)
+    val c = (cut - inset * 0.42f).coerceIn(0f, minOf(r - l, b - t) / 2f)
+    return Path().apply {
+        moveTo(l + c, t)
+        lineTo(r - c, t)
+        lineTo(r, t + c)
+        lineTo(r, b - c)
+        lineTo(r - c, b)
+        lineTo(l + c, b)
+        lineTo(l, b - c)
+        lineTo(l, t + c)
+        close()
+    }
+}
+
+internal enum class HudFaceStyle {
+    PLATE,
+    CONTROL,
+}
+
+internal fun hudCyberRimColor(
+    style: HudFaceStyle,
+    accent: Color,
+    active: Boolean = false,
+    pressed: Boolean = false,
+): Color = when {
+    pressed -> lerp(accent, Color.White, 0.45f)
+    style == HudFaceStyle.CONTROL && active -> lerp(CyberControlRim, accent, 0.72f)
+    style == HudFaceStyle.CONTROL -> lerp(CyberControlRim, accent, 0.28f)
+    else -> lerp(CyberPlateRim, accent, 0.28f)
+}
 
 @Composable
-internal fun HudFace(ink: Color, modifier: Modifier, content: @Composable () -> Unit) {
-    Box(modifier.clip(HudTokens.cut).border(CockpitSpacing.hairline, SteelEdge, HudTokens.cut), contentAlignment = Alignment.Center) {
-        MetalPlate(R.drawable.cockpit_metal_card_bg, Modifier.matchParentSize())
-        Spacer(Modifier.matchParentSize().background(SteelFace).drawBehind {
-            val dx = HudTokens.highlightHalfWidth.toPx()
-            val y = CockpitSpacing.hairline.toPx()
-            drawLine(ink, Offset(center.x - dx, y), Offset(center.x + dx, y), y * 2)
-        })
+internal fun HudFace(
+    ink: Color,
+    modifier: Modifier,
+    style: HudFaceStyle = HudFaceStyle.PLATE,
+    accent: Color = ink,
+    active: Boolean = false,
+    pressed: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val interactive = style == HudFaceStyle.CONTROL
+    Box(
+        modifier
+            .clip(HudTokens.cut)
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val strokePx = CockpitSpacing.hairline.toPx()
+                if (w <= strokePx || h <= strokePx) {
+                    return@drawWithCache onDrawBehind {}
+                }
+                val cutPx = CockpitSpacing.sm.toPx().coerceAtMost(minOf(w, h) / 2f)
+                val halfStroke = strokePx / 2f
+                val outerPath = chamferedPolygonPath(w, h, cutPx, halfStroke)
+                val innerInset = strokePx + 2.25.dp.toPx()
+                val innerPath = if (innerInset * 2f < minOf(w, h)) {
+                    chamferedPolygonPath(w, h, cutPx, innerInset)
+                } else null
+
+                val baseTop = if (interactive) {
+                    if (pressed) lerp(CyberControlTop, accent, 0.16f)
+                    else if (active) lerp(CyberControlTop, accent, 0.06f)
+                    else CyberControlTop
+                } else {
+                    CyberPlateTop
+                }
+                val baseMid = if (interactive) {
+                    if (pressed) lerp(CyberControlMid, accent, 0.10f) else CyberControlMid
+                } else {
+                    CyberPlateMid
+                }
+                val baseBottom = if (interactive) {
+                    if (pressed) lerp(CyberControlBottom, accent, 0.14f)
+                    else if (active) lerp(CyberControlBottom, accent, 0.07f)
+                    else CyberControlBottom
+                } else {
+                    CyberPlateBottom
+                }
+                val bodyBrush = Brush.verticalGradient(
+                    0f to baseTop,
+                    0.46f to baseMid,
+                    1f to baseBottom,
+                )
+                val sheenBrush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (interactive) 0.08f else 0.045f),
+                        Color.Transparent,
+                        accent.copy(alpha = when {
+                            pressed -> 0.16f
+                            active -> 0.07f
+                            interactive -> 0.05f
+                            else -> 0.04f
+                        }),
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h),
+                )
+                val topEdgeGlow = Brush.verticalGradient(
+                    colors = listOf(
+                        accent.copy(alpha = when {
+                            pressed -> 0.28f
+                            active -> 0.17f
+                            interactive -> 0.09f
+                            else -> 0.16f
+                        }),
+                        Color.Transparent,
+                    ),
+                    startY = 0f,
+                    endY = h * 0.34f,
+                )
+                val bottomEdgeGlow = if (interactive) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            accent.copy(alpha = if (pressed) 0.30f else if (active) 0.20f else 0.09f),
+                        ),
+                        startY = h * 0.66f,
+                        endY = h,
+                    )
+                } else null
+
+                val rimColor = hudCyberRimColor(style, accent, active, pressed)
+                val cornerColor = when {
+                    pressed -> Color.White
+                    interactive && active -> accent
+                    interactive -> accent.copy(alpha = 0.88f)
+                    else -> accent.copy(alpha = 0.80f)
+                }
+                val flatSpan = (w - cutPx * 2f).coerceAtLeast(0f)
+                val barHalf = minOf(HudTokens.highlightHalfWidth.toPx(), flatSpan * 0.25f)
+                val cornerWing = minOf(3.dp.toPx(), flatSpan * 0.11f)
+                val cornerStroke = 1.25.dp.toPx()
+                val cornerInset = cornerStroke / 2f
+                val cornerCut = (cutPx - cornerInset * 0.42f).coerceAtLeast(cornerInset)
+                val cornerPaths = if (w > cornerCut * 2f && h > cornerCut * 2f) {
+                    listOf(
+                        Path().apply {
+                            moveTo(cornerInset, cornerCut + cornerWing * 0.65f)
+                            lineTo(cornerInset, cornerCut)
+                            lineTo(cornerCut, cornerInset)
+                            lineTo(cornerCut + cornerWing, cornerInset)
+                        },
+                        Path().apply {
+                            moveTo(w - cornerCut - cornerWing, cornerInset)
+                            lineTo(w - cornerCut, cornerInset)
+                            lineTo(w - cornerInset, cornerCut)
+                            lineTo(w - cornerInset, cornerCut + cornerWing * 0.65f)
+                        },
+                        Path().apply {
+                            moveTo(w - cornerInset, h - cornerCut - cornerWing * 0.65f)
+                            lineTo(w - cornerInset, h - cornerCut)
+                            lineTo(w - cornerCut, h - cornerInset)
+                            lineTo(w - cornerCut - cornerWing, h - cornerInset)
+                        },
+                        Path().apply {
+                            moveTo(cornerCut + cornerWing, h - cornerInset)
+                            lineTo(cornerCut, h - cornerInset)
+                            lineTo(cornerInset, h - cornerCut)
+                            lineTo(cornerInset, h - cornerCut - cornerWing * 0.65f)
+                        },
+                    )
+                } else emptyList()
+                val innerBevelBrush = Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = if (interactive) 0.14f else 0.09f),
+                    0.45f to Color.Transparent,
+                    1f to accent.copy(alpha = if (interactive && active) 0.24f else if (interactive) 0.13f else 0.09f),
+                )
+                val outerStroke = Stroke(width = strokePx, join = StrokeJoin.Miter)
+                val innerStroke = Stroke(width = 0.6.dp.toPx(), join = StrokeJoin.Miter)
+                val cornerBracketStroke = Stroke(width = cornerStroke, cap = StrokeCap.Butt, join = StrokeJoin.Miter)
+                val topBarHeight = 1.75.dp.toPx()
+                val bottomLipHeight = 1.65.dp.toPx()
+                val specularY = strokePx + 0.75.dp.toPx()
+                val specularStroke = 0.75.dp.toPx()
+                val specularStartX = cutPx + cornerWing
+                val specularEndX = w - cutPx - cornerWing
+                val specularColor = Color.White.copy(alpha = if (interactive) 0.22f else 0.14f)
+                val controlTopStroke = 1.25.dp.toPx()
+                val controlTopColor = accent.copy(alpha = if (pressed) 0.95f else if (active) 0.85f else 0.42f)
+                val controlBottomColor = if (pressed) Color.White else accent.copy(alpha = if (active) 0.96f else 0.60f)
+
+                onDrawBehind {
+                    drawRect(bodyBrush)
+                    drawRect(sheenBrush)
+                    drawRect(topEdgeGlow)
+                    if (bottomEdgeGlow != null) drawRect(bottomEdgeGlow)
+                    if (innerPath != null) drawPath(innerPath, innerBevelBrush, style = innerStroke)
+                    if (specularEndX > specularStartX && specularY < h) {
+                        drawLine(
+                            color = specularColor,
+                            start = Offset(specularStartX, specularY),
+                            end = Offset(specularEndX, specularY),
+                            strokeWidth = specularStroke,
+                        )
+                    }
+                    drawPath(outerPath, rimColor, style = outerStroke)
+                    for (corner in cornerPaths) {
+                        drawPath(corner, cornerColor, style = cornerBracketStroke)
+                    }
+                    if (barHalf > 0f) {
+                        if (!interactive) {
+                            drawLine(
+                                color = ink,
+                                start = Offset(center.x - barHalf, topBarHeight / 2f),
+                                end = Offset(center.x + barHalf, topBarHeight / 2f),
+                                strokeWidth = topBarHeight,
+                                cap = StrokeCap.Butt,
+                            )
+                        } else {
+                            drawLine(
+                                color = controlTopColor,
+                                start = Offset(center.x - barHalf * 0.85f, topBarHeight / 2f),
+                                end = Offset(center.x + barHalf * 0.85f, topBarHeight / 2f),
+                                strokeWidth = controlTopStroke,
+                                cap = StrokeCap.Butt,
+                            )
+                            drawLine(
+                                color = controlBottomColor,
+                                start = Offset(center.x - barHalf * 1.1f, h - bottomLipHeight / 2f),
+                                end = Offset(center.x + barHalf * 1.1f, h - bottomLipHeight / 2f),
+                                strokeWidth = bottomLipHeight,
+                                cap = StrokeCap.Butt,
+                            )
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
         content()
     }
 }
 
 @Composable
 internal fun HudLamp(ink: Color, size: Dp = HudTokens.lampSize) {
-    Spacer(Modifier.size(size).drawBehind { lamp(center, ink, size) })
+    Spacer(
+        Modifier.size(size).drawWithCache {
+            val minDim = this.size.minDimension
+            val glow = (size * (2f / 3f)).toPx().coerceAtMost(minDim)
+            val core = (size.toPx() / 4f).coerceAtMost(minDim / 2f)
+            if (minDim <= 0f || glow <= 0f || core <= 0f) {
+                return@drawWithCache onDrawBehind {}
+            }
+            val point = Offset(this.size.width / 2f, this.size.height / 2f)
+            val glowBrush = Brush.radialGradient(listOf(ink, Color.Transparent), point, glow)
+            val hotCore = Color.White.copy(alpha = 0.85f)
+            val hotRadius = core * 0.42f
+            onDrawBehind {
+                drawCircle(glowBrush, glow, point, alpha = 0.70f)
+                drawCircle(ink, core, point)
+                drawCircle(hotCore, hotRadius, point)
+            }
+        },
+    )
+}
+
+@Composable
+internal fun HudNeonSwitch(
+    checked: Boolean,
+    accent: Color,
+    pressed: Boolean,
+    width: Dp,
+    height: Dp,
+) {
+    Spacer(
+        Modifier.size(width, height).drawWithCache {
+            val w = size.width
+            val h = size.height
+            val strokePx = CockpitSpacing.hairline.toPx()
+            if (w <= strokePx * 2f || h <= strokePx * 2f) {
+                return@drawWithCache onDrawBehind {}
+            }
+            val halfStroke = strokePx / 2f
+            val corner = h / 2f
+            val trackTopLeft = Offset(halfStroke, halfStroke)
+            val trackSize = Size(w - strokePx, h - strokePx)
+            val trackRadius = CornerRadius(corner, corner)
+            val trackFill = if (checked) lerp(CyberSwitchTrackOff, accent, 0.14f) else CyberSwitchTrackOff
+            val trackRim = when {
+                pressed -> Color.White
+                checked -> accent
+                else -> CyberSwitchRimOff
+            }
+            val knobRadius = (h - strokePx * 2f) * 0.33f
+            val knobPad = (h * 0.5f).coerceAtMost(w * 0.5f)
+            val knobCenter = Offset(if (checked) w - knobPad else knobPad, h * 0.5f)
+            val knobGlowRadius = (h * 0.54f).coerceAtLeast(knobRadius * 1.65f)
+            val knobColor = when {
+                pressed -> Color.White
+                checked -> accent
+                else -> CyberSwitchKnobOff
+            }
+            val knobGlowBrush = if ((checked || pressed) && knobGlowRadius > 0f) {
+                Brush.radialGradient(
+                    colors = listOf(knobColor.copy(alpha = 0.62f), Color.Transparent),
+                    center = knobCenter,
+                    radius = knobGlowRadius,
+                )
+            } else null
+            val activeRailStart = Offset(knobPad * 0.62f, h * 0.5f)
+            val activeRailEnd = Offset(knobCenter.x - knobRadius - 1.5.dp.toPx(), h * 0.5f)
+            val activeRailColor = accent.copy(alpha = 0.68f)
+            val activeRailStroke = 1.5.dp.toPx()
+            val trackStroke = Stroke(width = strokePx)
+            val specularColor = Color.White.copy(alpha = if (checked || pressed) 0.90f else 0.45f)
+            val specularRadius = knobRadius * 0.36f
+
+            onDrawBehind {
+                drawRoundRect(
+                    color = trackFill,
+                    topLeft = trackTopLeft,
+                    size = trackSize,
+                    cornerRadius = trackRadius,
+                )
+                if (checked && activeRailEnd.x > activeRailStart.x) {
+                    drawLine(
+                        color = activeRailColor,
+                        start = activeRailStart,
+                        end = activeRailEnd,
+                        strokeWidth = activeRailStroke,
+                        cap = StrokeCap.Round,
+                    )
+                }
+                drawRoundRect(
+                    color = trackRim,
+                    topLeft = trackTopLeft,
+                    size = trackSize,
+                    cornerRadius = trackRadius,
+                    style = trackStroke,
+                )
+                if (knobGlowBrush != null) {
+                    drawCircle(
+                        brush = knobGlowBrush,
+                        radius = knobGlowRadius,
+                        center = knobCenter,
+                    )
+                }
+                drawCircle(knobColor, knobRadius, knobCenter)
+                drawCircle(
+                    color = specularColor,
+                    radius = specularRadius,
+                    center = knobCenter,
+                )
+            }
+        },
+    )
 }
 
 @Composable
@@ -162,8 +510,14 @@ internal fun GaugePlate(
     lampSize: Dp = HudTokens.lampSize,
 ) {
     val ink = if (peak == null) LimitInk else PeakInk
+    val accent = if (peak == null) LimitCyberAccent else PeakInk
     val text = if (peak == null) "${SoundPeak.CAP_KMH} 상한" else "$peak 피크"
-    HudFace(ink, modifier.testTag(if (peak == null) "hud_limit" else "hud_peak")) {
+    HudFace(
+        ink = ink,
+        modifier = modifier.testTag(if (peak == null) "hud_limit" else "hud_peak"),
+        style = HudFaceStyle.PLATE,
+        accent = accent,
+    ) {
         Row(
             Modifier.fillMaxSize().padding(horizontal = CockpitSpacing.xs),
             horizontalArrangement = Arrangement.spacedBy(HudTokens.lampGap, Alignment.CenterHorizontally),
