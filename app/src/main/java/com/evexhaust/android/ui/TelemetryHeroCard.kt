@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -64,52 +66,75 @@ import kotlin.math.roundToInt
 fun TelemetryHeroCard(
     telemetryState: State<CockpitTelemetrySlice>,
     modifier: Modifier = Modifier,
-    onToggleIgnition: () -> Unit = {},
+    actions: DashboardActions = DashboardActions(),
+    simulator: ModeAndSimulatorSlice? = null,
     meterGutter: Dp = 0.dp,
     controls: @Composable () -> Unit = {},
 ) {
     Column(
         modifier.fillMaxWidth().testTag(DashboardTestTags.TELEMETRY_HERO_CARD),
-        verticalArrangement = Arrangement.SpaceEvenly,
+        verticalArrangement = Arrangement.spacedBy(MainInstruments.blockGap),
     ) {
         BoxWithConstraints(
-            Modifier.fillMaxWidth().weight(1f, fill = false),
+            Modifier.fillMaxWidth().weight(1f),
             contentAlignment = Alignment.Center,
         ) {
             // The meter rails can use the horizontal screen padding; the dial stays square.
             val span = maxWidth + meterGutter * 2
-            val diameter = minOf(span - MeterWidth * 2, maxHeight, MainInstruments.maxDial)
+            val reserve = MainInstruments.chipBand
+            val diameter = minOf(span - MeterWidth * 2, maxHeight - reserve, MainInstruments.maxDial)
                 .coerceAtLeast(MainInstruments.minDial)
-            val meterWidth = ((span - diameter) / 2).coerceAtMost(44.dp)
-            GyroHudWithFlankingMeters(
-                telemetryState, diameter, diameter < 220.dp, onToggleIgnition, meterWidth, Modifier.requiredWidth(span),
-            )
-            Spacer(Modifier.matchParentSize().drawWithCache {
-                val steel = MainInstruments.steel
-                val unit = size.height / 800f
-                onDrawBehind {
-                    for (side in -1..1 step 2) {
-                        val knee = center + Offset(side * 304 * unit, -304 * unit)
-                        val tip = knee + Offset(side * 58 * unit, 0f)
-                        drawLine(steel, center + Offset(side * 268 * unit, -268 * unit), knee, 2 * unit)
-                        drawLine(steel, knee, tip, 2 * unit)
-                        drawCircle(MainInstruments.brand, 5 * unit, tip)
-                    }
+            val meterWidth = ((span - diameter) / 2).coerceAtMost(MeterWidth)
+            val fullWidth = span >= 400.dp
+            val dialBias = if (fullWidth && simulator == null) {
+                (maxHeight - reserve - diameter).coerceIn(0.dp, 11.dp)
+            } else 0.dp
+            Box(Modifier.fillMaxSize().padding(top = dialBias, bottom = reserve), contentAlignment = Alignment.Center) {
+                GyroHudWithFlankingMeters(
+                    telemetryState, diameter, diameter < 220.dp, actions, simulator, meterWidth, Modifier.requiredWidth(span),
+                )
+                GaugeCallouts(diameter)
+            }
+            val caption = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap().withTabularNumerals()
+                .copy(fontWeight = FontWeight.Bold, lineHeight = 1.4.em, fontSize = if (fullWidth) 15.sp else 13.sp)
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(CockpitSpacing.controlTargetMin)
+                    .padding(horizontal = if (fullWidth) 8.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+            ) {
+                Text(
+                    "${telemetryState.value.peakSpeedKmh} 피크", Modifier.weight(1f),
+                    style = caption, color = LocalCockpitExtendedColors.current.gaugePeak60, maxLines = 1,
+                )
+                if (simulator != null) {
+                    SimulatorChips(simulator.allowPhoneSpeakerPreview, actions)
                 }
-            })
-            val label = MaterialTheme.typography.labelMedium.withKoreanPhraseWrap().withTabularNumerals()
-            val inset = if (diameter >= 320.dp) CockpitSpacing.sm else CockpitSpacing.xs
-            Text(
-                "80 상한", Modifier.align(Alignment.BottomEnd).padding(inset),
-                style = label, color = CockpitColors.TextSecondary, maxLines = 1,
-            )
-            Text(
-                "${telemetryState.value.peakSpeedKmh} 피크", Modifier.align(Alignment.BottomStart).padding(inset),
-                style = label, color = LocalCockpitExtendedColors.current.gaugePeak60, maxLines = 1,
-            )
+                Text(
+                    "80 상한", Modifier.weight(1f), textAlign = TextAlign.End,
+                    style = caption, color = CockpitColors.TextPrimary, maxLines = 1,
+                )
+            }
         }
         controls()
     }
+}
+
+@Composable
+private fun GaugeCallouts(diameter: Dp) {
+    Spacer(Modifier.size(diameter).drawWithCache {
+        val steel = MainInstruments.steel
+        val unit = size.height / 800f
+        onDrawBehind {
+            for (side in -1..1 step 2) {
+                val knee = center + Offset(side * 304 * unit, -304 * unit)
+                val tip = knee + Offset(side * 58 * unit, 0f)
+                drawLine(steel, center + Offset(side * 268 * unit, -268 * unit), knee, 2 * unit)
+                drawLine(steel, knee, tip, 2 * unit)
+                drawCircle(MainInstruments.brand, 5 * unit, tip)
+            }
+        }
+    })
 }
 
 @Composable
@@ -117,7 +142,8 @@ private fun GyroHudWithFlankingMeters(
     telemetryState: State<CockpitTelemetrySlice>,
     gaugeHeight: Dp,
     compact: Boolean,
-    onToggleIgnition: () -> Unit,
+    actions: DashboardActions,
+    simulator: ModeAndSimulatorSlice?,
     meterWidth: Dp,
     modifier: Modifier,
 ) {
@@ -154,6 +180,7 @@ private fun GyroHudWithFlankingMeters(
     ) {
         VerticalMicroMeter(
             modifier = Modifier.requiredWidth(meterWidth),
+            onSpeedChange = if (simulator != null) actions.onSimulatorSpeedChange else null,
             headerTag = "스로틀",
             footerTag = "$throttlePct%",
             level = throttleLevel,
@@ -175,13 +202,18 @@ private fun GyroHudWithFlankingMeters(
                 telemetryState = telemetryState,
                 motionState = motionState,
                 modifier = Modifier.height(gaugeHeight),
+                speedDial = simulator != null,
             )
+            if (simulator != null) {
+                SimulatorRing(simulator.simulatorTargetKmh, actions.onSimulatorSpeedChange, Modifier.matchParentSize())
+            }
             GaugeIgnitionDialOverlay(
                 isEngineOn = slice.isActiveOrStarting,
                 compact = compact,
                 gaugeSize = gaugeHeight,
                 standbyPulseProvider = { if (motionState.reducedMotion) 0.5f else motionState.standbyPulse },
-                onToggleIgnition = onToggleIgnition,
+                onToggleIgnition = actions.onToggleStartStop,
+                centerOnly = simulator != null,
             )
             if (slice.isActiveOrStarting) {
                 SpeedReadout(telemetryState, gaugeHeight)
@@ -193,7 +225,7 @@ private fun GyroHudWithFlankingMeters(
             footerTag = audioFooter,
             level = audioLevel,
             activeColor = gyroSecondary,
-            peakColor = extended.accent,
+            peakColor = extended.gaugePeak60,
             meterHeight = gaugeHeight,
             testTag = DashboardTestTags.AUDIO_OUTPUT_VERTICAL_METER,
             semanticDescription = "오디오 출력 레벨 $audioFooter",
@@ -220,32 +252,35 @@ private fun GaugeIgnitionDialOverlay(
     gaugeSize: Dp,
     standbyPulseProvider: () -> Float,
     onToggleIgnition: () -> Unit,
+    centerOnly: Boolean,
 ) {
     val extended = LocalCockpitExtendedColors.current
     val haptic = LocalHapticFeedback.current
     val gyroSecondary = resolveGyroSecondaryColor(extended.bezelAccent)
     val ignitionLabel = if (isEngineOn) "시동 끄기" else "시동 켜기"
 
+    val button = Modifier
+        .size(if (centerOnly) gaugeSize * 0.48f else gaugeSize)
+        .clip(CircleShape)
+        .testTag(DashboardTestTags.START_STOP_BUTTON)
+        .semantics { contentDescription = ignitionLabel }
+        .clickable(
+            role = Role.Button,
+            onClickLabel = ignitionLabel,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onToggleIgnition()
+            },
+        )
     Box(
-        modifier = Modifier
-            .size(gaugeSize)
-            .clip(CircleShape)
-            .testTag(DashboardTestTags.START_STOP_BUTTON)
-            .semantics { contentDescription = ignitionLabel }
-            .clickable(
-                role = Role.Button,
-                onClickLabel = ignitionLabel,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onToggleIgnition()
-                },
-            ),
+        modifier = if (centerOnly) Modifier.size(gaugeSize) else button,
         contentAlignment = Alignment.Center,
     ) {
+        if (centerOnly) Box(button)
         if (!isEngineOn) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = if (compact) 72.dp else 86.dp)
+                    .widthIn(max = 86.dp)
                     .padding(horizontal = 3.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
@@ -262,7 +297,7 @@ private fun GaugeIgnitionDialOverlay(
                             color = gyroSecondary.copy(alpha = 0.55f),
                             shape = CockpitShapes.pill,
                         )
-                        .padding(horizontal = 6.dp, vertical = 1.5.dp),
+                        .padding(horizontal = if (compact) 3.dp else 6.dp, vertical = 1.5.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -275,7 +310,8 @@ private fun GaugeIgnitionDialOverlay(
                         text = "대기 중 · OFF",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 8.sp,
-                            lineHeight = 10.sp,
+                            lineHeight = 1.35.em,
+                            letterSpacing = 0.em,
                         ).withKoreanPhraseWrap(),
                         autoSize = TextAutoSize.StepBased(minFontSize = 6.5.sp, maxFontSize = 8.5.sp),
                         maxLines = 1,
@@ -335,7 +371,7 @@ private fun GaugeIgnitionDialOverlay(
                     modifier = Modifier.size(if (compact) CockpitSpacing.md else CockpitSpacing.lg),
                 )
                 Text(
-                    text = "터치 시 정지",
+                    text = if (centerOnly) "중앙 터치 시 정지" else "터치 시 정지",
                     style = MaterialTheme.typography.labelLarge.copy(lineHeight = 1.35.em).withKoreanPhraseWrap(),
                     autoSize = TextAutoSize.StepBased(
                         minFontSize = 7.sp,
@@ -418,19 +454,22 @@ private fun SpeedReadout(telemetryState: State<CockpitTelemetrySlice>, diameter:
     val rpmText = remember(rpm) { String.format(Locale.US, "%,d RPM", rpm) }
     val extended = LocalCockpitExtendedColors.current
     val width = diameter * 0.41f
+    val gearHeight = (diameter * 0.09f).coerceIn(18.dp, 24.dp)
+    val gearFont = with(LocalDensity.current) { (gearHeight * 0.65f).toSp() }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(48.dp, (diameter * 0.09f).coerceAtMost(24.dp))
+            Modifier.size(gearHeight * 2, gearHeight)
                 .background(extended.accentContainer, CockpitShapes.control)
                 .border(CockpitSpacing.hairline, extended.accent.copy(alpha = 0.5f), CockpitShapes.control),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                "G${slice.currentGear.coerceIn(1, 4)}", Modifier.testTag(DashboardTestTags.GEAR_READOUT),
+                "G${slice.currentGear.coerceIn(1, 4)}", Modifier.fillMaxSize().testTag(DashboardTestTags.GEAR_READOUT),
+                textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleMedium.withTabularNumerals().copy(
-                    fontWeight = FontWeight.Black, lineHeight = 1.1.em,
+                    fontWeight = FontWeight.Black, fontSize = gearFont, lineHeight = 1.4.em,
                 ),
-                color = extended.accent, maxLines = 1, autoSize = TextAutoSize.StepBased(6.sp, 16.sp),
+                color = extended.accent, maxLines = 1,
             )
         }
         Text(
@@ -462,15 +501,18 @@ internal fun TelemetryStatus(
     telemetryState: State<CockpitTelemetrySlice>,
     simulator: Boolean,
     full: Boolean = false,
+    inline: Boolean = false,
     onSettings: () -> Unit,
 ) {
     val slice = telemetryState.value
     val colors = MaterialTheme.colorScheme
-    val motion = if (slice.isIdleEngineSoundAudible && slice.motionState == MotionState.STOPPED_MUTED) {
-        "정차 아이들"
-    } else slice.motionState.toKoreanLabel()
+    val motion = when {
+        slice.isIdleEngineSoundAudible && slice.motionState == MotionState.STOPPED_MUTED -> "정차 아이들"
+        simulator && slice.motionState == MotionState.MOVING -> "시뮬 중"
+        else -> slice.motionState.toKoreanLabel()
+    }
     val blocked = slice.isSafetyMuted || (slice.routeVerificationState == RouteVerificationState.BLOCKED_UNVERIFIED_OR_MISMATCH && !slice.isPhoneSpeakerPreviewActive)
-    Row(Modifier.fillMaxWidth().padding(start = CockpitSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
+    if (!inline) Row(Modifier.fillMaxWidth().padding(start = CockpitSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
         val mode = if (simulator) "SIM" else "GPS"
         Text(
             buildAnnotatedString {
@@ -487,7 +529,12 @@ internal fun TelemetryStatus(
         SettingsGear(onSettings)
     }
     Row(
-        Modifier.fillMaxWidth().height(if (full) MainInstruments.fullStatus else MainInstruments.compactStatus),
+        Modifier.fillMaxWidth().height(when {
+            inline -> CockpitSpacing.controlTargetMin
+            full -> MainInstruments.fullStatus
+            else -> MainInstruments.compactStatus
+        }),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
     ) {
         @Composable fun Chip(text: String, alert: Boolean, tag: String, modifier: Modifier, showDot: Boolean) {
@@ -514,5 +561,6 @@ internal fun TelemetryStatus(
         }
         Chip(motion, slice.motionState == MotionState.STALE_FALLBACK, DashboardTestTags.MOTION_STATE_PILL, Modifier.weight(0.31f), true)
         Chip(slice.routeStatusLabel, blocked, DashboardTestTags.ROUTE_STATUS_CHIP, Modifier.weight(0.69f), false)
+        if (inline) SettingsGear(onSettings)
     }
 }

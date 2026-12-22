@@ -54,6 +54,7 @@ internal fun SoundEngineV2SettingsCard(
             )
         }
         if (slice.virtualShiftEnabled) {
+            Text("변속감", style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap())
             SettingsChoiceRow(
                 choices = ShiftFeelMode.entries,
                 selected = slice.shiftFeelMode,

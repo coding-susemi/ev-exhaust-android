@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -22,9 +23,11 @@ internal object MainInstruments {
     val steel = Color(0xFF718491)
     val stopHint = Color(0xFFFF8E92)
     val minDial = 150.dp
+    val chipBand = 58.dp
+    val blockGap = 10.dp
     val maxDial = 352.dp
     val compactKey = 52.dp
-    val fullKey = 60.dp
+    val fullKey = 58.dp
     val compactStatus = 32.dp
     val fullStatus = 38.dp
 }
@@ -40,26 +43,39 @@ internal fun MainCockpit(
     BoxWithConstraints(modifier) {
         val alerts = state.showSafetyOrRouteBanner || state.isGpsPermissionDeniedBannerVisible ||
             state.serviceLifecycleState is ServiceLifecycleState.Error || state.telemetry.sessionError != SessionError.NONE
-        val full = !alerts && maxHeight >= 736.dp
-        val gap = if (alerts) CockpitSpacing.sm else CockpitSpacing.md
+        val full = maxHeight >= 824.dp
+        val roomy = maxHeight >= 736.dp
+        val gap = if (full) 16.dp else MainInstruments.blockGap
+        val bottom = if (full) 16.dp else 0.dp
+        val headingHeight = when {
+            full -> 32.dp
+            roomy -> 24.dp
+            maxHeight < 656.dp -> 15.dp
+            else -> 20.dp
+        }
         val keyHeight = when {
             full -> MainInstruments.fullKey
-            alerts || maxHeight < 592.dp -> CockpitSpacing.controlTargetMin
-            else -> MainInstruments.compactKey
+            roomy -> MainInstruments.compactKey
+            else -> CockpitSpacing.controlTargetMin
         }
         // Keep the instrument and all four driving rows accessible with stacked diagnostics.
-        val minHero = MainInstruments.minDial + keyHeight * 4 + gap * 3
-        val minHeight = CockpitSpacing.controlTargetMin + MainInstruments.compactStatus +
-            minHero + CockpitSpacing.xs * 3
-        val minAlert = 96.dp
+        val simulator = state.selectedMode == RideMode.SIMULATOR
+        val minHero = MainInstruments.minDial + MainInstruments.chipBand +
+            (keyHeight + headingHeight) * 4 + gap * 3 + MainInstruments.blockGap
+        val minAlert = 64.dp
+        val statusHeight = if (full) MainInstruments.fullStatus else MainInstruments.compactStatus
+        val regularHeight = CockpitSpacing.controlTargetMin + statusHeight + minHero + bottom +
+            MainInstruments.blockGap * (if (alerts) 3 else 2)
+        val inlineStatus = maxHeight < regularHeight + if (alerts) minAlert else 0.dp
+        val minHeight = if (inlineStatus) regularHeight - statusHeight - MainInstruments.blockGap else regularHeight
         val alertLimit = (maxHeight - minHeight).coerceAtLeast(minAlert)
         val shortWindow = maxHeight < minHeight + if (alerts) minAlert else 0.dp
         val panel = if (shortWindow) Modifier.verticalScroll(rememberScrollState()) else Modifier
         Column(
-            panel.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs),
+            panel.fillMaxSize().padding(bottom = bottom),
+            verticalArrangement = Arrangement.spacedBy(MainInstruments.blockGap),
         ) {
-            TelemetryStatus(telemetryState, state.selectedMode == RideMode.SIMULATOR, full, onSettings)
+            TelemetryStatus(telemetryState, simulator, full, inlineStatus, onSettings)
             if (alerts) {
                 Column(
                     Modifier.heightIn(max = alertLimit).verticalScroll(rememberScrollState()),
@@ -76,22 +92,23 @@ internal fun MainCockpit(
             TelemetryHeroCard(
                 telemetryState = telemetryState,
                 modifier = if (shortWindow) Modifier.heightIn(max = minHero) else Modifier.weight(1f),
-                onToggleIgnition = actions.onToggleStartStop,
+                actions = actions,
+                simulator = if (simulator) state.toModeAndSimulatorSlice() else null,
                 meterGutter = CockpitSpacing.lg,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(if (full) 20.dp else gap)) {
+                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                     PresetAndVolumeCard(
                         presetSlice = controls,
                         actions = actions,
                         keyHeight = keyHeight,
-                        sound = state.toSoundEngineV2Slice(),
-                        showHeadings = full,
+                        mode = state.selectedMode,
+                        headingHeight = headingHeight,
                         rowGap = gap,
                     )
-                    GaugeControls(
-                        controls, actions, telemetryState,
-                        keyHeight = if (full) 62.dp else keyHeight,
-                    )
+                    Column {
+                        MainControlHeading("시동 · 정차 아이들", headingHeight)
+                        GaugeControls(controls, actions, telemetryState, keyHeight)
+                    }
                 }
             }
         }

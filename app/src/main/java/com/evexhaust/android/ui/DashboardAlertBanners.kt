@@ -4,9 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -14,9 +17,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.evexhaust.android.audio.SafetyMuteReason
 import com.evexhaust.android.service.ServiceErrorReason
 import com.evexhaust.android.service.ServiceLifecycleState
@@ -169,26 +175,13 @@ internal fun SafetyOrRouteBlockBanner(
                 .padding(if (compact) CockpitSpacing.sm else CockpitSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(if (compact) CockpitSpacing.xs else CockpitSpacing.sm),
         ) {
-            Text(
-                text = title,
-                style = (if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium)
-                    .withKoreanPhraseWrap(),
-                color = colors.onErrorContainer,
-            )
-            Text(
-                text = body,
-                style = (if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
-                    .withKoreanPhraseWrap(),
-                color = colors.onErrorContainer,
-            )
-            Button(
+            @Composable fun Resume(modifier: Modifier) = Button(
                 onClick = actions.onRequestResume,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = CockpitSpacing.thumbTargetMin)
+                modifier = modifier
+                    .heightIn(min = if (compact) CockpitSpacing.controlTargetMin else CockpitSpacing.thumbTargetMin)
                     .testTag(DashboardTestTags.SAFETY_RESUME_BUTTON),
                 shape = CockpitShapes.control,
-                contentPadding = PaddingValues(CockpitSpacing.sm),
+                contentPadding = if (compact) PaddingValues(horizontal = 4.dp) else PaddingValues(CockpitSpacing.sm),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = extended.resumeContainer,
                     contentColor = extended.resumeContent,
@@ -196,10 +189,33 @@ internal fun SafetyOrRouteBlockBanner(
             ) {
                 Text(
                     text = "다시 켜기(경로 재확인)",
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(8.sp, 15.sp),
                     style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
                     textAlign = TextAlign.Center,
                 )
             }
+            if (compact) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        title, Modifier.weight(1f), color = colors.onErrorContainer,
+                        style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
+                    )
+                    Resume(Modifier.width(136.dp))
+                }
+            } else {
+                Text(title, style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(), color = colors.onErrorContainer)
+            }
+            Text(
+                text = body,
+                style = (if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
+                    .withKoreanPhraseWrap(),
+                color = colors.onErrorContainer,
+            )
+            if (!compact) Resume(Modifier.fillMaxWidth())
         }
     }
 }

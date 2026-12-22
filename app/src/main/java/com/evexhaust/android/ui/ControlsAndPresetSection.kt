@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.SoundPeak
 import com.evexhaust.android.BuildConfig
-import com.evexhaust.android.session.RideMode
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.log10
@@ -149,31 +148,6 @@ internal fun OutputSettings(state: RiderDashboardUiState, actions: DashboardActi
 }
 
 @Composable
-internal fun RideModeSection(
-    selectedMode: RideMode,
-    actions: DashboardActions,
-) {
-    SettingsSection("주행 모드") {
-        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ModeOptionButton(
-                label = "GPS 실주행",
-                selected = selectedMode == RideMode.GPS_RIDE,
-                testTag = DashboardTestTags.MODE_GPS_BUTTON,
-                onClick = { actions.onSelectMode(RideMode.GPS_RIDE) },
-                modifier = Modifier.weight(1f),
-            )
-            ModeOptionButton(
-                label = "실내 시뮬레이터",
-                selected = selectedMode == RideMode.SIMULATOR,
-                testTag = DashboardTestTags.MODE_SIMULATOR_BUTTON,
-                onClick = { actions.onSelectMode(RideMode.SIMULATOR) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
 internal fun OutputBoostSettingCard(
     multiplier: Float,
     onMultiplierChange: (Float) -> Unit,
@@ -276,12 +250,12 @@ internal fun DrivingSafetyNoticeCard(
             SettingsHeading("운전 안전 안내")
             Text(
                 text = "운전 중 화면 조작 금지 · 실제 배기음 보조 시뮬레이터",
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold).withKoreanPhraseWrap(),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold).withKoreanPhraseWrap(),
                 color = MaterialTheme.colorScheme.tertiary,
             )
             Text(
                 text = "모든 설정 변경은 반드시 정차 상태에서 조작하세요. GPS 속도는 기기 내 계산 전용이며 외부 서버로 전송되지 않습니다.",
-                style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+                style = MaterialTheme.typography.bodyLarge.withKoreanPhraseWrap(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(

@@ -1,6 +1,9 @@
 package com.evexhaust.android.ui
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.media.AudioDeviceInfo
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,25 +15,33 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HandlebarRemoteMode
 import com.avas.core.telemetry.HighSpeedTaperMode
@@ -43,6 +54,7 @@ import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.SpeedSourceKind
 import com.avas.core.telemetry.VolumeMode
 import com.avas.core.telemetry.WheelCircumferencePreset
+import com.evexhaust.android.audio.AudioOutputDevice
 import com.evexhaust.android.audio.AudioRoutingState
 import com.evexhaust.android.audio.RouteVerificationState
 import com.evexhaust.android.sensors.BleCscConnectionState
@@ -75,7 +87,7 @@ class R05DashboardTest {
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h640dp-xhdpi")
     fun capturesMainAndSettingsTabsAt360dpLargeFont() {
-        captureFullR05Suite(
+        captureFullR06Suite(
             suffix = "360",
             expectedWidthDp = 360,
             expectedHeightDp = 640,
@@ -84,14 +96,102 @@ class R05DashboardTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi")
+    fun capturesMainAndSettingsTabsAt360dpTallLargeFont() {
+        captureFullR06Suite(
+            suffix = "360-tall",
+            expectedWidthDp = 360,
+            expectedHeightDp = 800,
+            fontScale = 1.3f,
+        )
+    }
+
+    @Test
     @Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi")
     fun capturesMainAndSettingsTabsAt412dp() {
-        captureFullR05Suite(
+        captureFullR06Suite(
             suffix = "412",
             expectedWidthDp = 412,
             expectedHeightDp = 915,
             fontScale = 1.0f,
         )
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi")
+    fun mainModeMenuSelectionSwitchesModesAndKeepsFourControlRowsFixedY() {
+        val harness = mountDashboard(matchedGpsState(), fontScale = 1.0f)
+
+        composeRule.onNodeWithTag(MODE_SELECTOR)
+            .assertIsDisplayed()
+            .assertTextContains("GPS 실주행")
+        composeRule.onNodeWithTag(MODE_MENU).assertDoesNotExist()
+        composeRule.onNodeWithTag(SIMULATOR_SPEED_RING).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
+        val gpsRowBounds = captureMainControlRowBoundsPx()
+
+        composeRule.onNodeWithTag(MODE_SELECTOR).performClick()
+        composeRule.onNodeWithTag(MODE_MENU).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON)
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertTextContains("GPS 실주행")
+            .assertTextContains("GPS")
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON)
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+            .assertTextContains("시뮬레이터")
+            .assertTextContains("SIM")
+            .performClick()
+
+        assertEquals(listOf(RideMode.SIMULATOR), harness.selectedModes)
+        assertEquals(RideMode.SIMULATOR, harness.state.selectedMode)
+        composeRule.onNodeWithTag(MODE_MENU).assertDoesNotExist()
+        composeRule.onNodeWithTag(MODE_SELECTOR)
+            .assertIsDisplayed()
+            .assertTextContains("시뮬레이터")
+        composeRule.onNodeWithTag(SIMULATOR_SPEED_RING).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertIsDisplayed()
+
+        val simRowBounds = captureMainControlRowBoundsPx()
+        assertEquals(
+            "Four main control rows must stay at identical Y px when switching GPS -> SIM",
+            gpsRowBounds,
+            simRowBounds,
+        )
+
+        composeRule.onNodeWithTag(MODE_SELECTOR).performClick()
+        composeRule.onNodeWithTag(MODE_MENU).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertIsSelected()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON)
+            .assertIsNotSelected()
+            .performClick()
+
+        assertEquals(listOf(RideMode.SIMULATOR, RideMode.GPS_RIDE), harness.selectedModes)
+        assertEquals(RideMode.GPS_RIDE, harness.state.selectedMode)
+        composeRule.onNodeWithTag(MODE_MENU).assertDoesNotExist()
+        composeRule.onNodeWithTag(MODE_SELECTOR)
+            .assertIsDisplayed()
+            .assertTextContains("GPS 실주행")
+        composeRule.onNodeWithTag(SIMULATOR_SPEED_RING).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
+        assertEquals(
+            "Four main control rows must stay at identical Y px when switching SIM -> GPS",
+            gpsRowBounds,
+            captureMainControlRowBoundsPx(),
+        )
+
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag(R05_RIDE_TAB).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
     }
 
     @Test
@@ -103,25 +203,30 @@ class R05DashboardTest {
             .performClick()
 
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).assertIsDisplayed()
-        composeRule.onNodeWithTag(R05_SOUND_TAB).assertIsDisplayed()
+        composeRule.onNodeWithTag(R05_SOUND_TAB).assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithTag(R05_RIDE_TAB).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
         composeRule.onNodeWithTag(R05_BOOST).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION)
+        composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.SPORTY))
             .performScrollTo()
             .assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_SPEED_SLIDER).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_PANEL_TOGGLE).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.BLE_CSC_SWITCH).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.HANDLEBAR_REMOTE_SELECTOR).assertDoesNotExist()
 
         composeRule.onNodeWithTag(R05_RIDE_TAB).assertIsDisplayed().performClick()
         composeRule.onNodeWithTag(R05_BOOST).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON)
-            .performScrollTo()
-            .assertIsDisplayed()
-        composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON)
-            .performScrollTo()
-            .assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.BLE_CSC_SWITCH)
             .performScrollTo()
             .assertIsDisplayed()
@@ -141,16 +246,20 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.HANDLEBAR_REMOTE_SELECTOR)
             .performScrollTo()
             .assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
 
         composeRule.onNodeWithTag(R05_SOUND_TAB).assertIsDisplayed().performClick()
         composeRule.onNodeWithTag(R05_BOOST).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION)
-            .performScrollTo()
-            .assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.BLE_CSC_SWITCH).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
 
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).assertIsDisplayed().performClick()
         composeRule.onNodeWithTag(R05_SOUND_TAB).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).assertIsDisplayed()
     }
 
@@ -182,8 +291,10 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_SLIDER).assertDoesNotExist()
 
         composeRule.onNodeWithTag(R05_SOUND_TAB).performClick().assertIsSelected()
-        composeRule.onNodeWithTag(R05_BOOST).assertTextContains("3.5×")
-        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_SLIDER).assertIsDisplayed()
+        composeRule.onNodeWithTag(R05_BOOST).performScrollTo().assertTextContains("3.5×")
+        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_SLIDER)
+            .performScrollTo()
+            .assertIsDisplayed()
 
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).assertIsDisplayed().performClick()
         assertNoBoostExposedOnMain()
@@ -191,77 +302,94 @@ class R05DashboardTest {
     }
 
     @Test
-    fun simulatorRemovesPeakCaptionUnderSliderWhileKeepingControls() {
+    fun simulatorRemovesQuickControlsWhileKeepingMainRingChipsAndRideTabTunnel() {
         val harness = mountDashboard(matchedSimulationState(), fontScale = 1.0f)
 
-        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION)
-            .performScrollTo()
-            .assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_SPEED_SLIDER).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_PANEL_TOGGLE).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).assertDoesNotExist()
+        assertQuickSpeedButtonsRemoved()
 
-        composeRule.onNode(
-            hasText("피크", substring = true) and
-                hasAnyAncestor(hasTestTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION)),
-            useUnmergedTree = true,
-        ).assertDoesNotExist()
-        composeRule.onNodeWithText("${SoundPeak.DEFAULT_KMH} 피크", useUnmergedTree = true)
-            .assertDoesNotExist()
-
-        for (speed in listOf(0, 25, SoundPeak.DEFAULT_KMH, SoundPeak.CAP_KMH)) {
-            composeRule.onNode(
-                hasText(speed.toString()) and
-                    hasAnyAncestor(hasTestTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION)),
-            )
-                .performScrollTo()
-                .assertIsDisplayed()
-        }
-
-        composeRule.onNode(
-            hasText("25") and hasAnyAncestor(hasTestTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION)),
-        )
-            .performScrollTo()
-            .performClick()
-        assertEquals(25f, harness.simulatorSpeeds.last(), 0.01f)
-
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_SPEED_SLIDER)
-            .performScrollTo()
+        composeRule.onNodeWithTag(SIMULATOR_SPEED_RING)
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(42f)) }
         assertTrue(
-            "Expected slider update near 42 km/h, got ${harness.simulatorSpeeds}",
+            "Expected simulator_speed_ring SetProgress near 42 km/h, got ${harness.simulatorSpeeds}",
             harness.simulatorSpeeds.any { it in 41.5f..42.5f },
         )
+        assertEquals(42f, harness.state.telemetry.simulatorTargetKmh, 0.01f)
 
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON)
-            .performScrollTo()
+        val takeoffNode = composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON)
             .assertIsDisplayed()
-            .performClick()
+            .assertTextContains("출발")
+            .assertContentDescriptionEquals("출발 펀치")
+        val takeoffBounds = takeoffNode.getUnclippedBoundsInRoot()
+        assertTrue("Takeoff chip hit height must be >= 48dp, got $takeoffBounds", takeoffBounds.height >= 48.dp)
+        takeoffNode.performClick()
         assertEquals(1, harness.takeoffPulses)
+
+        val previewNode = composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH)
+            .assertIsDisplayed()
+            .assertTextContains("폰 출력")
+            .assertContentDescriptionEquals("폰 스피커로 실내 미리듣기")
+            .assertIsOn()
+        val previewBounds = previewNode.getUnclippedBoundsInRoot()
+        assertTrue("Phone preview chip hit height must be >= 48dp, got $previewBounds", previewBounds.height >= 48.dp)
+        previewNode.performClick()
+            .assertIsOff()
+            .assertTextContains("폰 출력")
+            .assertContentDescriptionEquals("폰 스피커로 실내 미리듣기")
+        assertEquals(listOf(false), harness.phonePreviewToggles)
+
+        composeRule.onNodeWithText("${SoundPeak.DEFAULT_KMH} 피크").assertIsDisplayed()
+
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_SPEED_SLIDER).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_PANEL_TOGGLE).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).assertDoesNotExist()
+        assertQuickSpeedButtonsRemoved()
+
+        composeRule.onNodeWithTag(R05_RIDE_TAB).assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_SPEED_SLIDER).assertDoesNotExist()
 
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON)
             .performScrollTo()
             .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertTextContains("터널 테스트")
             .performClick()
+            .assertTextContains("터널 끊김 해제")
         assertEquals(listOf(true), harness.tunnelToggles)
 
-        composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH)
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON)
             .performScrollTo()
-            .assertIsDisplayed()
-            .assertIsOn()
             .performClick()
-            .assertIsOff()
-        assertEquals(listOf(false), harness.phonePreviewToggles)
+            .assertTextContains("터널 테스트")
+        assertEquals(listOf(true, false), harness.tunnelToggles)
 
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).assertIsDisplayed().performClick()
         composeRule.onNodeWithText("${SoundPeak.DEFAULT_KMH} 피크").assertIsDisplayed()
     }
 
     @Test
-    fun mainShiftFeelThreeStepsSyncWithActionsAndSettings() {
+    fun soundTabShiftFeelThreeStepsSyncWithActionsAndMainControlsStayWired() {
         val harness = mountDashboard(
             matchedSimulationState(shiftFeelMode = ShiftFeelMode.SPORTY),
             fontScale = 1.0f,
         )
+
+        ShiftFeelMode.entries.forEach { mode ->
+            composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(mode)).assertDoesNotExist()
+        }
+
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
 
         val expectedLabels = mapOf(
             ShiftFeelMode.SOFT to "부드럽게",
@@ -270,15 +398,17 @@ class R05DashboardTest {
         )
         expectedLabels.forEach { (mode, label) ->
             val node = composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(mode))
+                .performScrollTo()
                 .assertIsDisplayed()
                 .assertTextContains(label)
             val bounds = node.getUnclippedBoundsInRoot()
-            assertTrue("Main shift $mode hit height must be >= 48dp, got $bounds", bounds.height >= 48.dp)
+            assertTrue("Sound tab shift $mode hit height must be >= 48dp, got $bounds", bounds.height >= 48.dp)
         }
         composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.SPORTY)).assertIsSelected()
 
         for (mode in listOf(ShiftFeelMode.SOFT, ShiftFeelMode.HARD, ShiftFeelMode.SPORTY)) {
             composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(mode))
+                .performScrollTo()
                 .performClick()
                 .assertIsSelected()
             assertEquals(mode, harness.state.preferences.shiftFeelMode)
@@ -288,8 +418,12 @@ class R05DashboardTest {
             harness.shiftFeelChanges,
         )
 
-        composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.HARD)).performClick()
-        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.HARD))
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(R05_RIDE_TAB).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.HARD)).assertDoesNotExist()
+        composeRule.onNodeWithTag(R05_SOUND_TAB).performClick()
         composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.HARD))
             .performScrollTo()
             .assertIsDisplayed()
@@ -300,9 +434,16 @@ class R05DashboardTest {
             .performClick()
             .assertIsSelected()
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).assertIsDisplayed().performClick()
+        ShiftFeelMode.entries.forEach { mode ->
+            composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(mode)).assertDoesNotExist()
+        }
+
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
         composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.SOFT))
+            .performScrollTo()
             .assertIsDisplayed()
             .assertIsSelected()
+        composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).assertIsDisplayed().performClick()
 
         composeRule.onNodeWithTag(DashboardTestTags.MUTE_BUTTON).assertIsDisplayed().performClick()
         assertEquals(1, harness.muteToggles)
@@ -320,13 +461,13 @@ class R05DashboardTest {
         assertFalse(harness.state.telemetry.isRunning)
     }
 
-    private fun captureFullR05Suite(
+    private fun captureFullR06Suite(
         suffix: String,
         expectedWidthDp: Int,
         expectedHeightDp: Int,
         fontScale: Float,
     ) {
-        mountDashboard(matchedSimulationState(), fontScale = fontScale)
+        val harness = mountDashboard(matchedGpsState(), fontScale = fontScale)
 
         composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT)
             .assertIsDisplayed()
@@ -337,23 +478,138 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.RPM_READOUT)
             .assertIsDisplayed()
             .assertTextContains("2,567 RPM")
+        composeRule.onNodeWithTag(DashboardTestTags.ROUTE_STATUS_CHIP)
+            .assertIsDisplayed()
+            .assertTextContains("외부 스피커 확인됨")
+        composeRule.onNodeWithTag(MODE_SELECTOR)
+            .assertIsDisplayed()
+            .assertTextContains("GPS 실주행")
+        composeRule.onNodeWithTag(PRESET_SELECTOR).assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_SLIDER).assertDoesNotExist()
         composeRule.onNodeWithTag(R05_BOOST).assertDoesNotExist()
-        capturePng("Main-$suffix.png", expectedWidthDp, expectedHeightDp)
+        composeRule.onNodeWithTag(SIMULATOR_SPEED_RING).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
+        ShiftFeelMode.entries.forEach { mode ->
+            composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(mode)).assertDoesNotExist()
+        }
+        val gpsRowBounds = captureMainControlRowBoundsPx()
+        val dial = composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).fetchSemanticsNode().boundsInRoot
+        if (expectedWidthDp == 412) {
+            assertEquals(540f, dial.center.y, 0.5f)
+            assertEquals(584f, dial.width, 0f)
+        }
+        checkMeterCaptions(expectedWidthDp, simulator = false)
+        val gpsMainBitmap = capturePng("Main-GPS-$suffix.png", expectedWidthDp, expectedHeightDp)
+        composeRule.onNodeWithTag(DashboardTestTags.MOTION_STATE_PILL).assertTextContains("주행 중")
+
+        composeRule.onNodeWithTag(MODE_SELECTOR).performClick()
+        composeRule.onNodeWithTag(MODE_MENU).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON)
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertTextContains("GPS 실주행")
+            .assertTextContains("GPS")
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON)
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+            .assertTextContains("시뮬레이터")
+            .assertTextContains("SIM")
+        capturePngWithPopup(
+            fileName = "Main-ModeMenu-$suffix.png",
+            expectedWidthDp = expectedWidthDp,
+            expectedHeightDp = expectedHeightDp,
+            baselineBitmap = gpsMainBitmap,
+        )
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).performClick()
+        composeRule.onNodeWithTag(MODE_MENU).assertDoesNotExist()
+
+        composeRule.onNodeWithTag(PRESET_SELECTOR).performClick()
+        composeRule.onNodeWithTag(PRESET_MENU).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.presetCardTag(ExhaustPreset.SF_EV_TURBINE))
+            .assertIsDisplayed()
+            .assertIsSelected()
+        capturePngWithPopup(
+            fileName = "Main-PresetMenu-$suffix.png",
+            expectedWidthDp = expectedWidthDp,
+            expectedHeightDp = expectedHeightDp,
+            baselineBitmap = gpsMainBitmap,
+        )
+        composeRule.onNodeWithTag(DashboardTestTags.presetCardTag(ExhaustPreset.SF_EV_TURBINE)).performClick()
+        composeRule.onNodeWithTag(PRESET_MENU).assertDoesNotExist()
+
+        harness.state = matchedSimulationState()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT)
+            .assertIsDisplayed()
+            .assertTextContains("58.7")
+        composeRule.onNodeWithTag(DashboardTestTags.GEAR_READOUT)
+            .assertIsDisplayed()
+            .assertTextContains("G4")
+        composeRule.onNodeWithTag(DashboardTestTags.RPM_READOUT)
+            .assertIsDisplayed()
+            .assertTextContains("2,567 RPM")
+        composeRule.onNodeWithTag(MODE_SELECTOR)
+            .assertIsDisplayed()
+            .assertTextContains("시뮬레이터")
+        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_SLIDER).assertDoesNotExist()
+        composeRule.onNodeWithTag(R05_BOOST).assertDoesNotExist()
+        composeRule.onNodeWithTag(SIMULATOR_SPEED_RING).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH)
+            .assertIsDisplayed()
+            .assertIsOn()
+        val simRowBounds = captureMainControlRowBoundsPx()
+        assertEquals(
+            "Four main control rows must keep identical Y px between GPS and SIM at $suffix",
+            gpsRowBounds,
+            simRowBounds,
+        )
+        composeRule.onNodeWithTag(DashboardTestTags.MOTION_STATE_PILL).assertTextContains("시뮬 중")
+        checkMeterCaptions(expectedWidthDp, simulator = true)
+        assertEquals(dial.width, composeRule.onNodeWithTag(SIMULATOR_SPEED_RING).fetchSemanticsNode().boundsInRoot.width, 0f)
+        capturePng("Main-Sim-$suffix.png", expectedWidthDp, expectedHeightDp)
+        composeRule.onNodeWithTag(SIMULATOR_SPEED_RING)
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+            .assertIsFocused()
+        capturePng("Sim-Focus-$suffix.png", expectedWidthDp, expectedHeightDp)
 
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON)
             .assertIsDisplayed()
             .performClick()
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).assertIsDisplayed()
-        composeRule.onNodeWithTag(R05_SOUND_TAB).assertIsDisplayed()
+        composeRule.onNodeWithTag(R05_SOUND_TAB).assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithTag(R05_RIDE_TAB).assertIsDisplayed()
         composeRule.onNodeWithTag(R05_BOOST).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_SPEED_SLIDER).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag("audio_color_summary").assertIsDisplayed()
+            .assertTextContains("주간").assertTextContains("일렉트릭 그린")
+        val summaryBottom = composeRule.onNodeWithText("일렉트릭 그린", useUnmergedTree = true)
+            .assertIsDisplayed().getUnclippedBoundsInRoot().bottom
+        val footerTop = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
+            .getUnclippedBoundsInRoot().top
+        assertTrue("Collapsed accent must clear the fixed footer", summaryBottom + 12.dp <= footerTop)
         capturePng("Settings-Tab1-$suffix.png", expectedWidthDp, expectedHeightDp)
+        val credit = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
+        val footer = credit.getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText("오디오 · 컬러").performScrollTo().performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.taperChipTag(HighSpeedTaperMode.entries.last()))
+            .performScrollTo().assertIsDisplayed()
+        assertEquals(footer, credit.assertIsDisplayed().getUnclippedBoundsInRoot())
+        capturePng("Sound-End-$suffix.png", expectedWidthDp, expectedHeightDp)
 
         composeRule.onNodeWithTag(R05_RIDE_TAB)
             .assertIsDisplayed()
             .performClick()
-        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertIsDisplayed()
+        composeRule.onNodeWithTag(R05_RIDE_TAB).assertIsSelected()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.BLE_CSC_SWITCH).assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.BLE_CONNECTION_STATUS)
             .assertIsDisplayed()
@@ -362,7 +618,67 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.BLE_PERMISSION_REQUEST_BUTTON)
             .assertIsDisplayed()
             .assertTextContains("권한 요청")
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).assertExists()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
         capturePng("Settings-Tab2-$suffix.png", expectedWidthDp, expectedHeightDp)
+        composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.DRIVING_SAFETY_NOTICE_CARD).performScrollTo().assertIsDisplayed()
+        assertEquals(footer, credit.assertIsDisplayed().getUnclippedBoundsInRoot())
+        capturePng("Ride-End-$suffix.png", expectedWidthDp, expectedHeightDp)
+        composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT).assertDoesNotExist()
+        composeRule.onNodeWithText("시동 ON").assertIsDisplayed()
+        val status = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText("대기 중 · OFF", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(status)) }
+        assertFalse(status.single().hasVisualOverflow)
+        assertEquals("대기 중 · OFF".length, status.single().getLineEnd(0, visibleEnd = true))
+        assertEquals(gpsRowBounds, captureMainControlRowBoundsPx())
+        capturePng("Sim-Standby-$suffix.png", expectedWidthDp, expectedHeightDp)
+    }
+
+    private fun checkMeterCaptions(widthDp: Int, simulator: Boolean) {
+        val peak = composeRule.onNodeWithText("60 피크").assertIsDisplayed()
+        val limit = composeRule.onNodeWithText("80 상한").assertIsDisplayed()
+        val left = peak.getUnclippedBoundsInRoot()
+        val right = limit.getUnclippedBoundsInRoot()
+        val inset = if (widthDp == 412) 24.dp else 16.dp
+        assertEquals(inset, left.left)
+        assertEquals(widthDp.dp - inset, right.right)
+        for (node in listOf(peak, limit)) {
+            val layout = mutableListOf<TextLayoutResult>()
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layout)) }
+            val text = layout.single()
+            assertFalse(text.hasVisualOverflow)
+            assertEquals(text.layoutInput.text.length, text.getLineEnd(0, visibleEnd = true))
+            assertTrue(text.layoutInput.style.fontSize.value >= 13f)
+        }
+        val rail = composeRule.onNodeWithTag("${DashboardTestTags.THROTTLE_VERTICAL_METER}_rail", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue("Caption $left intrudes on throttle $rail", left.top >= rail.bottom + 8.dp)
+        if (simulator) {
+            val launch = composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).getUnclippedBoundsInRoot()
+            val phone = composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).getUnclippedBoundsInRoot()
+            assertTrue(launch.height >= 48.dp && launch.width >= 48.dp && phone.height >= 48.dp && phone.width >= 48.dp)
+            assertTrue(left.right + 8.dp <= launch.left && launch.right + 8.dp <= phone.left && phone.right + 8.dp <= right.left)
+            for (title in listOf("출발", "폰 출력")) {
+                val text = mutableListOf<TextLayoutResult>()
+                composeRule.onNodeWithText(title, useUnmergedTree = true)
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(text)) }
+                assertFalse(title, text.single().hasVisualOverflow)
+                assertEquals(title.length, text.single().getLineEnd(0, visibleEnd = true))
+            }
+        }
+    }
+
+    private fun assertQuickSpeedButtonsRemoved() {
+        for (speed in listOf(0, 25, SoundPeak.DEFAULT_KMH, SoundPeak.CAP_KMH)) {
+            composeRule.onNode(hasText(speed.toString(), substring = false), useUnmergedTree = true)
+                .assertDoesNotExist()
+            composeRule.onNode(hasContentDescription("$speed km/h", substring = false))
+                .assertDoesNotExist()
+        }
     }
 
     private fun assertNoBoostExposedOnMain() {
@@ -383,10 +699,30 @@ class R05DashboardTest {
             0,
             boostTextNodes.size,
         )
-        composeRule.onNodeWithTag("preset_selector").assertIsDisplayed()
+        composeRule.onNodeWithTag(PRESET_SELECTOR).assertIsDisplayed()
+        composeRule.onNodeWithTag(MODE_SELECTOR).assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.VOLUME_SLIDER).assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.MUTE_BUTTON).assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.IDLE_ENGINE_SOUND_SWITCH).assertIsDisplayed()
+    }
+
+    private data class VerticalBoundsPx(val top: Int, val bottom: Int)
+
+    private fun captureMainControlRowBoundsPx(): Map<String, VerticalBoundsPx> {
+        composeRule.waitForIdle()
+        val bounds = MAIN_CONTROL_ROW_TAGS.associateWith { tag ->
+            val rect = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+            VerticalBoundsPx(rect.top.roundToInt(), rect.bottom.roundToInt())
+        }
+        val orderedTops = MAIN_CONTROL_ROW_TAGS.map { bounds.getValue(it).top }
+        assertTrue(
+            "Expected strictly increasing Y px for four main control rows, got $bounds",
+            orderedTops.zipWithNext().all { (a, b) -> a < b },
+        )
+        return bounds
     }
 
     private fun mountDashboard(
@@ -422,11 +758,91 @@ class R05DashboardTest {
         fileName: String,
         expectedWidthDp: Int,
         expectedHeightDp: Int,
-    ) {
+    ): Bitmap {
         composeRule.waitForIdle()
         val bitmap = composeRule.onNodeWithTag(CAPTURE_ROOT_TAG)
             .captureToImage()
             .asAndroidBitmap()
+        writeVerifiedPng(bitmap, fileName, expectedWidthDp, expectedHeightDp)
+        return bitmap
+    }
+
+    private fun capturePngWithPopup(
+        fileName: String,
+        expectedWidthDp: Int,
+        expectedHeightDp: Int,
+        baselineBitmap: Bitmap,
+    ): Bitmap {
+        composeRule.waitForIdle()
+        val rootInteraction = composeRule.onNodeWithTag(CAPTURE_ROOT_TAG)
+        val rootNode = rootInteraction.fetchSemanticsNode()
+        val rootBitmap = rootInteraction.captureToImage().asAndroidBitmap()
+        assertEquals(
+            "$fileName root width px at xhdpi (2x)",
+            expectedWidthDp * 2,
+            rootBitmap.width,
+        )
+        assertEquals(
+            "$fileName root height px at xhdpi (2x)",
+            expectedHeightDp * 2,
+            rootBitmap.height,
+        )
+
+        val popupInteraction = composeRule.onNode(isPopup()).assertIsDisplayed()
+        val popupNode = popupInteraction.fetchSemanticsNode()
+        val popupBitmap = popupInteraction.captureToImage().asAndroidBitmap()
+        assertTrue(
+            "$fileName popup must have positive dimensions, got ${popupBitmap.width}x${popupBitmap.height}",
+            popupBitmap.width > 0 && popupBitmap.height > 0,
+        )
+        assertTrue(
+            "$fileName popup must contain non-uniform rendered pixels",
+            hasNonUniformPixels(popupBitmap),
+        )
+
+        val (rootOriginX, rootOriginY) = screenOriginPx(rootNode)
+        val (popupOriginX, popupOriginY) = screenOriginPx(popupNode)
+        val dx = popupOriginX - rootOriginX
+        val dy = popupOriginY - rootOriginY
+        assertTrue(
+            "$fileName popup rect ($dx, $dy, ${popupBitmap.width}x${popupBitmap.height}) must intersect root ${rootBitmap.width}x${rootBitmap.height}",
+            dx < rootBitmap.width &&
+                dy < rootBitmap.height &&
+                dx + popupBitmap.width > 0 &&
+                dy + popupBitmap.height > 0,
+        )
+
+        val composited = rootBitmap.copy(Bitmap.Config.ARGB_8888, true)
+        Canvas(composited).drawBitmap(popupBitmap, dx.toFloat(), dy.toFloat(), null)
+        assertTrue(
+            "$fileName must contain rendered DropdownMenu popup pixels over baseline root",
+            bitmapsDiffer(baselineBitmap, composited),
+        )
+        writeVerifiedPng(composited, fileName, expectedWidthDp, expectedHeightDp)
+        return composited
+    }
+
+    private fun screenOriginPx(node: SemanticsNode): Pair<Int, Int> {
+        val rootView = node.root as? View
+        val viewOrigin = if (rootView != null) {
+            IntArray(2).also { rootView.getLocationOnScreen(it) }
+        } else {
+            intArrayOf(
+                (node.positionOnScreen.x - node.positionInRoot.x).roundToInt(),
+                (node.positionOnScreen.y - node.positionInRoot.y).roundToInt(),
+            )
+        }
+        val left = (viewOrigin[0] + node.boundsInRoot.left).roundToInt().coerceAtLeast(0)
+        val top = (viewOrigin[1] + node.boundsInRoot.top).roundToInt().coerceAtLeast(0)
+        return left to top
+    }
+
+    private fun writeVerifiedPng(
+        bitmap: Bitmap,
+        fileName: String,
+        expectedWidthDp: Int,
+        expectedHeightDp: Int,
+    ) {
         assertEquals(
             "$fileName width px at xhdpi (2x)",
             expectedWidthDp * 2,
@@ -437,7 +853,7 @@ class R05DashboardTest {
             "$fileName must contain non-uniform rendered pixels",
             hasNonUniformPixels(bitmap),
         )
-        val outFile = File("build/r05-impl-captures", fileName)
+        val outFile = File(CAPTURE_OUTPUT_DIR, fileName)
         outFile.parentFile!!.mkdirs()
         FileOutputStream(outFile).use { stream ->
             assertTrue(
@@ -465,6 +881,60 @@ class R05DashboardTest {
             y += stepY
         }
         return false
+    }
+
+    private fun bitmapsDiffer(first: Bitmap, second: Bitmap): Boolean {
+        if (first.width != second.width || first.height != second.height) return true
+        val stepX = (first.width / 48).coerceAtLeast(1)
+        val stepY = (first.height / 48).coerceAtLeast(1)
+        var y = 0
+        while (y < first.height) {
+            var x = 0
+            while (x < first.width) {
+                if (first.getPixel(x, y) != second.getPixel(x, y)) return true
+                x += stepX
+            }
+            y += stepY
+        }
+        return false
+    }
+
+    private fun verifiedExternalRoutingState(): AudioRoutingState = AudioRoutingState(
+        availableExternalOutputs = listOf(
+            AudioOutputDevice(
+                id = 11,
+                type = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                productName = "JBL Clip",
+                isAllowedExternal = true,
+            ),
+        ),
+        routedDeviceId = 11,
+        routedDeviceType = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+        routedDeviceName = "JBL Clip",
+        verificationState = RouteVerificationState.VERIFIED_EXTERNAL,
+    )
+
+    private fun matchedGpsState(
+        shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
+        outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
+    ): RiderDashboardUiState = matchedSimulationState(
+        shiftFeelMode = shiftFeelMode,
+        outputBoostMultiplier = outputBoostMultiplier,
+    ).let { sim ->
+        sim.copy(
+            selectedMode = RideMode.GPS_RIDE,
+            telemetry = sim.telemetry.copy(
+                mode = RideMode.GPS_RIDE,
+                motionTelemetry = sim.telemetry.motionTelemetry.copy(
+                    sourceKind = SpeedSourceKind.GPS_IMU,
+                ),
+            ),
+            routingState = verifiedExternalRoutingState(),
+            serviceLifecycleState = ServiceLifecycleState.Running(RideMode.GPS_RIDE),
+            gpsPermissionGranted = true,
+            gpsPermissionDenied = false,
+            allowPhoneSpeakerPreview = false,
+        )
     }
 
     private fun matchedSimulationState(
@@ -522,12 +992,14 @@ class R05DashboardTest {
         bleConnectionState = BleCscConnectionState.PermissionMissing,
     )
 
-    private class DashboardTestHarness(initialState: RiderDashboardUiState) {
+    private inner class DashboardTestHarness(initialState: RiderDashboardUiState) {
         var state by mutableStateOf(initialState)
         var ignitionToggles = 0
         var muteToggles = 0
         var takeoffPulses = 0
         var blePermissionRequests = 0
+        val selectedModes = mutableListOf<RideMode>()
+        val selectedPresets = mutableListOf<ExhaustPreset>()
         val idleToggles = mutableListOf<Boolean>()
         val boostChanges = mutableListOf<Float>()
         val shiftFeelChanges = mutableListOf<ShiftFeelMode>()
@@ -542,6 +1014,8 @@ class R05DashboardTest {
                 state = state.copy(
                     telemetry = state.telemetry.copy(
                         isRunning = nextRunning,
+                        motionTelemetry = if (nextRunning) state.telemetry.motionTelemetry else
+                            MotionTelemetry.stopped(state.selectedMode.speedSourceKind()),
                         isMasterOutputEnabled = nextRunning && !state.telemetry.isUserMuted,
                     ),
                     serviceLifecycleState = if (nextRunning) {
@@ -549,6 +1023,39 @@ class R05DashboardTest {
                     } else {
                         ServiceLifecycleState.Stopped
                     },
+                )
+            },
+            onSelectMode = { mode ->
+                selectedModes += mode
+                state = state.copy(
+                    selectedMode = mode,
+                    telemetry = state.telemetry.copy(
+                        mode = mode,
+                        motionTelemetry = state.telemetry.motionTelemetry.copy(
+                            sourceKind = if (mode == RideMode.SIMULATOR) {
+                                SpeedSourceKind.SIMULATOR
+                            } else {
+                                SpeedSourceKind.GPS_IMU
+                            },
+                        ),
+                    ),
+                    routingState = if (mode == RideMode.GPS_RIDE) {
+                        verifiedExternalRoutingState()
+                    } else {
+                        state.routingState
+                    },
+                    serviceLifecycleState = if (state.telemetry.isRunning) {
+                        ServiceLifecycleState.Running(mode)
+                    } else {
+                        state.serviceLifecycleState
+                    },
+                    gpsPermissionGranted = if (mode == RideMode.GPS_RIDE) true else state.gpsPermissionGranted,
+                )
+            },
+            onSelectPreset = { preset ->
+                selectedPresets += preset
+                state = state.copy(
+                    preferences = state.preferences.copy(preset = preset),
                 )
             },
             onSimulatorSpeedChange = { speed ->
@@ -602,8 +1109,20 @@ class R05DashboardTest {
 
     private companion object {
         private const val CAPTURE_ROOT_TAG = "r05_capture_root"
+        private const val CAPTURE_OUTPUT_DIR = "build/r06-v2-impl-captures"
+        private const val PRESET_SELECTOR = "preset_selector"
+        private const val PRESET_MENU = "preset_menu"
+        private const val MODE_SELECTOR = "mode_selector"
+        private const val MODE_MENU = "mode_menu"
+        private const val SIMULATOR_SPEED_RING = "simulator_speed_ring"
         private const val R05_SOUND_TAB = "r05_sound_tab"
         private const val R05_RIDE_TAB = "r05_ride_tab"
         private const val R05_BOOST = "r05_boost"
+        private val MAIN_CONTROL_ROW_TAGS = listOf(
+            PRESET_SELECTOR,
+            MODE_SELECTOR,
+            DashboardTestTags.VOLUME_MUTE_ROW,
+            DashboardTestTags.IDLE_ENGINE_ROW,
+        )
     }
 }

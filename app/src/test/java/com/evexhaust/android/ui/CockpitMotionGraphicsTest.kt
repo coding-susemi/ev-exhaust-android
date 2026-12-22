@@ -107,7 +107,9 @@ class CockpitMotionMathTest {
         var peak = stepVuPeakHold(VuPeakHoldState(), currentLevel = 0.90f, isMutedOrOff = false, dtSec = 1f / 60f)
         assertEquals(0.90f, peak.peakLevel, 1e-4f)
         assertEquals(VU_PEAK_HOLD_DURATION_SEC, peak.holdRemainingSec, 1e-4f)
-        assertEquals(8, vuPeakCapSegmentIndex(peak.peakLevel))
+        assertEquals(28, vuPeakCapSegmentIndex(peak.peakLevel))
+        assertEquals(31, vuPeakCapSegmentIndex(1f))
+        assertEquals(0, vuPeakCapSegmentIndex(0.01f))
 
         for (i in 0 until 20) {
             peak = stepVuPeakHold(peak, currentLevel = 0.25f, isMutedOrOff = false, dtSec = 0.02f)

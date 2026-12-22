@@ -89,6 +89,9 @@ class SoundV2SettingsAndLineBreakTest {
         node("r05_ride_tab").assertIsDisplayed()
         node(SCOOTER_CONNECTION_CARD).assertDoesNotExist()
         node(BLE_CSC_SWITCH).assertDoesNotExist()
+        node(MODE_GPS_BUTTON).assertDoesNotExist()
+        node(MODE_SIMULATOR_BUTTON).assertDoesNotExist()
+        node(SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
         node(SOUND_ENGINE_V2_CARD).performScrollTo().assertIsDisplayed()
     }
 
@@ -96,6 +99,9 @@ class SoundV2SettingsAndLineBreakTest {
         node("r05_ride_tab").performClick()
         node("r05_ride_tab").assertIsSelected()
         node(SOUND_ENGINE_V2_CARD).assertDoesNotExist()
+        node(MODE_GPS_BUTTON).assertDoesNotExist()
+        node(MODE_SIMULATOR_BUTTON).assertDoesNotExist()
+        node(SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
         node(SCOOTER_CONNECTION_CARD).performScrollTo().assertIsDisplayed()
         node(BLE_CSC_SWITCH).performScrollTo().assertIsDisplayed()
         node(WHEEL_FIELD).assertDoesNotExist()
@@ -185,6 +191,17 @@ class SoundV2SettingsAndLineBreakTest {
         )
         openSettings()
         with(DashboardTestTags) {
+            val soundCreditBounds = node(SETTINGS_OMO_CREDIT_CARD)
+                .assertIsDisplayed()
+                .assertTextContains(OMO_CREDIT_TITLE)
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Credit outside screen: $soundCreditBounds",
+                soundCreditBounds.left >= 0.dp && soundCreditBounds.right <= 360.dp && soundCreditBounds.bottom <= 640.dp,
+            )
+            node(SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
+            node(SIMULATOR_SPEED_SLIDER).assertDoesNotExist()
+            node(PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
             val boostSummary = node("r05_boost")
                 .performScrollTo()
                 .assertIsDisplayed()
@@ -253,26 +270,44 @@ class SoundV2SettingsAndLineBreakTest {
             node(WHEEL_FIELD).performScrollTo().assertIsDisplayed()
             checkCard(SCOOTER_CONNECTION_CARD)
 
+            node(SIMULATOR_TUNNEL_BUTTON)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+                .assertTextContains("터널 테스트")
             node(AUDIO_ROUTING_CARD).assertDoesNotExist()
             node(DRIVING_SAFETY_NOTICE_CARD).assertDoesNotExist()
-            node(SETTINGS_OMO_CREDIT_CARD).assertDoesNotExist()
+            val rideCreditBounds = node(SETTINGS_OMO_CREDIT_CARD)
+                .assertIsDisplayed()
+                .assertTextContains(OMO_CREDIT_TITLE)
+                .getUnclippedBoundsInRoot()
+            assertEquals("Fixed credit shifted across tabs", soundCreditBounds, rideCreditBounds)
             compose.onNodeWithText("고급 설정").performScrollTo().performClick()
             val rideOrdered = listOf(
-                MODE_GPS_BUTTON, BLE_CSC_SWITCH, WHEEL_FIELD, HANDLEBAR_REMOTE_SELECTOR,
-                AUDIO_ROUTING_CARD, DRIVING_SAFETY_NOTICE_CARD, SETTINGS_OMO_CREDIT_CARD,
+                BLE_CSC_SWITCH, WHEEL_FIELD, HANDLEBAR_REMOTE_SELECTOR,
+                SIMULATOR_TUNNEL_BUTTON, AUDIO_ROUTING_CARD, DRIVING_SAFETY_NOTICE_CARD,
             ).map { node(it).getUnclippedBoundsInRoot() }
             rideOrdered.zipWithNext().forEach { (a, b) -> assertTrue("$a overlaps $b", a.bottom <= b.top) }
             assertTrue(
-                "MODE_GPS_BUTTON overlaps SCOOTER_CONNECTION_CARD",
-                node(MODE_GPS_BUTTON).getUnclippedBoundsInRoot().bottom <=
-                    node(SCOOTER_CONNECTION_CARD).getUnclippedBoundsInRoot().top,
+                "SCOOTER_CONNECTION_CARD overlaps SIMULATOR_TUNNEL_BUTTON",
+                node(SCOOTER_CONNECTION_CARD).getUnclippedBoundsInRoot().bottom <=
+                    node(SIMULATOR_TUNNEL_BUTTON).getUnclippedBoundsInRoot().top,
             )
             assertTrue(
                 "SCOOTER_CONNECTION_CARD overlaps AUDIO_ROUTING_CARD",
                 node(SCOOTER_CONNECTION_CARD).getUnclippedBoundsInRoot().bottom <=
                     node(AUDIO_ROUTING_CARD).getUnclippedBoundsInRoot().top,
             )
-            node(SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed().assertTextContains(OMO_CREDIT_TITLE)
+            node(DRIVING_SAFETY_NOTICE_CARD).performScrollTo().assertIsDisplayed()
+            val creditAfterScroll = node(SETTINGS_OMO_CREDIT_CARD)
+                .assertIsDisplayed()
+                .assertTextContains(OMO_CREDIT_TITLE)
+                .getUnclippedBoundsInRoot()
+            assertEquals("Fixed credit moved while scrolling", rideCreditBounds, creditAfterScroll)
+            assertTrue(
+                "DRIVING_SAFETY_NOTICE_CARD overlaps fixed credit",
+                node(DRIVING_SAFETY_NOTICE_CARD).getUnclippedBoundsInRoot().bottom <= creditAfterScroll.top,
+            )
 
             node(SCOOTER_PANEL_TOGGLE).performScrollTo().performClick()
             node(WHEEL_FIELD).assertDoesNotExist()

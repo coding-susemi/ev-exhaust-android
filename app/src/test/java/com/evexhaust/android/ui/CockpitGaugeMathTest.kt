@@ -197,9 +197,11 @@ class CockpitGaugeMathTest {
         val driveNight = computeAudioOutputMeterLevel(0.8f, isRunning = true, isUserMuted = false, isSafetyMuted = false, speedKmh = 50f, isIdleEngineSoundAudible = false, volumeMode = VolumeMode.NIGHT)
         assertTrue("idleAudio=$idleAudio driveDay=$driveDay", idleAudio > 0.1f && driveDay > idleAudio)
         assertTrue("driveNight=$driveNight < driveDay=$driveDay", driveNight < driveDay)
-        assertTrue(activeVerticalMeterSegments(idleAudio) in 2..6)
-        assertTrue(activeVerticalMeterSegments(driveDay) >= 6)
-        assertEquals(VERTICAL_METER_SEGMENT_COUNT, activeVerticalMeterSegments(1f))
+        assertEquals(12, activeVerticalMeterSegments(idleAudio))
+        assertEquals(24, activeVerticalMeterSegments(driveDay))
+        assertEquals(1, activeVerticalMeterSegments(0.01f))
+        assertEquals(32, activeVerticalMeterSegments(1f))
+        assertEquals(32, activeVerticalMeterSegments(1.2f))
     }
 
     @Test

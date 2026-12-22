@@ -4,6 +4,7 @@ import android.graphics.BlurMaskFilter
 import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +30,6 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -77,8 +78,9 @@ internal const val TURBINE_VANE_INNER_X_RATIO = 0.012f
 internal const val TURBINE_VANE_INNER_Y_RATIO = 0.722f
 
 internal const val GYRO_ORBIT_RING_RATIO = 0.704f
-internal const val VERTICAL_METER_SEGMENT_COUNT = 10
-internal val MeterWidth = 30.dp
+internal const val VERTICAL_METER_SEGMENT_COUNT = 32
+internal val MeterWidth = 60.dp
+internal const val METER_RAIL_RATIO = 0.65f
 private const val IDLE_SPEED_THRESHOLD_KMH = 2.0f
 
 internal enum class GaugeTickZone {
@@ -251,7 +253,7 @@ internal fun activeVerticalMeterSegments(
     return (level.coerceIn(0f, 1f) * segmentCount).roundToInt().coerceIn(1, segmentCount)
 }
 
-private fun radialUnit(angleDeg: Float): Offset {
+internal fun radialUnit(angleDeg: Float): Offset {
     val radians = Math.toRadians(angleDeg.toDouble())
     return Offset(cos(radians).toFloat(), sin(radians).toFloat())
 }
@@ -288,6 +290,7 @@ internal fun CockpitTelemetryGauge(
     telemetryState: State<CockpitTelemetrySlice>,
     motionState: CockpitMotionState,
     modifier: Modifier = Modifier,
+    speedDial: Boolean = false,
 ) {
     val colors = LocalCockpitExtendedColors.current
     val accent = colors.bezelAccent
@@ -339,13 +342,14 @@ internal fun CockpitTelemetryGauge(
                     val reduced = motionState.reducedMotion
                     val ceremony = if (reduced) null else motionState.currentCeremonySample()
                     val progress = when {
+                        speedDial -> if (active) (slice.speedKmh / SoundPeak.CAP_KMH).coerceIn(0f, 1f) else 0f
                         !reduced -> motionState.springProgress
                         active -> cockpitPeakFeelProgress(slice.speedKmh, slice.peakSpeedKmh)
                         else -> 0f
                     }
                     val sweep = GAUGE_SWEEP_ANGLE * progress
                     drawLayer(rim)
-                    drawPath(marker, colors.gaugePeak60)
+                    if (!speedDial) drawPath(marker, colors.gaugePeak60)
                     if (sweep > 0f) {
                         glow.alpha = (105 * if (reduced) 1f else motionState.springGlow).roundToInt()
                         drawIntoCanvas { it.nativeCanvas.drawArc(arcRect, GAUGE_START_ANGLE, sweep, false, glow) }
@@ -403,13 +407,13 @@ internal fun VerticalMicroMeter(
     levelProvider: () -> Float = { level },
     peakLevelProvider: () -> Float = { 0f },
     showPeakHoldCap: Boolean = false,
+    onSpeedChange: ((Float) -> Unit)? = null,
 ) {
     val labelColor = CockpitColors.TextSecondary
     val rail = MainInstruments.steel
-    val left = testTag == DashboardTestTags.THROTTLE_VERTICAL_METER
-    val count = 32
-    val height = meterHeight * 0.435f
-    val width = if (compact) 10.dp else CockpitSpacing.md
+    val count = VERTICAL_METER_SEGMENT_COUNT
+    val height = meterHeight * METER_RAIL_RATIO
+    val width = 28.dp
     val caption = MaterialTheme.typography.labelMedium.copy(lineHeight = 1.35.em, letterSpacing = 0.sp)
     Column(
         modifier = modifier
@@ -417,20 +421,24 @@ internal fun VerticalMicroMeter(
             .semantics(mergeDescendants = true) { contentDescription = semanticDescription }
             .testTag(testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs, Alignment.CenterVertically),
     ) {
-        Text(footerTag, modifier = Modifier.fillMaxWidth(0.9f), textAlign = TextAlign.Center,
-            style = caption.withTabularNumerals(), color = if (level > 0f) activeColor else labelColor,
-            maxLines = 1, autoSize = TextAutoSize.StepBased(6.sp, 12.sp))
-        Spacer(
-            Modifier.width(width).height(height).drawWithCache {
+        val labelHeight = if (compact) 18.dp else 28.dp
+        Text(footerTag, modifier = Modifier.fillMaxWidth(0.94f).height(labelHeight), textAlign = TextAlign.Center,
+            style = caption.withTabularNumerals().copy(fontWeight = FontWeight.Black, lineHeight = 1.2.em),
+            color = if (level > 0f) activeColor else labelColor,
+            maxLines = 1, autoSize = TextAutoSize.StepBased(8.sp, 22.sp))
+        Box(
+            Modifier.width(CockpitSpacing.controlTargetMin).height(height).testTag("${testTag}_rail")
+                .then(if (onSpeedChange == null) Modifier else Modifier.simulatorInput(onSpeedChange, ring = false)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Spacer(Modifier.width(width).height(height).drawWithCache {
                 val step = size.height / (count + 1)
                 val frame = Stroke(width = 1.dp.toPx())
                 val corner = CornerRadius(2.dp.toPx())
-                val inset = 2.dp.toPx()
+                val inset = 4.dp.toPx()
                 val cell = Size(size.width - 2 * inset, step * 0.7f)
-                val side = if (left) 1f else -1f
-                val x = if (left) size.width + inset else -inset
                 val track = Color(0xFF101C27)
                 val glow = createNeonBloomPaint(activeColor, cell.width, 3.dp.toPx())
                 onDrawBehind {
@@ -444,26 +452,30 @@ internal fun VerticalMicroMeter(
                     }
                     repeat(count) { i ->
                         val y = size.height - step * (i + 1)
-                        val length = if (i % 8 == 0 || i == count - 1) 5.dp else 2.5.dp
-                        drawLine(if (!left && i < lit) activeColor else rail, Offset(x, y), Offset(x + side * length.toPx(), y), 0.7.dp.toPx())
-                        val color = when {
-                            i == peak -> lerp(peakColor, Color.White, 0.24f)
-                            i < lit -> activeColor
-                            else -> rail.copy(alpha = 0.32f)
+                        if (i % 4 == 0) {
+                            for (side in -1..1 step 2) {
+                                val x = center.x + side * (size.width / 2 + inset)
+                                drawLine(rail, Offset(x, y), Offset(x + side * inset, y), 0.8.dp.toPx())
+                            }
                         }
+                        val color = if (i < lit) activeColor else rail.copy(alpha = 0.32f)
                         drawRect(color, Offset(inset, y - cell.height / 2), cell)
                     }
+                    if (peak != null) {
+                        val y = size.height - step * (peak + 1)
+                        drawLine(peakColor, Offset(-inset, y), Offset(size.width + inset, y), 3.dp.toPx())
+                    }
                 }
-            },
-        )
+            })
+        }
         Text(
             headerTag,
-            modifier = Modifier.fillMaxWidth(0.9f),
-            style = caption.withKoreanPhraseWrap(),
+            modifier = Modifier.fillMaxWidth(0.9f).height(labelHeight),
+            style = caption.withKoreanPhraseWrap().copy(fontWeight = FontWeight.Bold),
             color = labelColor,
             maxLines = 1,
             textAlign = TextAlign.Center,
-            autoSize = TextAutoSize.StepBased(6.sp, 11.5.sp, 0.25.sp),
+            autoSize = TextAutoSize.StepBased(8.sp, 13.sp, 0.25.sp),
         )
     }
 }

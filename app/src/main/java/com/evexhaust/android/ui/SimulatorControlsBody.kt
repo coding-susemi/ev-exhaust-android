@@ -1,179 +1,179 @@
 package com.evexhaust.android.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.evexhaust.android.session.RideMode
+import androidx.compose.ui.unit.sp
+import com.evexhaust.android.ui.EvExhaustViewModel.Companion.MAX_SIMULATOR_KMH
+import kotlin.math.atan2
 import kotlin.math.roundToInt
 
-@Composable
-fun SimulatorControlsBody(
-    state: RiderDashboardUiState,
-    actions: DashboardActions,
-    modifier: Modifier = Modifier,
-) {
-    SimulatorControlsBody(state.toModeAndSimulatorSlice(), actions, modifier)
+private fun arcFraction(delta: Offset): Float? {
+    val degrees = Math.toDegrees(atan2(delta.y, delta.x).toDouble()).toFloat()
+    val sweep = (degrees - GAUGE_START_ANGLE + 360f) % 360f
+    return if (sweep <= GAUGE_SWEEP_ANGLE) sweep / GAUGE_SWEEP_ANGLE else null
 }
 
 @Composable
-fun SimulatorControlsBody(
-    modeSlice: ModeAndSimulatorSlice,
-    actions: DashboardActions,
-    modifier: Modifier = Modifier,
-) {
-    if (modeSlice.selectedMode != RideMode.SIMULATOR) return
-
-    val panelState = if (modeSlice.simulatorPanelExpanded) "펼쳐짐" else "접힘"
-    Surface(
-        modifier.fillMaxWidth(), shape = CockpitShapes.cutCard,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val speed = modeSlice.simulatorTargetKmh.coerceIn(0f, 80f).roundToInt()
-            SettingsHeading(
-                "시뮬레이터",
-                Modifier.heightIn(min = 48.dp)
-                    .clip(CockpitShapes.control)
-                    .testTag(DashboardTestTags.SIMULATOR_PANEL_TOGGLE)
-                    .semantics { stateDescription = panelState }
-                    .clickable(role = Role.Button, onClick = actions.onToggleSimulatorPanel),
-                detail = if (modeSlice.simulatorPanelExpanded) "목표 $speed km/h" else "펼치기",
-            )
-            if (modeSlice.simulatorPanelExpanded) ExpandedSimulatorControls(modeSlice, actions)
+internal fun Modifier.simulatorInput(
+    onSpeedChange: (Float) -> Unit,
+    ring: Boolean,
+): Modifier {
+    val change by rememberUpdatedState(onSpeedChange)
+    return pointerInput(ring) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val outer = center.x - CockpitSpacing.sm.toPx()
+            val inner = center.x * 0.48f + CockpitSpacing.sm.toPx()
+            fun fraction(point: Offset): Float? {
+                val delta = point - center
+                if (!ring) return (1f - point.y / size.height).coerceIn(0f, 1f)
+                if (delta.getDistance() !in inner..outer) return null
+                return arcFraction(delta)
+            }
+            val start = fraction(down.position) ?: return@awaitEachGesture
+            down.consume()
+            change(start * MAX_SIMULATOR_KMH)
+            while (true) {
+                val pointer = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                if (!pointer.pressed || pointer.isConsumed) break
+                pointer.consume()
+                if (pointer.position != pointer.previousPosition) {
+                    fraction(pointer.position)?.let { change(it * MAX_SIMULATOR_KMH) }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun ExpandedSimulatorControls(
-    modeSlice: ModeAndSimulatorSlice,
-    actions: DashboardActions,
-) {
-    val targetKmh = modeSlice.simulatorTargetKmh.coerceIn(0f, 80f)
-    val displayedKmh = targetKmh.roundToInt()
-    val speedLabel = "시뮬레이터 목표 속도"
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION),
-        verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-        ) {
-            sortedSetOf(0, 25, modeSlice.peakSpeedKmh, 80).forEach { speed ->
-                ModeOptionButton(
-                    label = speed.toString(),
-                    selected = displayedKmh == speed,
-                    onClick = { actions.onSimulatorSpeedChange(speed.toFloat()) },
-                    modifier = Modifier.weight(1f).semantics { contentDescription = "$speed km/h" },
-                )
+internal fun SimulatorRing(target: Float, onSpeedChange: (Float) -> Unit, modifier: Modifier) {
+    val speed = target.coerceIn(0f, MAX_SIMULATOR_KMH)
+    val accent = LocalCockpitExtendedColors.current.bezelAccent
+    var focused by remember { mutableStateOf(false) }
+    fun adjust(requested: Float): Boolean {
+        if (!requested.isFinite()) return false
+        val next = requested.coerceIn(0f, MAX_SIMULATOR_KMH)
+        if (next == speed) return false
+        onSpeedChange(next)
+        return true
+    }
+    Canvas(
+        modifier.testTag("simulator_speed_ring")
+            .semantics {
+                contentDescription = "시뮬레이터 목표 속도"
+                stateDescription = "${speed.roundToInt()} km/h"
+                progressBarRangeInfo = ProgressBarRangeInfo(speed, 0f..MAX_SIMULATOR_KMH)
+                setProgress { adjust(it) }
             }
-        }
-
-        val slider = remember { SliderState(value = targetKmh, trackRange = 0f..80f) }
-        slider.value = targetKmh
-        val accent = MaterialTheme.colorScheme.primary
-        Slider(
-            state = slider,
-            onValueChange = actions.onSimulatorSpeedChange,
-            modifier = Modifier.fillMaxWidth()
-                .semantics { contentDescription = speedLabel }
-                .testTag(DashboardTestTags.SIMULATOR_SPEED_SLIDER),
-            thumb = {
-                Canvas(Modifier.size(20.dp)) {
-                    drawCircle(accent)
-                    drawCircle(CockpitColors.Background, 4.dp.toPx())
+            .onFocusChanged { focused = it.isFocused }
+            .onKeyEvent {
+                val step = when (it.key) {
+                    Key.DirectionRight, Key.DirectionUp -> 1f
+                    Key.DirectionLeft, Key.DirectionDown -> -1f
+                    else -> return@onKeyEvent false
                 }
-            },
-            track = {
-                Canvas(Modifier.fillMaxWidth().height(6.dp)) {
-                    val origin = Offset(0f, center.y)
-                    drawLine(MainInstruments.steel, origin, Offset(size.width, center.y), size.height, StrokeCap.Round)
-                    drawLine(accent, origin, Offset(size.width * targetKmh / 80f, center.y), size.height, StrokeCap.Round)
-                    for (kmh in 10..70 step 10) {
-                        drawCircle(
-                            if (kmh <= targetKmh) CockpitColors.Background else CockpitColors.TextPrimary,
-                            1.25.dp.toPx(), Offset(size.width * kmh / 80f, center.y),
-                        )
-                    }
-                }
-            },
+                if (it.type == KeyEventType.KeyDown) adjust(speed + step)
+                true
+            }
+            .focusable()
+            .simulatorInput(onSpeedChange, ring = true),
+    ) {
+        if (focused) drawCircle(Color.White, center.x - 2.dp.toPx(), style = Stroke(2.dp.toPx()))
+        val angle = GAUGE_START_ANGLE + GAUGE_SWEEP_ANGLE * speed / MAX_SIMULATOR_KMH
+        val point = center + radialUnit(angle) * (center.x * BEZEL_SPEED_TRACK_MID_RATIO)
+        val radius = 8.dp.toPx()
+        drawCircle(
+            Brush.radialGradient(listOf(Color.White, accent, Color.Transparent), point, radius * 2),
+            radius * 2, point,
         )
+        drawCircle(Color.White, radius * 0.72f, point)
+    }
+}
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+@Composable
+internal fun SimulatorChips(preview: Boolean, actions: DashboardActions) {
+    val colors = MaterialTheme.colorScheme
+    val chip = Modifier.height(CockpitSpacing.controlTargetMin)
+        .clip(CockpitShapes.pill)
+        .background(colors.surface)
+        .border(CockpitSpacing.hairline, MainInstruments.steel, CockpitShapes.pill)
+    val label = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap().copy(fontWeight = FontWeight.Bold)
+    Row(horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm)) {
+        Box(
+            chip.width(60.dp).testTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON)
+                .semantics { contentDescription = "출발 펀치" }
+                .clickable(role = Role.Button, onClick = actions.onSimulatorTakeoffPulse),
+            contentAlignment = Alignment.Center,
         ) {
-            SettingsKey(
-                label = "출발",
-                onClick = actions.onSimulatorTakeoffPulse,
-                modifier = Modifier.weight(1f).testTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON),
-                primary = true,
-            )
-
-            val tunnelOn = modeSlice.simulatorTunnelStale
-            SettingsKey(
-                label = if (tunnelOn) "터널 끊김 해제" else "터널",
-                selected = tunnelOn,
-                onClick = { actions.onSimulatorTunnelToggle(!tunnelOn) },
-                modifier = Modifier.weight(1f).testTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON),
-            )
+            Text("출발", style = label, color = colors.primary, maxLines = 1,
+                autoSize = TextAutoSize.StepBased(11.sp, 14.sp))
         }
-
-        val previewLabel = "폰 스피커로 실내 미리듣기"
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = CockpitSpacing.controlTargetMin),
-            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+            chip.width(104.dp).testTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH)
+                .semantics { contentDescription = "폰 스피커로 실내 미리듣기" }
+                .toggleable(preview, role = Role.Switch, onValueChange = actions.onTogglePhoneSpeakerPreview)
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = previewLabel,
-                    style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "GPS 실주행에서는 사용 불가",
-                    style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Text("폰 출력", Modifier.weight(1f), style = label, color = CockpitColors.TextPrimary,
+                textAlign = TextAlign.Center, maxLines = 1, autoSize = TextAutoSize.StepBased(11.sp, 14.sp))
+            Box(
+                Modifier.size(28.dp, 16.dp).background(if (preview) colors.primary else MainInstruments.steel, CockpitShapes.pill)
+                    .padding(2.dp),
+                contentAlignment = if (preview) Alignment.CenterEnd else Alignment.CenterStart,
+            ) {
+                Spacer(Modifier.size(12.dp).background(if (preview) colors.onPrimary else Color.White, CockpitShapes.pill))
             }
-            SettingsSwitch(
-                checked = modeSlice.allowPhoneSpeakerPreview,
-                onCheckedChange = actions.onTogglePhoneSpeakerPreview,
-                modifier = Modifier
-                    .testTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH)
-                    .semantics { contentDescription = previewLabel },
-            )
         }
     }
 }

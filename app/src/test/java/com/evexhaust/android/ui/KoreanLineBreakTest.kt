@@ -6,6 +6,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -73,7 +76,8 @@ class KoreanLineBreakTest {
             assertTrue(!activeAccentLabel.isLineEllipsized(activeAccentLabel.lineCount - 1))
 
             compose.onNodeWithTag("r05_ride_tab").performClick()
-            assertSideBySideModeButtons(MODE_GPS_BUTTON, "GPS 실주행", MODE_SIMULATOR_BUTTON, "실내 시뮬레이터")
+            compose.onNodeWithTag(MODE_GPS_BUTTON).assertDoesNotExist()
+            compose.onNodeWithTag(MODE_SIMULATOR_BUTTON).assertDoesNotExist()
             val body = "알림 권한이 없어도 계기판을 터치하면 언제든 주행음을 멈출 수 있습니다."
             val notification = layoutFor(NOTIFICATION_PERMISSION_BANNER, body)
             val lastLine = body.substring(notification.getLineStart(notification.lineCount - 1))
@@ -95,6 +99,7 @@ class KoreanLineBreakTest {
             val safetyLastLine = safetyBody.substring(safetyBodyLayout.getLineStart(safetyBodyLayout.lineCount - 1))
             assertTrue("Safety last line: $safetyLastLine", safetyLastLine.endsWith("않습니다."))
             compose.onNodeWithTag(CLOSE_SETTINGS).performClick()
+            assertVerticalModeMenuRows(MODE_GPS_BUTTON, "GPS 실주행", "GPS", MODE_SIMULATOR_BUTTON, "시뮬레이터", "SIM")
             compose.onNodeWithTag("preset_selector").performClick()
             for (preset in listOf(ExhaustPreset.SF_HYPER_ION, ExhaustPreset.SF_STEALTH_GLIDE)) {
                 val title = preset.toKoreanTitle()
@@ -117,25 +122,46 @@ class KoreanLineBreakTest {
         assertEquals(1, layoutFor(second, "실내 시뮬레이터").lineCount)
     }
 
-    private fun assertSideBySideModeButtons(
+    private fun assertVerticalModeMenuRows(
         first: String,
         firstLabel: String,
+        firstTag: String,
         second: String,
         secondLabel: String,
+        secondTag: String,
     ) {
-        val left = compose.onNodeWithTag(first).getUnclippedBoundsInRoot()
-        val right = compose.onNodeWithTag(second).getUnclippedBoundsInRoot()
-        assertTrue("Mode buttons must keep touch height >= 48dp: left=$left right=$right", left.height >= 48.dp && right.height >= 48.dp)
-        assertEquals("Mode buttons must have equal widths: left=$left right=$right", left.width, right.width)
-        assertEquals("Mode buttons must align on one line: left=$left right=$right", left.top, right.top)
-        assertEquals("Mode buttons must share height: left=$left right=$right", left.bottom, right.bottom)
-        assertTrue("Mode buttons must have >= 8dp horizontal gap: left=$left right=$right", right.left >= left.right + 8.dp)
-        val leftLayout = layoutFor(first, firstLabel)
-        assertEquals(1, leftLayout.lineCount)
-        assertTrue(!leftLayout.isLineEllipsized(0))
-        val rightLayout = layoutFor(second, secondLabel)
-        assertEquals(1, rightLayout.lineCount)
-        assertTrue(!rightLayout.isLineEllipsized(0))
+        val selectorLayout = layoutFor("mode_selector", firstLabel)
+        assertEquals(1, selectorLayout.lineCount)
+        assertTrue(!selectorLayout.isLineEllipsized(0))
+
+        compose.onNodeWithTag("mode_selector").performClick()
+        compose.onNodeWithTag("mode_menu").assertIsDisplayed()
+
+        val top = compose.onNodeWithTag(first)
+            .assertIsSelected()
+            .assertTextContains(firstLabel)
+            .assertTextContains(firstTag)
+            .getUnclippedBoundsInRoot()
+        val bottom = compose.onNodeWithTag(second)
+            .assertTextContains(secondLabel)
+            .assertTextContains(secondTag)
+            .getUnclippedBoundsInRoot()
+        assertTrue("Mode rows must keep touch height >= 56dp: top=$top bottom=$bottom", top.height >= 56.dp && bottom.height >= 56.dp)
+        assertEquals("Mode rows must have equal widths: top=$top bottom=$bottom", top.width, bottom.width)
+        assertEquals("Mode rows must align left edges: top=$top bottom=$bottom", top.left, bottom.left)
+        assertEquals("Mode rows must align right edges: top=$top bottom=$bottom", top.right, bottom.right)
+        assertEquals("Mode rows must share height: top=$top bottom=$bottom", top.height, bottom.height)
+        assertTrue("Mode rows must stack with >= 8dp vertical gap: top=$top bottom=$bottom", bottom.top >= top.bottom + 8.dp)
+
+        val topLayout = layoutFor(first, firstLabel)
+        assertEquals(1, topLayout.lineCount)
+        assertTrue(!topLayout.isLineEllipsized(0))
+        val bottomLayout = layoutFor(second, secondLabel)
+        assertEquals(1, bottomLayout.lineCount)
+        assertTrue(!bottomLayout.isLineEllipsized(0))
+
+        compose.onNodeWithTag(first).performClick()
+        compose.onNodeWithTag("mode_menu").assertDoesNotExist()
     }
 
     private fun layoutFor(tag: String, text: String): TextLayoutResult {
@@ -219,18 +245,30 @@ class KoreanLineBreakTest {
         }
 
         compose.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        val soundCreditBounds = compose.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        fun assertCreditPhraseWrap() {
+            val sectionLayout = layoutFor(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD, OMO_CREDIT_SECTION_LABEL)
+            assertTrue("Section label lines=${sectionLayout.lineCount}", sectionLayout.lineCount in 1..2)
+            assertTrue(!sectionLayout.isLineEllipsized(sectionLayout.lineCount - 1))
+
+            val subtitleLayout = layoutFor(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD, OMO_CREDIT_SUBTITLE)
+            assertTrue("Subtitle lines=${subtitleLayout.lineCount}", subtitleLayout.lineCount in 1..2)
+            assertTrue(!subtitleLayout.isLineEllipsized(subtitleLayout.lineCount - 1))
+            val subtitleLastLine = OMO_CREDIT_SUBTITLE.substring(subtitleLayout.getLineStart(subtitleLayout.lineCount - 1))
+            assertTrue("Subtitle last line: $subtitleLastLine", subtitleLastLine.endsWith("제작"))
+        }
+
+        assertCreditPhraseWrap()
+
         compose.onNodeWithTag("r05_ride_tab").performClick()
-        compose.onNodeWithText("고급 설정").performScrollTo().performClick()
-        compose.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).performScrollTo()
-
-        val sectionLayout = layoutFor(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD, OMO_CREDIT_SECTION_LABEL)
-        assertTrue("Section label lines=${sectionLayout.lineCount}", sectionLayout.lineCount in 1..2)
-        assertTrue(!sectionLayout.isLineEllipsized(sectionLayout.lineCount - 1))
-
-        val subtitleLayout = layoutFor(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD, OMO_CREDIT_SUBTITLE)
-        assertTrue("Subtitle lines=${subtitleLayout.lineCount}", subtitleLayout.lineCount in 1..2)
-        assertTrue(!subtitleLayout.isLineEllipsized(subtitleLayout.lineCount - 1))
-        val subtitleLastLine = OMO_CREDIT_SUBTITLE.substring(subtitleLayout.getLineStart(subtitleLayout.lineCount - 1))
-        assertTrue("Subtitle last line: $subtitleLastLine", subtitleLastLine.endsWith("제작"))
+        compose.onNodeWithTag(DashboardTestTags.AUDIO_ROUTING_CARD).assertDoesNotExist()
+        val rideCreditBounds = compose.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals("Fixed credit should stay anchored across tabs", soundCreditBounds, rideCreditBounds)
+        assertCreditPhraseWrap()
     }
 }

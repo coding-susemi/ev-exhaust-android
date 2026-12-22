@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -65,12 +66,13 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
-import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.VolumeMode
 import com.evexhaust.android.R
+import com.evexhaust.android.session.RideMode
 import com.evexhaust.android.storage.CockpitAccentPreset
 import kotlin.math.roundToInt
 
@@ -126,7 +128,7 @@ fun PresetAndVolumeCard(
     actions: DashboardActions,
     modifier: Modifier = Modifier,
 ) {
-    PresetAndVolumeCard(state.toPresetAndTuningSlice(), actions, modifier, sound = state.toSoundEngineV2Slice())
+    PresetAndVolumeCard(state.toPresetAndTuningSlice(), actions, modifier, mode = state.selectedMode)
 }
 
 @Composable
@@ -135,93 +137,85 @@ fun PresetAndVolumeCard(
     actions: DashboardActions,
     modifier: Modifier = Modifier,
     keyHeight: Dp = CockpitSpacing.thumbTargetMin,
-    sound: SoundEngineV2Slice = SoundEngineV2Slice(),
-    showHeadings: Boolean = false,
+    mode: RideMode = RideMode.GPS_RIDE,
+    headingHeight: Dp = 32.dp,
     rowGap: Dp = CockpitSpacing.md,
 ) {
     LocalCockpitRecompositionObserver.current?.invoke("PresetAndVolumeCard")
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(if (showHeadings) 20.dp else rowGap),
+        verticalArrangement = Arrangement.spacedBy(rowGap),
     ) {
         Column {
-            if (showHeadings) MainControlHeading("배기음 프리셋")
-            PresetSelector(presetSlice.activePreset, actions.onSelectPreset, keyHeight)
+            MainControlHeading("배기음 프리셋", headingHeight)
+            PresetSelector(
+                presetSlice.activePreset, ExhaustPreset.entries, actions.onSelectPreset, keyHeight,
+                id = "preset", label = "사운드 프리셋",
+            ) {
+                KeycapLabel(it.toKoreanTitle(), it.toKoreanCaption(), DashboardTestTags.presetCardTag(it), it.badge())
+            }
         }
         Column {
-            if (showHeadings) MainControlHeading(if (sound.virtualShiftEnabled) "변속감" else "변속감 · e-Shift OFF")
-            MainShiftKeys(sound, actions, if (showHeadings) 58.dp else keyHeight)
+            MainControlHeading("주행 모드", headingHeight)
+            PresetSelector(
+                mode, RideMode.entries, actions.onSelectMode, keyHeight,
+                id = "mode", label = "주행 모드",
+                mode = mode,
+            ) {
+                when (it) {
+                    RideMode.GPS_RIDE -> KeycapLabel("GPS 실주행", "GPS", DashboardTestTags.MODE_GPS_BUTTON, "GPS")
+                    RideMode.SIMULATOR -> KeycapLabel("시뮬레이터", "계기판 조작", DashboardTestTags.MODE_SIMULATOR_BUTTON, "SIM")
+                }
+            }
         }
-        VolumeAndMuteRowCard(presetSlice, actions, keyHeight = if (showHeadings) 66.dp else keyHeight)
+        Column {
+            MainControlHeading("출력 볼륨", headingHeight)
+            VolumeAndMuteRowCard(presetSlice, actions, keyHeight = keyHeight)
+        }
     }
 }
 
 @Composable
-private fun MainControlHeading(label: String) {
+internal fun MainControlHeading(label: String, height: Dp) {
     Row(
-        Modifier.fillMaxWidth().height(32.dp).padding(start = CockpitSpacing.xs, bottom = CockpitSpacing.sm),
+        Modifier.fillMaxWidth().height(height).padding(start = CockpitSpacing.xs, bottom = if (height >= 32.dp) 8.dp else 0.dp),
         horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            label, style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
-            color = CockpitColors.TextSecondary, maxLines = 1, autoSize = TextAutoSize.StepBased(9.sp, 14.sp),
+            label, style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap().copy(lineHeight = 1.35.em),
+            color = CockpitColors.TextSecondary, maxLines = 1, autoSize = TextAutoSize.StepBased(8.sp, 14.sp),
         )
-        HorizontalDivider(Modifier.weight(1f), color = LocalCockpitExtendedColors.current.hudReticle)
+        HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = LocalCockpitExtendedColors.current.hudReticle)
     }
 }
 
-@Composable
-private fun MainShiftKeys(sound: SoundEngineV2Slice, actions: DashboardActions, keyHeight: Dp) {
-    Row(
-        Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-    ) {
-        ShiftFeelMode.entries.forEach { mode ->
-            val active = mode == sound.shiftFeelMode
-            val title = when (mode) {
-                ShiftFeelMode.SOFT -> "부드럽게"
-                ShiftFeelMode.SPORTY -> "스포티"
-                ShiftFeelMode.HARD -> "하드"
-            }
-            Box(
-                Modifier.weight(1f).height(keyHeight)
-                    .testTag(DashboardTestTags.shiftFeelTag(mode))
-                    .semantics { if (!sound.virtualShiftEnabled) stateDescription = "e-Shift 꺼짐" }
-                    .selectable(active, enabled = sound.virtualShiftEnabled, role = Role.RadioButton) {
-                        actions.onShiftFeelModeChange(mode)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                MetalPlate(
-                    if (active) R.drawable.cockpit_key_on else R.drawable.cockpit_metal_card_bg,
-                    Modifier.matchParentSize(), illuminated = active,
-                )
-                Text(
-                    title, Modifier.fillMaxWidth(0.74f),
-                    color = if (sound.virtualShiftEnabled) CockpitColors.TextPrimary else CockpitColors.TextSecondary,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).withKoreanPhraseWrap(),
-                    autoSize = TextAutoSize.StepBased(9.sp, if (keyHeight <= MainInstruments.compactKey) 14.sp else 16.sp),
-                    textAlign = TextAlign.Center, maxLines = 1,
-                )
-            }
-        }
-    }
-}
+private data class KeycapLabel(val title: String, val caption: String, val testTag: String, val badge: String)
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun PresetSelector(active: ExhaustPreset, onSelect: (ExhaustPreset) -> Unit, keyHeight: Dp) {
+private fun <T> PresetSelector(
+    active: T,
+    choices: List<T>,
+    onSelect: (T) -> Unit,
+    keyHeight: Dp,
+    id: String,
+    label: String,
+    mode: RideMode? = null,
+    describe: (T) -> KeycapLabel,
+) {
     var expanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val selectorWidth = maxWidth
+        val activeTitle = describe(active).title
         PresetKeycap(
-            preset = active,
+            title = activeTitle,
+            mode = mode,
             modifier = Modifier
-                .testTag("preset_selector")
+                .testTag("${id}_selector")
                 .semantics {
-                    contentDescription = "사운드 프리셋, ${active.toKoreanTitle()}"
+                    contentDescription = "$label, $activeTitle"
                     stateDescription = if (expanded) "펼쳐짐" else "접힘"
                 }
                 .clickable(role = Role.Button) { expanded = !expanded },
@@ -240,20 +234,22 @@ private fun PresetSelector(active: ExhaustPreset, onSelect: (ExhaustPreset) -> U
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = CockpitSpacing.sm)
+                    .padding(horizontal = CockpitSpacing.sm, vertical = 6.dp)
                     .semantics { testTagsAsResourceId = true }
-                    .testTag("preset_menu")
+                    .testTag("${id}_menu")
                     .selectableGroup(),
                 verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
             ) {
-                ExhaustPreset.entries.forEach { preset ->
+                choices.forEach { preset ->
                     val isActive = preset == active
+                    val item = describe(preset)
                     PresetKeycap(
-                        preset = preset,
+                        title = item.title,
+                        tag = item.badge,
                         modifier = Modifier
-                            .testTag(DashboardTestTags.presetCardTag(preset))
+                            .testTag(item.testTag)
                             .semantics {
-                                contentDescription = "${preset.toKoreanTitle()}, ${preset.toKoreanCaption()}"
+                                contentDescription = "${item.title}, ${item.caption}"
                             }
                             .selectable(selected = isActive, role = Role.RadioButton) {
                                 if (expanded) {
@@ -269,10 +265,22 @@ private fun PresetSelector(active: ExhaustPreset, onSelect: (ExhaustPreset) -> U
     }
 }
 
+private fun ExhaustPreset.badge() = when (this) {
+    ExhaustPreset.SF_EV_TURBINE -> "TURBINE"
+    ExhaustPreset.SF_HYPER_ION -> "ION"
+    ExhaustPreset.SF_CYBER_PULSE -> "PULSE"
+    ExhaustPreset.SF_ORBITAL_WARP -> "WARP"
+    ExhaustPreset.SF_MECHA_SERVO -> "SERVO"
+    ExhaustPreset.SF_STEALTH_GLIDE -> "GLIDE"
+    ExhaustPreset.SF_HEAVY_GLIDER -> "HEAVY"
+}
+
 @Composable
 private fun PresetKeycap(
-    preset: ExhaustPreset,
-    modifier: Modifier = Modifier,
+    title: String,
+    modifier: Modifier,
+    tag: String = "",
+    mode: RideMode? = null,
     selector: Boolean = false,
     expanded: Boolean = false,
     selected: Boolean = false,
@@ -280,15 +288,6 @@ private fun PresetKeycap(
 ) {
     val led = CockpitNightOledColorScheme.primary
     val colors = MaterialTheme.colorScheme
-    val tag = when (preset) {
-        ExhaustPreset.SF_EV_TURBINE -> "TURBINE"
-        ExhaustPreset.SF_HYPER_ION -> "ION"
-        ExhaustPreset.SF_CYBER_PULSE -> "PULSE"
-        ExhaustPreset.SF_ORBITAL_WARP -> "WARP"
-        ExhaustPreset.SF_MECHA_SERVO -> "SERVO"
-        ExhaustPreset.SF_STEALTH_GLIDE -> "GLIDE"
-        ExhaustPreset.SF_HEAVY_GLIDER -> "HEAVY"
-    }
     Box(
         modifier.fillMaxWidth().height(keyHeight),
         contentAlignment = Alignment.Center,
@@ -304,15 +303,34 @@ private fun PresetKeycap(
         ) {
             if (selector) {
                 Canvas(Modifier.size(CockpitSpacing.xl)) {
-                    repeat(5) { i ->
-                        val x = center.x + (i - 2) * size.width / 5f
-                        val half = size.height * when (i) { 2 -> 0.4f; 1, 3 -> 0.22f; else -> 0.09f }
-                        drawLine(led, Offset(x, center.y - half), Offset(x, center.y + half), 2.dp.toPx(), StrokeCap.Round)
+                    val stroke = 2.dp.toPx()
+                    val radius = size.minDimension * 0.36f
+                    when (mode) {
+                        RideMode.GPS_RIDE -> {
+                            drawCircle(led, radius, style = Stroke(stroke))
+                            drawCircle(led, stroke)
+                            repeat(4) {
+                                rotate(90f * it) {
+                                    drawLine(led, Offset(center.x, 0f), Offset(center.x, size.height * 0.24f), stroke)
+                                }
+                            }
+                        }
+                        RideMode.SIMULATOR -> {
+                            drawArc(led, GAUGE_START_ANGLE, GAUGE_SWEEP_ANGLE, false,
+                                center - Offset(radius, radius), Size(radius * 2, radius * 2), style = Stroke(stroke))
+                            drawLine(led, center, center + Offset(radius, -radius) * 0.55f, stroke, StrokeCap.Round)
+                            drawCircle(led, stroke)
+                        }
+                        null -> repeat(5) { i ->
+                            val x = center.x + (i - 2) * size.width / 5f
+                            val half = size.height * when (i) { 2 -> 0.4f; 1, 3 -> 0.22f; else -> 0.09f }
+                            drawLine(led, Offset(x, center.y - half), Offset(x, center.y + half), stroke, StrokeCap.Round)
+                        }
                     }
                 }
             }
             Text(
-                text = preset.toKoreanTitle(),
+                text = title,
                 modifier = Modifier.weight(1f),
                 color = colors.onSurface,
                 style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap().copy(fontWeight = FontWeight.Bold),
@@ -465,6 +483,52 @@ private fun VolumeRail(
                 }
             },
         )
+    }
+}
+
+@Composable
+internal fun AudioAndColorSettings(slice: PresetAndTuningSlice, actions: DashboardActions) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val mode = when (slice.activeVolumeMode) {
+        VolumeMode.DAY -> "주간"
+        VolumeMode.NIGHT -> "야간(-5dB)"
+    }
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().testTag("audio_color_summary")
+                .clip(CockpitShapes.cutCard)
+                .semantics { stateDescription = if (expanded) "펼쳐짐" else "접힘" }
+                .clickable(role = Role.Button) { expanded = !expanded },
+            shape = CockpitShapes.cutCard,
+            color = colors.surface,
+            border = BorderStroke(CockpitSpacing.hairline, colors.outlineVariant),
+        ) {
+            Column(Modifier.padding(horizontal = CockpitSpacing.md, vertical = CockpitSpacing.sm)) {
+                SettingsHeading("오디오 · 컬러") {
+                    Text(if (expanded) "접기" else "펼치기", style = MaterialTheme.typography.labelMedium.withKoreanPhraseWrap(),
+                        color = CockpitColors.TextSecondary)
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = CockpitSpacing.md),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("볼륨 모드", style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap())
+                    Text(mode, style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(), color = MainInstruments.output)
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = CockpitSpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("강조색", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap())
+                    Box(Modifier.size(12.dp).background(colors.primary, CockpitShapes.pill))
+                    Text(slice.accentPreset.toKoreanLabel(), style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap())
+                }
+            }
+        }
+        if (expanded) SecondaryAudioAndStyleCard(slice, actions)
     }
 }
 

@@ -258,6 +258,12 @@ private val CockpitTypography = Typography(
         letterSpacing = 0.08.em,
         fontFeatureSettings = "tnum",
     ),
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+    ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
