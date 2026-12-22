@@ -184,6 +184,7 @@ internal fun MainControlHeading(label: String, height: Dp) {
     ) {
         Text(
             label, style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap().copy(lineHeight = 1.35.em),
+            softWrap = false,
             color = CockpitColors.TextSecondary, maxLines = 1, autoSize = TextAutoSize.StepBased(8.sp, 14.sp),
         )
         HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = LocalCockpitExtendedColors.current.hudReticle)
@@ -336,12 +337,14 @@ private fun PresetKeycap(
                 style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap().copy(fontWeight = FontWeight.Bold),
                 textAlign = if (selector) TextAlign.Center else TextAlign.Start,
                 autoSize = TextAutoSize.StepBased(10.sp, if (selector) 18.sp else 16.sp),
+                softWrap = false,
                 maxLines = 1,
             )
             if (!selector) Text(
                 text = tag,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (selected) led else colors.onSurfaceVariant,
+                softWrap = false, autoSize = TextAutoSize.StepBased(8.sp, 11.sp),
                 maxLines = 1,
             )
             if (selector) {
@@ -434,6 +437,7 @@ internal fun VolumeAndMuteRowCard(
                     style = MaterialTheme.typography.titleMedium.withTabularNumerals().copy(fontWeight = FontWeight.Bold),
                     color = CockpitColors.TextPrimary,
                     autoSize = TextAutoSize.StepBased(10.sp, 17.sp),
+                    softWrap = false,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                 )

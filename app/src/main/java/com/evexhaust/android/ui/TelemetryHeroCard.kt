@@ -334,6 +334,7 @@ private fun GaugeIgnitionDialOverlay(
                             letterSpacing = 0.em,
                         ).withKoreanPhraseWrap(),
                         autoSize = TextAutoSize.StepBased(minFontSize = 6.5.sp, maxFontSize = 8.5.sp),
+                        softWrap = false,
                         maxLines = 1,
                         color = Color(0xFFD2E4F5),
                     )
@@ -355,7 +356,7 @@ private fun GaugeIgnitionDialOverlay(
                         minFontSize = 11.sp,
                         maxFontSize = if (compact) 14.sp else 17.sp,
                     ),
-                    maxLines = 1,
+                    maxLines = 1, softWrap = false,
                     color = Color.White,
                     textAlign = TextAlign.Center,
                 )
@@ -367,7 +368,7 @@ private fun GaugeIgnitionDialOverlay(
                         minFontSize = 7.sp,
                         maxFontSize = if (compact) 8.5.sp else 10.sp,
                     ),
-                    maxLines = 1,
+                    maxLines = 1, softWrap = false,
                     color = Color(0xFF9FB8CC),
                     textAlign = TextAlign.Center,
                 )
@@ -491,7 +492,7 @@ private fun SpeedReadout(telemetryState: State<CockpitTelemetrySlice>, diameter:
                 style = MaterialTheme.typography.titleMedium.withTabularNumerals().copy(
                     fontWeight = FontWeight.Black, fontSize = gearFont, lineHeight = 1.4.em,
                 ),
-                color = extended.accent, maxLines = 1,
+                color = extended.accent, maxLines = 1, softWrap = false,
             )
         }
         Text(
@@ -500,11 +501,12 @@ private fun SpeedReadout(telemetryState: State<CockpitTelemetrySlice>, diameter:
                 fontFamily = InstrumentDigits, fontWeight = FontWeight.Normal, letterSpacing = 0.em, lineHeight = 1.1.em,
             ),
             autoSize = TextAutoSize.StepBased(10.sp, 64.sp),
-            textAlign = TextAlign.Center, maxLines = 1, color = CockpitColors.TextPrimary,
+            textAlign = TextAlign.Center, maxLines = 1, softWrap = false, color = CockpitColors.TextPrimary,
             modifier = Modifier.size(width, diameter * 0.22f).testTag(DashboardTestTags.SPEED_READOUT),
         )
         Text(
             "km/h", color = CockpitColors.TextSecondary,
+            softWrap = false,
             style = MaterialTheme.typography.titleMedium.copy(lineHeight = 1.1.em),
             autoSize = TextAutoSize.StepBased(5.sp, 15.sp), modifier = Modifier.height(diameter * 0.065f), maxLines = 1,
         )
@@ -513,7 +515,7 @@ private fun SpeedReadout(telemetryState: State<CockpitTelemetrySlice>, diameter:
             color = MainInstruments.output, style = MaterialTheme.typography.titleMedium.withTabularNumerals().copy(
                 fontWeight = FontWeight.Bold, lineHeight = 1.1.em,
             ),
-            autoSize = TextAutoSize.StepBased(5.sp, 16.sp), maxLines = 1, textAlign = TextAlign.Center,
+            autoSize = TextAutoSize.StepBased(5.sp, 16.sp), maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
         )
     }
 }
@@ -546,7 +548,7 @@ internal fun TelemetryStatus(
             },
             modifier = Modifier.weight(1f), color = CockpitColors.TextPrimary,
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black, lineHeight = 1.15.em),
-            autoSize = TextAutoSize.StepBased(12.sp, if (full) 24.sp else 20.sp), maxLines = 1,
+            autoSize = TextAutoSize.StepBased(12.sp, if (full) 24.sp else 20.sp), maxLines = 1, softWrap = false,
         )
         SettingsGear(onSettings)
     }
@@ -577,7 +579,8 @@ internal fun TelemetryStatus(
                     text, Modifier.testTag(tag),
                     style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap().copy(lineHeight = 1.35.em),
                     color = if (showDot && !alert) CockpitColors.TextPrimary else ink,
-                    textAlign = TextAlign.Center, autoSize = TextAutoSize.StepBased(8.sp, 14.sp), maxLines = 1,
+                    textAlign = TextAlign.Center, autoSize = TextAutoSize.StepBased(6.sp, 14.sp),
+                    maxLines = 1, softWrap = false,
                 )
             }
         }

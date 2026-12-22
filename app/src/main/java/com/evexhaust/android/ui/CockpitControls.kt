@@ -135,7 +135,7 @@ internal fun GaugeControls(
                 Text(
                     "IDLE", Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.labelLarge, color = CockpitColors.TextPrimary,
-                    maxLines = 1, autoSize = TextAutoSize.StepBased(9.sp, 15.sp),
+                    maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(9.sp, 15.sp),
                 )
                 Box(
                     Modifier.size(42.dp, 20.dp).background(if (enabled) ink else colors.surfaceContainerHighest, CockpitShapes.pill)
@@ -147,7 +147,8 @@ internal fun GaugeControls(
                 Text(
                     if (enabled) "ON" else "OFF", Modifier.weight(0.8f, fill = false),
                     style = MaterialTheme.typography.labelLarge, color = CockpitColors.TextPrimary,
-                    fontWeight = FontWeight.Bold, maxLines = 1, autoSize = TextAutoSize.StepBased(9.sp, 14.sp),
+                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    autoSize = TextAutoSize.StepBased(9.sp, 14.sp),
                 )
             }
         }
@@ -179,6 +180,7 @@ private fun IgnitionStatus(telemetryState: State<CockpitTelemetrySlice>, modifie
             color = CockpitColors.TextPrimary,
             maxLines = 1,
             autoSize = TextAutoSize.StepBased(10.sp, 16.sp),
+            softWrap = false,
         )
     }
 }

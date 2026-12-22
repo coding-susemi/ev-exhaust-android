@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -91,13 +94,14 @@ internal fun SettingsKey(
                 label, modifier = if (dense) Modifier.weight(1f) else Modifier,
                 style = if (dense) type.copy(fontSize = denseSize) else type,
                 autoSize = if (dense) null else TextAutoSize.StepBased(9.sp, 15.sp), maxLines = 1,
+                softWrap = false,
                 textAlign = TextAlign.Center,
             )
             if (value.isNotEmpty()) {
                 Text(
                     value, Modifier.weight(1f), color = MainInstruments.output, textAlign = TextAlign.End,
                     style = MaterialTheme.typography.titleMedium.withTabularNumerals(),
-                    autoSize = TextAutoSize.StepBased(10.sp, 16.sp), maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(10.sp, 16.sp), maxLines = 1, softWrap = false,
                 )
                 SettingsChevron(if (active) 180f else -90f)
             }
@@ -145,6 +149,19 @@ private fun SettingsChevron(rotation: Float) {
 }
 
 @Composable
+private fun FittedLabel(text: String, style: TextStyle, modifier: Modifier, align: TextAlign) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val width = measurer.measure(text, style = style, maxLines = 1, softWrap = false).size.width
+        Text(
+            text, Modifier.fillMaxWidth(), style = style, maxLines = 1,
+            autoSize = if (width > constraints.maxWidth) TextAutoSize.StepBased(9.sp, style.fontSize) else null,
+            softWrap = false, textAlign = align,
+        )
+    }
+}
+
+@Composable
 internal fun SettingsHeading(
     title: String,
     modifier: Modifier = Modifier,
@@ -158,9 +175,9 @@ internal fun SettingsHeading(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.size(3.dp, 16.dp).background(MaterialTheme.colorScheme.primary))
-            Text(
-                title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
-                color = CockpitColors.TextPrimary,
+            FittedLabel(
+                title, MaterialTheme.typography.titleMedium.withKoreanPhraseWrap().copy(color = CockpitColors.TextPrimary),
+                Modifier.weight(1f), TextAlign.Start,
             )
             if (detail.isNotEmpty()) {
                 Text(detail, style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(), color = MainInstruments.output)
@@ -211,9 +228,9 @@ internal fun SettingsDisclosure(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(label, style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(), color = CockpitColors.TextPrimary)
-            Text(
-                summary, Modifier.weight(1f), textAlign = TextAlign.End,
-                color = CockpitColors.TextSecondary, style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+            FittedLabel(
+                summary, MaterialTheme.typography.bodySmall.withKoreanPhraseWrap().copy(color = CockpitColors.TextSecondary),
+                Modifier.weight(1f), TextAlign.End,
             )
             SettingsChevron(if (expanded) 180f else 0f)
         }

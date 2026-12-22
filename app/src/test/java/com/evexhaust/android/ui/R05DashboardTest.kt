@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsEnabled
@@ -47,6 +48,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -81,6 +85,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -94,6 +99,118 @@ class R05DashboardTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private var captureDirectory = File(CAPTURE_OUTPUT_DIR)
+    private lateinit var measurer: TextMeasurer
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xhdpi")
+    fun cockpitLabelsFit360At130() = checkLabelFit(360, 800, 1.3f)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xhdpi")
+    fun cockpitLabelsFit360At150() = checkLabelFit(360, 800, 1.5f)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun cockpitLabelsFit412At100() = checkLabelFit(412, 915, 1f)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun cockpitLabelsFit412At130() = checkLabelFit(412, 915, 1.3f)
+
+    private fun checkLabelFit(width: Int, height: Int, scale: Float) {
+        RuntimeEnvironment.setFontScale(scale)
+        captureDirectory = File("build/r06-v3-wrapfix-captures")
+        val suffix = if (scale == 1f) "$width" else "$width-${(scale * 100).roundToInt()}"
+        val harness = mountDashboard(matchedGpsState(), scale)
+        val rows = captureMainControlRowBoundsPx()
+        val failures = mutableListOf<String>()
+        val report = StringBuilder()
+        fun inspect(screen: String, popup: Bitmap? = null): Bitmap {
+            val name = "$screen-$suffix.png"
+            val frame = if (popup == null) {
+                capturePng(name, width, height)
+            } else {
+                capturePngWithPopup(name, width, height, popup)
+            }
+            val cockpit = screen.startsWith("Main-")
+            if (cockpit && popup == null) {
+                val bounds = captureMainControlRowBoundsPx()
+                assertEquals(screen, rows, bounds)
+                report.appendLine("$screen $bounds")
+            }
+            val texts = composeRule.onAllNodes(
+                SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true,
+            )
+            val labels = texts.fetchSemanticsNodes().indices.map { index ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                texts[index].performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+                val layout = layouts.single()
+                val input = layout.layoutInput
+                val label = input.text.text
+                val fitted = if (!cockpit && layout.didOverflowWidth && layout.multiParagraph.width > layout.size.width) {
+                    measurer.measure(
+                        input.text, style = input.style, constraints = Constraints.fixed(layout.size.width, layout.size.height),
+                        overflow = input.overflow, softWrap = input.softWrap, maxLines = input.maxLines, density = input.density,
+                    )
+                } else layout
+                val info = "$screen $label ${layout.size} scale=${input.density.fontScale} " +
+                    "lines=${layout.lineCount} overflow=${fitted.hasVisualOverflow}"
+                report.appendLine(info)
+                val single = cockpit || input.maxLines == 1 ||
+                    label in setOf("설정", "닫기", "사운드 엔진 v2", "오디오 · 컬러", "킥보드 · BLE", "핸들바 리모컨") ||
+                    label.startsWith("시동음 ") || label.startsWith("삼성 오디오 라우팅")
+                val completeLine = layout.lineCount == 1 && fitted.lineCount == 1 && !layout.isLineEllipsized(0) &&
+                    layout.getLineEnd(0, visibleEnd = true) == label.length &&
+                    layout.getLineRight(0) - layout.getLineLeft(0) <= layout.size.width
+                if (input.density.fontScale != scale || fitted.hasVisualOverflow ||
+                    layout.didOverflowHeight || (single && !completeLine)) {
+                    failures += info
+                }
+                label
+            }
+            assertTrue("$screen missing text", labels.isNotEmpty())
+            if (screen == "Main-Stale") assertTrue("GPS 신호 끊김" in labels)
+            if (screen == "Settings-Profile") assertTrue(labels.any { it.endsWith("헬멧·이어폰") })
+            if (screen == "Main-ModeMenu") assertTrue(labels.containsAll(listOf("GPS", "SIM", "시뮬레이터")))
+            if (screen == "Main-Sim") assertTrue(labels.containsAll(listOf("폰 출력", "출발", "중앙 터치 시 정지")))
+            if (screen == "Main-PresetMenu") assertTrue(labels.containsAll(ExhaustPreset.entries.map { it.toKoreanTitle() }))
+            return frame
+        }
+        val gps = inspect("Main-GPS")
+        composeRule.onNodeWithTag(MODE_SELECTOR).performClick()
+        inspect("Main-ModeMenu", gps)
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).performClick()
+        composeRule.onNodeWithTag(PRESET_SELECTOR).performClick()
+        inspect("Main-PresetMenu", gps)
+        composeRule.onNodeWithTag(DashboardTestTags.presetCardTag(ExhaustPreset.SF_EV_TURBINE)).performClick()
+        composeRule.onNodeWithTag(PRESET_MENU).assertDoesNotExist()
+        harness.state = matchedSimulationState()
+        inspect("Main-Sim")
+        harness.state = matchedGpsState()
+        composeRule.onNodeWithTag(PRESET_SELECTOR).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.presetCardTag(ExhaustPreset.SF_HYPER_ION)).performClick()
+        inspect("Main-LongPreset")
+        val ride = harness.state.telemetry
+        harness.state = harness.state.copy(telemetry = ride.copy(
+            motionTelemetry = ride.motionTelemetry.copy(isStale = true, motionState = MotionState.STALE_FALLBACK),
+        ))
+        inspect("Main-Stale")
+        harness.state = matchedSimulationState()
+        composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON).performClick()
+        inspect("Main-Standby")
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        inspect("Settings-Sound")
+        harness.state = harness.state.copy(
+            preferences = harness.state.preferences.copy(speakerProfile = SpeakerProfile.HEADPHONES_HELMET),
+        )
+        inspect("Settings-Profile")
+        composeRule.onNodeWithTag(R05_RIDE_TAB).performClick()
+        inspect("Settings-Ride")
+        File(captureDirectory, "layout-$suffix.txt").writeText(report.toString())
+        assertTrue("$suffix:\n${failures.joinToString("\n")}", failures.isEmpty())
+    }
 
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h640dp-xhdpi")
@@ -889,6 +1006,7 @@ class R05DashboardTest {
                 LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
                 LocalCockpitReducedMotionOverride provides harness.reducedMotion,
             ) {
+                measurer = rememberTextMeasurer()
                 EvExhaustTheme(accentPreset = harness.state.activeAccentPreset) {
                     Box(
                         modifier = Modifier
@@ -1006,7 +1124,7 @@ class R05DashboardTest {
             "$fileName must contain non-uniform rendered pixels",
             hasNonUniformPixels(bitmap),
         )
-        val outFile = File(CAPTURE_OUTPUT_DIR, fileName)
+        val outFile = File(captureDirectory, fileName)
         outFile.parentFile!!.mkdirs()
         FileOutputStream(outFile).use { stream ->
             assertTrue(

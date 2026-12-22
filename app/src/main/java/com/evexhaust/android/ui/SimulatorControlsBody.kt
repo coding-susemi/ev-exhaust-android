@@ -164,7 +164,7 @@ internal fun SimulatorChips(preview: Boolean, takingOff: Boolean, actions: Dashb
         ) {
             Row(Modifier.padding(horizontal = HudTokens.keySpacing), verticalAlignment = Alignment.CenterVertically) {
                 HudLamp(launchInk)
-                Text("출발", style = label, color = colors.primary, maxLines = 1,
+                Text("출발", style = label, color = colors.primary, maxLines = 1, softWrap = false,
                     autoSize = HudTokens.keySize)
             }
         }
@@ -177,7 +177,7 @@ internal fun SimulatorChips(preview: Boolean, takingOff: Boolean, actions: Dashb
         ) {
             Row(Modifier.padding(horizontal = HudTokens.phoneInset), Arrangement.spacedBy(HudTokens.keySpacing), Alignment.CenterVertically) {
                 Text("폰 출력", Modifier.weight(1f), style = label, color = CockpitColors.TextPrimary,
-                    textAlign = TextAlign.Center, maxLines = 1, autoSize = HudTokens.keySize)
+                    textAlign = TextAlign.Center, maxLines = 1, softWrap = false, autoSize = HudTokens.keySize)
                 Box(
                     Modifier.size(HudTokens.switchWidth, HudTokens.switchHeight).background(CockpitColors.Background, CockpitShapes.control)
                         .border(CockpitSpacing.hairline, routeInk, CockpitShapes.control).padding(horizontal = HudTokens.lampGap),

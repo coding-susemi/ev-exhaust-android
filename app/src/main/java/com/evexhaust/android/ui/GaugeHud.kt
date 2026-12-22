@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +59,7 @@ internal object HudTokens {
     val stackedHeight = 30.dp
     val shortHeight = 26.dp
     val narrowPlateWidth = 90.dp
+    val plateLabelWidth = narrowPlateWidth - lampSize - lampGap - CockpitSpacing.sm
     val shortWidth = 86.dp
     val maxInlineWidth = 96.dp
     val gpsNarrowInset = 18.5.dp
@@ -114,7 +116,8 @@ internal fun GaugePlate(peak: Int?, modifier: Modifier) {
         ) {
             HudLamp(ink)
             Text(
-                text, color = ink, maxLines = 1,
+                text, color = ink, maxLines = 1, softWrap = false,
+                modifier = Modifier.widthIn(max = HudTokens.plateLabelWidth),
                 style = HudTokens.label().withTabularNumerals(),
                 autoSize = HudTokens.plateSize,
             )

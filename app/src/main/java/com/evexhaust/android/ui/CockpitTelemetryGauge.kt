@@ -427,7 +427,7 @@ internal fun VerticalMicroMeter(
         Text(footerTag, modifier = Modifier.fillMaxWidth(0.94f).height(labelHeight), textAlign = TextAlign.Center,
             style = caption.withTabularNumerals().copy(fontWeight = FontWeight.Black, lineHeight = 1.2.em),
             color = if (level > 0f) activeColor else labelColor,
-            maxLines = 1, autoSize = TextAutoSize.StepBased(8.sp, 22.sp))
+            maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(8.sp, 22.sp))
         Box(
             Modifier.width(CockpitSpacing.controlTargetMin).height(height).testTag("${testTag}_rail")
                 .then(if (onSpeedChange == null) Modifier else Modifier.simulatorInput(onSpeedChange, ring = false)),
@@ -472,6 +472,7 @@ internal fun VerticalMicroMeter(
             headerTag,
             modifier = Modifier.fillMaxWidth(0.9f).height(labelHeight),
             style = caption.withKoreanPhraseWrap().copy(fontWeight = FontWeight.Bold),
+            softWrap = false,
             color = labelColor,
             maxLines = 1,
             textAlign = TextAlign.Center,
