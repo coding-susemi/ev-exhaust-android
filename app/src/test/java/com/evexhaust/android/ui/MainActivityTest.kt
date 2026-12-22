@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -133,9 +134,12 @@ class MainActivityTest {
                 tap(VIRTUAL_SHIFT_SWITCH).assertIsOn()
                 composeRule.onNodeWithTag(shiftFeelTag(ShiftFeelMode.HARD)).assertIsSelected()
                 tap(VIRTUAL_SHIFT_SWITCH).assertIsOff()
+                composeRule.onNodeWithTag(IGNITION_CEREMONY_SWITCH).assertDoesNotExist()
+                composeRule.onNodeWithTag(SPEAKER_PROFILE_SELECTOR).assertDoesNotExist()
+                composeRule.onNodeWithText("세부 조정").performScrollTo().performClick()
                 tap(IGNITION_CEREMONY_SWITCH).assertIsOff()
                 tap(speakerProfileTag(SpeakerProfile.CAR_AUDIO)).assertIsSelected()
-                tap(SCOOTER_PANEL_TOGGLE)
+                composeRule.onNodeWithTag("r05_ride_tab").performClick()
                 tap(BLE_CSC_SWITCH).assertIsOn()
                 tap(BLE_SCAN_BUTTON)
                 composeRule.onNodeWithTag(BLE_CONNECTION_STATUS).assertTextContains("스캔 중")
@@ -145,6 +149,11 @@ class MainActivityTest {
                 tap(bleCandidateTag(wheel.address))
                 composeRule.onNodeWithTag(BLE_SAVED_DEVICE).assertTextContains("Wheel")
                 assertFalse(container.bleCscAdapter.isScanning)
+                composeRule.onNodeWithTag(WHEEL_FIELD).assertDoesNotExist()
+                composeRule.onNodeWithTag(SCOOTER_PANEL_TOGGLE)
+                    .performScrollTo()
+                    .assertTextContains("바퀴 둘레")
+                    .performClick()
                 composeRule.onNodeWithTag(WHEEL_FIELD).performScrollTo().performTextReplacement("850")
                 tap(WHEEL_APPLY)
                 tap(handlebarRemoteTag(HandlebarRemoteMode.OFF)).assertIsSelected()
@@ -175,21 +184,24 @@ class MainActivityTest {
 
     @Test
     fun nearbyDeviceDenialStaysInlineAndGrantOnResumeEnablesScan() {
-        verifyBleRequestAndDenial(listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT))
+        verifyBleRequestAndDenial(
+            listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT),
+            "근처 기기",
+        )
     }
 
     @Test
     @Config(sdk = [30])
     fun android11BleLauncherRequestsOnlyFineLocation() {
-        verifyBleRequestAndDenial(listOf(Manifest.permission.ACCESS_FINE_LOCATION))
+        verifyBleRequestAndDenial(listOf(Manifest.permission.ACCESS_FINE_LOCATION), "위치")
     }
 
-    private fun verifyBleRequestAndDenial(permissions: List<String>) {
+    private fun verifyBleRequestAndDenial(permissions: List<String>, permissionLabel: String) {
         shadowOf(app).denyPermissions(*permissions.toTypedArray())
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             with(DashboardTestTags) {
                 composeRule.onNodeWithTag(SETTINGS_BUTTON).performClick()
-                composeRule.onNodeWithTag(SCOOTER_PANEL_TOGGLE).performScrollTo().performClick()
+                composeRule.onNodeWithTag("r05_ride_tab").performClick()
                 composeRule.onNodeWithTag(BLE_CSC_SWITCH).performScrollTo().performClick()
                 composeRule.onNodeWithTag(BLE_PERMISSION_REQUEST_BUTTON).performScrollTo().performClick()
                 scenario.onActivity { activity ->
@@ -200,8 +212,10 @@ class MainActivityTest {
                         permissions.associateWith { false },
                     ))
                 }
+                composeRule.onNodeWithTag(BLE_CONNECTION_STATUS).performScrollTo().assertIsDisplayed()
+                    .assertTextContains("권한 거부됨")
                 composeRule.onNodeWithTag(BLE_PERMISSION_BANNER).performScrollTo().assertIsDisplayed()
-                    .assertTextContains("거부", substring = true)
+                    .assertTextContains("센서 연결에 $permissionLabel 권한이 필요해요.")
                 composeRule.onNodeWithTag(BLE_SCAN_BUTTON).assertDoesNotExist()
                 scenario.moveToState(Lifecycle.State.STARTED)
                 shadowOf(app).grantPermissions(*permissions.toTypedArray())
@@ -219,6 +233,8 @@ class MainActivityTest {
             composeRule.onNodeWithTag(DashboardTestTags.TELEMETRY_HERO_CARD).assertIsDisplayed()
             composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
             composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
+            composeRule.onNodeWithTag("r05_ride_tab").performClick()
+            composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
 
             composeRule.onNodeWithTag(DashboardTestTags.OPEN_SOUND_SETTINGS_BUTTON)
                 .performScrollTo()
@@ -243,6 +259,8 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+            composeRule.onNodeWithTag("r05_ride_tab").performClick()
+            composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
             composeRule.onNodeWithTag(DashboardTestTags.outputDeviceChipTag(41))
                 .performScrollTo()
                 .assertIsDisplayed()
@@ -280,6 +298,7 @@ class MainActivityTest {
             composeRule.onNodeWithTag(DashboardTestTags.GPS_PERMISSION_BANNER).assertDoesNotExist()
 
             composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+            composeRule.onNodeWithTag("r05_ride_tab").performClick()
             composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON)
                 .performScrollTo()
                 .performClick()
@@ -309,6 +328,8 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+            composeRule.onNodeWithTag("r05_ride_tab").performClick()
+            composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
             composeRule.onNodeWithTag(DashboardTestTags.USB_HEADSET_TOGGLE_SWITCH)
                 .performScrollTo()
                 .assertIsOn()

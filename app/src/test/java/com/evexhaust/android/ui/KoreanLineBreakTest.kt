@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -19,6 +20,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import com.avas.core.telemetry.ExhaustPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -55,18 +58,12 @@ class KoreanLineBreakTest {
         with(DashboardTestTags) {
             assertStacked(GPS_PERMISSION_REQUEST_BUTTON, BANNER_SWITCH_SIMULATOR_BUTTON)
             compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
-            val body = "알림 권한이 없어도 계기판을 터치하면 언제든 주행음을 멈출 수 있습니다."
-            val notification = layoutFor(NOTIFICATION_PERMISSION_BANNER, body)
-            val lastLine = body.substring(notification.getLineStart(notification.lineCount - 1))
-            assertTrue("Notification last line: $lastLine", lastLine.endsWith("있습니다."))
+            compose.onNodeWithTag("r05_boost").performScrollTo().performClick()
             val boostBody = "외부 스피커 음량을 1.0×~5.0×로 조절하며 소프트 리미터로 찢어짐을 막습니다."
             val boostLayout = layoutFor(OUTPUT_BOOST_CARD, boostBody)
             val boostLastLine = boostBody.substring(boostLayout.getLineStart(boostLayout.lineCount - 1))
             assertTrue("Boost last line: $boostLastLine", boostLastLine.endsWith("막습니다."))
-            val usbHelper = "USB-C AUX 젠더를 외부 스피커로 허용 · 기본 켜짐"
-            val usbHelperLayout = layoutFor(AUDIO_ROUTING_CARD, usbHelper)
-            val usbHelperLastLine = usbHelper.substring(usbHelperLayout.getLineStart(usbHelperLayout.lineCount - 1))
-            assertTrue("USB helper last line: $usbHelperLastLine", usbHelperLastLine.endsWith("켜짐"))
+            compose.onNodeWithText("오디오 · 컬러").performScrollTo().performClick()
             val accentBody = "정지 안내와 피크 표시의 색은 바뀌지 않습니다."
             val accent = layoutFor(ACCENT_COLOR_SELECTOR, accentBody)
             val accentLastLine = accentBody.substring(accent.getLineStart(accent.lineCount - 1))
@@ -74,7 +71,18 @@ class KoreanLineBreakTest {
             val activeAccentLabel = layoutFor(ACCENT_COLOR_SELECTOR, "일렉트릭 그린")
             assertEquals(1, activeAccentLabel.lineCount)
             assertTrue(!activeAccentLabel.isLineEllipsized(activeAccentLabel.lineCount - 1))
-            assertStacked(MODE_GPS_BUTTON, MODE_SIMULATOR_BUTTON)
+
+            compose.onNodeWithTag("r05_ride_tab").performClick()
+            assertSideBySideModeButtons(MODE_GPS_BUTTON, "GPS 실주행", MODE_SIMULATOR_BUTTON, "실내 시뮬레이터")
+            val body = "알림 권한이 없어도 계기판을 터치하면 언제든 주행음을 멈출 수 있습니다."
+            val notification = layoutFor(NOTIFICATION_PERMISSION_BANNER, body)
+            val lastLine = body.substring(notification.getLineStart(notification.lineCount - 1))
+            assertTrue("Notification last line: $lastLine", lastLine.endsWith("있습니다."))
+            compose.onNodeWithText("고급 설정").performScrollTo().performClick()
+            val usbHelper = "USB-C AUX 젠더를 외부 스피커로 허용 · 기본 켜짐"
+            val usbHelperLayout = layoutFor(AUDIO_ROUTING_CARD, usbHelper)
+            val usbHelperLastLine = usbHelper.substring(usbHelperLayout.getLineStart(usbHelperLayout.lineCount - 1))
+            assertTrue("USB helper last line: $usbHelperLastLine", usbHelperLastLine.endsWith("켜짐"))
             val output = layoutFor(OUTPUT_SYSTEM_DEFAULT_CHIP, "시스템 기본(분리 재생 권장)")
             assertTrue(output.lineCount in 1..2)
             assertTrue(!output.isLineEllipsized(output.lineCount - 1))
@@ -109,6 +117,27 @@ class KoreanLineBreakTest {
         assertEquals(1, layoutFor(second, "실내 시뮬레이터").lineCount)
     }
 
+    private fun assertSideBySideModeButtons(
+        first: String,
+        firstLabel: String,
+        second: String,
+        secondLabel: String,
+    ) {
+        val left = compose.onNodeWithTag(first).getUnclippedBoundsInRoot()
+        val right = compose.onNodeWithTag(second).getUnclippedBoundsInRoot()
+        assertTrue("Mode buttons must keep touch height >= 48dp: left=$left right=$right", left.height >= 48.dp && right.height >= 48.dp)
+        assertEquals("Mode buttons must have equal widths: left=$left right=$right", left.width, right.width)
+        assertEquals("Mode buttons must align on one line: left=$left right=$right", left.top, right.top)
+        assertEquals("Mode buttons must share height: left=$left right=$right", left.bottom, right.bottom)
+        assertTrue("Mode buttons must have >= 8dp horizontal gap: left=$left right=$right", right.left >= left.right + 8.dp)
+        val leftLayout = layoutFor(first, firstLabel)
+        assertEquals(1, leftLayout.lineCount)
+        assertTrue(!leftLayout.isLineEllipsized(0))
+        val rightLayout = layoutFor(second, secondLabel)
+        assertEquals(1, rightLayout.lineCount)
+        assertTrue(!rightLayout.isLineEllipsized(0))
+    }
+
     private fun layoutFor(tag: String, text: String): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
         compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
@@ -137,6 +166,8 @@ class KoreanLineBreakTest {
         val auxTip = "연결 순서 팁: USB-C AUX 젠더는 3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야 소리가 정상 출력됩니다."
         val guideTip = "USB-C AUX 젠더 사용 시에는 3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야 소리가 정상 출력됩니다."
         compose.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        compose.onNodeWithTag("r05_ride_tab").performClick()
+        compose.onNodeWithText("고급 설정").performScrollTo().performClick()
 
         val tipResults = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag(DashboardTestTags.AUX_CONNECTION_ORDER_TIP, useUnmergedTree = true)
@@ -188,6 +219,8 @@ class KoreanLineBreakTest {
         }
 
         compose.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        compose.onNodeWithTag("r05_ride_tab").performClick()
+        compose.onNodeWithText("고급 설정").performScrollTo().performClick()
         compose.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).performScrollTo()
 
         val sectionLayout = layoutFor(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD, OMO_CREDIT_SECTION_LABEL)

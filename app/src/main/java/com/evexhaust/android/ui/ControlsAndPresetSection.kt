@@ -13,14 +13,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +63,7 @@ internal fun PeakSpeedSetting(savedKmh: Int, onApply: (Int) -> Unit) {
             Modifier.fillMaxWidth().padding(CockpitSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
         ) {
-            Text("주행음 피크 속도", style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap())
+            SettingsHeading("주행음 피크 속도")
             Text(
                 "이 속도에서 주행음의 높이와 계기판이 95%에 도달합니다. 실제 속도와 토크는 바뀌지 않습니다.",
                 style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
@@ -82,15 +80,17 @@ internal fun PeakSpeedSetting(savedKmh: Int, onApply: (Int) -> Unit) {
                     shape = CockpitShapes.control,
                     modifier = Modifier.weight(1f).testTag(DashboardTestTags.PEAK_FIELD),
                 )
-                TextButton(
-                    onClick = { speed?.let(::applySpeed) },
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsKey(
+                    "적용", onClick = { speed?.let(::applySpeed) },
                     enabled = speed != null && speed != savedKmh,
-                    modifier = Modifier.testTag(DashboardTestTags.PEAK_APPLY),
-                ) { Text("적용") }
-                TextButton(
-                    onClick = { applySpeed(SoundPeak.DEFAULT_KMH) },
-                    modifier = Modifier.testTag(DashboardTestTags.PEAK_RESET),
-                ) { Text("초기화") }
+                    modifier = Modifier.weight(1f).testTag(DashboardTestTags.PEAK_APPLY),
+                )
+                SettingsKey(
+                    "초기화", onClick = { applySpeed(SoundPeak.DEFAULT_KMH) },
+                    modifier = Modifier.weight(1f).testTag(DashboardTestTags.PEAK_RESET),
+                )
             }
             if (speed == null) Text(
                 "${range.first}~${range.last} km/h 사이의 정수를 입력하세요.",
@@ -126,63 +126,49 @@ internal fun AdaptiveActionPair(
 }
 
 @Composable
-internal fun ModeAndSimulatorSection(
-    modeSlice: ModeAndSimulatorSlice,
-    actions: DashboardActions,
-) {
-    ModeAndSimulatorCard(modeSlice.selectedMode, actions) {
-        if (modeSlice.selectedMode == RideMode.SIMULATOR) {
-            HorizontalDivider(
-                thickness = CockpitSpacing.hairline,
-                color = MaterialTheme.colorScheme.outlineVariant,
+internal fun OutputSettings(state: RiderDashboardUiState, actions: DashboardActions) {
+    var editor by rememberSaveable { mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsKey(
+                "부스트", { editor = if (editor == "boost") null else "boost" },
+                Modifier.weight(1f).testTag("r05_boost"), selected = editor == "boost",
+                value = String.format(Locale.US, "%.1f×", state.activeOutputBoostMultiplier),
             )
-            SimulatorControlsBody(modeSlice, actions)
+            SettingsKey(
+                "피크", { editor = if (editor == "peak") null else "peak" },
+                Modifier.weight(1f).testTag("r05_peak"), selected = editor == "peak",
+                value = "${state.preferences.peakSpeedKmh} km/h",
+            )
+        }
+        when (editor) {
+            "boost" -> OutputBoostSettingCard(state.activeOutputBoostMultiplier, actions.onOutputBoostMultiplierChange)
+            "peak" -> PeakSpeedSetting(state.preferences.peakSpeedKmh, actions.onPeakSpeedChange)
         }
     }
 }
 
 @Composable
-private fun ModeAndSimulatorCard(
+internal fun RideModeSection(
     selectedMode: RideMode,
     actions: DashboardActions,
-    simulatorContent: @Composable () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = CockpitShapes.cutCard,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(CockpitSpacing.hairline, LocalCockpitExtendedColors.current.cutCornerStroke),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(CockpitSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
-        ) {
-            Text(
-                text = "주행 모드",
-                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
-                color = MaterialTheme.colorScheme.onSurface,
+    SettingsSection("주행 모드") {
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ModeOptionButton(
+                label = "GPS 실주행",
+                selected = selectedMode == RideMode.GPS_RIDE,
+                testTag = DashboardTestTags.MODE_GPS_BUTTON,
+                onClick = { actions.onSelectMode(RideMode.GPS_RIDE) },
+                modifier = Modifier.weight(1f),
             )
-
-            AdaptiveActionPair(Modifier.selectableGroup()) { buttonModifier ->
-                ModeOptionButton(
-                    label = "GPS 실주행",
-                    selected = selectedMode == RideMode.GPS_RIDE,
-                    testTag = DashboardTestTags.MODE_GPS_BUTTON,
-                    onClick = { actions.onSelectMode(RideMode.GPS_RIDE) },
-                    modifier = buttonModifier,
-                )
-                ModeOptionButton(
-                    label = "실내 시뮬레이터",
-                    selected = selectedMode == RideMode.SIMULATOR,
-                    testTag = DashboardTestTags.MODE_SIMULATOR_BUTTON,
-                    onClick = { actions.onSelectMode(RideMode.SIMULATOR) },
-                    modifier = buttonModifier,
-                )
-            }
-
-            simulatorContent()
+            ModeOptionButton(
+                label = "실내 시뮬레이터",
+                selected = selectedMode == RideMode.SIMULATOR,
+                testTag = DashboardTestTags.MODE_SIMULATOR_BUTTON,
+                onClick = { actions.onSelectMode(RideMode.SIMULATOR) },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -210,24 +196,13 @@ internal fun OutputBoostSettingCard(
                 .padding(CockpitSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "출력 부스트",
-                    style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
-                    color = colors.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = formatOutputBoostReadout(clamped),
-                    style = MaterialTheme.typography.labelLarge.withTabularNumerals().withKoreanPhraseWrap(),
-                    color = if (clamped > OutputBoost.MIN_MULTIPLIER + 0.01f) extended.accent else colors.onSurfaceVariant,
-                    modifier = Modifier.testTag(DashboardTestTags.OUTPUT_BOOST_VALUE_TEXT),
-                )
-            }
+            SettingsHeading("출력 부스트")
+            Text(
+                text = formatOutputBoostReadout(clamped),
+                style = MaterialTheme.typography.labelLarge.withTabularNumerals().withKoreanPhraseWrap(),
+                color = if (clamped > OutputBoost.MIN_MULTIPLIER + 0.01f) extended.accent else colors.onSurfaceVariant,
+                modifier = Modifier.testTag(DashboardTestTags.OUTPUT_BOOST_VALUE_TEXT),
+            )
             val boostSliderState = remember {
                 SliderState(
                     value = clamped,
@@ -298,11 +273,7 @@ internal fun DrivingSafetyNoticeCard(
                 .padding(CockpitSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs),
         ) {
-            Text(
-                text = "운전 안전 안내",
-                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            SettingsHeading("운전 안전 안내")
             Text(
                 text = "운전 중 화면 조작 금지 · 실제 배기음 보조 시뮬레이터",
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold).withKoreanPhraseWrap(),

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -111,26 +110,20 @@ internal fun NotificationPermissionBanner(
                 .padding(CockpitSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
         ) {
-            Text(
-                text = "상태바 알림 권한이 꺼져 있습니다",
-                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-            )
+            SettingsHeading("상태바 알림 권한이 꺼져 있습니다")
             Text(
                 text = "알림 권한이 없어도 계기판을 터치하면 언제든 주행음을 멈출 수 있습니다.",
                 style = MaterialTheme.typography.bodyMedium.withKoreanPhraseWrap(),
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
-            FilledTonalButton(
+            SettingsKey(
+                label = "알림 권한 허용",
                 onClick = actions.onRequestNotificationPermission,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = CockpitSpacing.controlTargetMin)
                     .testTag(DashboardTestTags.NOTIFICATION_PERMISSION_REQUEST_BUTTON),
-                shape = CockpitShapes.control,
-            ) {
-                Text(text = "알림 권한 허용", style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap())
-            }
+            )
         }
     }
 }

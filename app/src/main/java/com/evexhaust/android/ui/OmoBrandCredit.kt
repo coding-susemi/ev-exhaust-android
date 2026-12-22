@@ -194,13 +194,7 @@ internal fun OmoCreditSettingsCard(
                 .padding(CockpitSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
         ) {
-            Text(
-                text = OMO_CREDIT_SECTION_LABEL,
-                style = MaterialTheme.typography.labelSmall
-                    .copy(fontFamily = FontFamily.Monospace)
-                    .withKoreanPhraseWrap(),
-                color = extended.accent.copy(alpha = 0.90f),
-            )
+            SettingsHeading(OMO_CREDIT_SECTION_LABEL)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

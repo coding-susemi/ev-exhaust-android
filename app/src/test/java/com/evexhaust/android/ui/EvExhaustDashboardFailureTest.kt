@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
@@ -90,6 +91,8 @@ class EvExhaustDashboardFailureTest {
             assertTrue("$tag: $bounds", bounds.height >= 48.dp)
         }
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.NOTIFICATION_PERMISSION_BANNER).assertDoesNotExist()
+        composeRule.onNodeWithTag("r05_ride_tab").performClick()
         composeRule.onNodeWithTag(DashboardTestTags.NOTIFICATION_PERMISSION_BANNER).performScrollTo().assertIsDisplayed()
     }
 
@@ -175,6 +178,8 @@ class EvExhaustDashboardFailureTest {
         banner.assertIsDisplayed()
         composeRule.onNodeWithTag("chime_button").assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag("r05_ride_tab").performClick()
+        composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.ROUTING_STATUS_TEXT).performScrollTo().assertTextContains("출력 차단됨")
     }
 
@@ -212,6 +217,7 @@ class EvExhaustDashboardFailureTest {
         // GPS_PERMISSION_DENIED + notification denied: banners visible, Stop/Start unobstructed.
         composeRule.onNodeWithTag(DashboardTestTags.GPS_PERMISSION_BANNER).assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag("r05_ride_tab").performClick()
         composeRule.onNodeWithTag(DashboardTestTags.NOTIFICATION_PERMISSION_BANNER).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).performClick()
         composeRule.onNodeWithTag(DashboardTestTags.GPS_PERMISSION_REQUEST_BUTTON).performScrollTo().performClick()

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.WheelCircumferencePreset
 import com.evexhaust.android.sensors.BleCscConnectionState
 import com.evexhaust.android.sensors.BleCscDeviceCandidate
@@ -84,10 +85,20 @@ class SoundV2SettingsAndLineBreakTest {
         node(SOUND_ENGINE_V2_CARD).assertDoesNotExist()
         node(SCOOTER_CONNECTION_CARD).assertDoesNotExist()
         node(SETTINGS_BUTTON).performClick()
+        node("r05_sound_tab").assertIsDisplayed().assertIsSelected()
+        node("r05_ride_tab").assertIsDisplayed()
+        node(SCOOTER_CONNECTION_CARD).assertDoesNotExist()
         node(BLE_CSC_SWITCH).assertDoesNotExist()
         node(SOUND_ENGINE_V2_CARD).performScrollTo().assertIsDisplayed()
-        node(SCOOTER_PANEL_TOGGLE).performScrollTo().assertIsDisplayed().performClick()
+    }
+
+    private fun openRideTab() = with(DashboardTestTags) {
+        node("r05_ride_tab").performClick()
+        node("r05_ride_tab").assertIsSelected()
+        node(SOUND_ENGINE_V2_CARD).assertDoesNotExist()
+        node(SCOOTER_CONNECTION_CARD).performScrollTo().assertIsDisplayed()
         node(BLE_CSC_SWITCH).performScrollTo().assertIsDisplayed()
+        node(WHEEL_FIELD).assertDoesNotExist()
     }
 
     private fun SemanticsNodeInteraction.layout(): TextLayoutResult {
@@ -174,21 +185,99 @@ class SoundV2SettingsAndLineBreakTest {
         )
         openSettings()
         with(DashboardTestTags) {
+            val boostSummary = node("r05_boost")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertTextContains("부스트")
+                .assertTextContains("2.0×")
+                .getUnclippedBoundsInRoot()
+            val peakSummary = node("r05_peak")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertTextContains("피크")
+                .assertTextContains("60 km/h")
+                .getUnclippedBoundsInRoot()
+            assertEquals("Boost/peak summary widths: $boostSummary vs $peakSummary", boostSummary.width, peakSummary.width)
+            assertEquals(boostSummary.top, peakSummary.top)
+            assertEquals(boostSummary.bottom, peakSummary.bottom)
+            assertTrue("Boost/peak gap: $boostSummary vs $peakSummary", peakSummary.left >= boostSummary.right + 8.dp)
+            assertTrue("Boost/peak height: $boostSummary vs $peakSummary", boostSummary.height >= 48.dp && peakSummary.height >= 48.dp)
+
+            node(OUTPUT_BOOST_CARD).assertDoesNotExist()
+            node(PEAK_FIELD).assertDoesNotExist()
+            node(IGNITION_CEREMONY_SWITCH).assertDoesNotExist()
+            node(SPEAKER_PROFILE_SELECTOR).assertDoesNotExist()
+            node(ACCENT_COLOR_SELECTOR).assertDoesNotExist()
+
+            node("r05_boost").performScrollTo().performClick()
+            node(OUTPUT_BOOST_CARD).performScrollTo().assertIsDisplayed()
+            node(PEAK_FIELD).assertDoesNotExist()
+            compose.onNodeWithText("세부 조정").performScrollTo().performClick()
+            node(IGNITION_CEREMONY_SWITCH).performScrollTo().assertIsDisplayed()
+            node(SPEAKER_PROFILE_SELECTOR).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("오디오 · 컬러").performScrollTo().performClick()
+            node(ACCENT_COLOR_SELECTOR).performScrollTo().assertIsDisplayed()
+
             checkCard(SOUND_ENGINE_V2_CARD)
-            checkCard(SCOOTER_CONNECTION_CARD)
-            val ordered = listOf(
-                PEAK_FIELD, OUTPUT_BOOST_CARD, SOUND_ENGINE_V2_CARD, SCOOTER_CONNECTION_CARD, MODE_GPS_BUTTON,
-                ACCENT_COLOR_SELECTOR, AUDIO_ROUTING_CARD, DRIVING_SAFETY_NOTICE_CARD, SETTINGS_OMO_CREDIT_CARD,
+            val boostOrdered = listOf(
+                "r05_boost", OUTPUT_BOOST_CARD, shiftFeelTag(ShiftFeelMode.SPORTY),
+                IGNITION_CEREMONY_SWITCH, SPEAKER_PROFILE_SELECTOR, ACCENT_COLOR_SELECTOR,
             ).map { node(it).getUnclippedBoundsInRoot() }
-            ordered.zipWithNext().forEach { (a, b) -> assertTrue("$a overlaps $b", a.bottom <= b.top) }
+            boostOrdered.zipWithNext().forEach { (a, b) -> assertTrue("$a overlaps $b", a.bottom <= b.top) }
+            assertTrue(
+                "SOUND_ENGINE_V2_CARD overlaps ACCENT_COLOR_SELECTOR",
+                node(SOUND_ENGINE_V2_CARD).getUnclippedBoundsInRoot().bottom <=
+                    node(ACCENT_COLOR_SELECTOR).getUnclippedBoundsInRoot().top,
+            )
+
+            node("r05_peak").performScrollTo().performClick()
+            node(OUTPUT_BOOST_CARD).assertDoesNotExist()
+            node(PEAK_FIELD).performScrollTo().assertIsDisplayed()
+            val peakOrdered = listOf(
+                "r05_peak", PEAK_FIELD, shiftFeelTag(ShiftFeelMode.SPORTY),
+                IGNITION_CEREMONY_SWITCH, SPEAKER_PROFILE_SELECTOR, ACCENT_COLOR_SELECTOR,
+            ).map { node(it).getUnclippedBoundsInRoot() }
+            peakOrdered.zipWithNext().forEach { (a, b) -> assertTrue("$a overlaps $b", a.bottom <= b.top) }
             node(SOUND_ENGINE_V2_CARD).performScrollTo()
+
+            openRideTab()
             node(BLE_DISCONNECT_BUTTON).performScrollTo().assertIsDisplayed()
             node(bleCandidateTag(candidate.address)).performScrollTo().assertIsDisplayed()
             node(HANDLEBAR_REMOTE_SELECTOR).performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("끄기를 선택하면", substring = true).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("끄면 음악 앱에서 미디어 버튼을 사용해요.").performScrollTo().assertIsDisplayed()
+            node(SCOOTER_PANEL_TOGGLE)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertTextContains("바퀴 둘레")
+                .performClick()
+            node(WHEEL_FIELD).performScrollTo().assertIsDisplayed()
+            checkCard(SCOOTER_CONNECTION_CARD)
+
+            node(AUDIO_ROUTING_CARD).assertDoesNotExist()
+            node(DRIVING_SAFETY_NOTICE_CARD).assertDoesNotExist()
+            node(SETTINGS_OMO_CREDIT_CARD).assertDoesNotExist()
+            compose.onNodeWithText("고급 설정").performScrollTo().performClick()
+            val rideOrdered = listOf(
+                MODE_GPS_BUTTON, BLE_CSC_SWITCH, WHEEL_FIELD, HANDLEBAR_REMOTE_SELECTOR,
+                AUDIO_ROUTING_CARD, DRIVING_SAFETY_NOTICE_CARD, SETTINGS_OMO_CREDIT_CARD,
+            ).map { node(it).getUnclippedBoundsInRoot() }
+            rideOrdered.zipWithNext().forEach { (a, b) -> assertTrue("$a overlaps $b", a.bottom <= b.top) }
+            assertTrue(
+                "MODE_GPS_BUTTON overlaps SCOOTER_CONNECTION_CARD",
+                node(MODE_GPS_BUTTON).getUnclippedBoundsInRoot().bottom <=
+                    node(SCOOTER_CONNECTION_CARD).getUnclippedBoundsInRoot().top,
+            )
+            assertTrue(
+                "SCOOTER_CONNECTION_CARD overlaps AUDIO_ROUTING_CARD",
+                node(SCOOTER_CONNECTION_CARD).getUnclippedBoundsInRoot().bottom <=
+                    node(AUDIO_ROUTING_CARD).getUnclippedBoundsInRoot().top,
+            )
             node(SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed().assertTextContains(OMO_CREDIT_TITLE)
+
             node(SCOOTER_PANEL_TOGGLE).performScrollTo().performClick()
             node(WHEEL_FIELD).assertDoesNotExist()
+            node(BLE_CSC_SWITCH).assertExists()
+            node(HANDLEBAR_REMOTE_SELECTOR).assertExists()
         }
     }
 
@@ -208,16 +297,22 @@ class SoundV2SettingsAndLineBreakTest {
             ),
         )
         openSettings()
+        openRideTab()
         with(DashboardTestTags) {
-            node(BLE_CONNECTION_STATUS).performScrollTo().assertIsDisplayed().assertTextContains("권한 필요")
-            node(BLE_PERMISSION_BANNER).performScrollTo().assertIsDisplayed().assertTextContains("거부", substring = true)
+            node(BLE_CONNECTION_STATUS).performScrollTo().assertIsDisplayed().assertTextContains("권한 거부됨")
+            node(BLE_PERMISSION_BANNER).performScrollTo().assertIsDisplayed().assertTextContains("센서 연결에 근처 기기 권한이 필요해요.")
             node(BLE_PERMISSION_REQUEST_BUTTON).performScrollTo().performClick()
             assertEquals(1, requests)
             node(BLE_SCAN_BUTTON).assertDoesNotExist()
+            node(WHEEL_FIELD).assertDoesNotExist()
+            node(SCOOTER_PANEL_TOGGLE)
+                .performScrollTo()
+                .assertTextContains("바퀴 둘레")
+                .performClick()
             val field = node(WHEEL_FIELD).performScrollTo()
             val apply = node(WHEEL_APPLY)
             for (invalid in listOf("100", "abc", "9999", "399", "2601", "", "798.5")) {
-                field.performTextReplacement(invalid)
+                field.performScrollTo().performTextReplacement(invalid)
                 apply.assertIsNotEnabled()
                 node(WHEEL_ERROR).performScrollTo().assertIsDisplayed().assertTextContains("400~2600", substring = true)
                 assertTrue(applied.isEmpty())
@@ -225,12 +320,12 @@ class SoundV2SettingsAndLineBreakTest {
             checkCard(SCOOTER_CONNECTION_CARD)
             val valid = listOf(798, 850, 400, 2600)
             for (mm in valid) {
-                field.performTextReplacement(mm.toString())
+                field.performScrollTo().performTextReplacement(mm.toString())
                 node(WHEEL_ERROR).assertDoesNotExist()
                 apply.performScrollTo().assertIsEnabled().performClick()
             }
             assertEquals(valid, applied)
-            node(wheelPresetTag(WheelCircumferencePreset.SCOOTER_10_IN)).assertIsSelected()
+            node(wheelPresetTag(WheelCircumferencePreset.SCOOTER_10_IN)).performScrollTo().assertIsSelected()
             WheelCircumferencePreset.entries.forEach { preset ->
                 node(wheelPresetTag(preset)).performScrollTo().performClick()
                 field.assertTextContains(preset.circumferenceMm.toString())
@@ -248,33 +343,46 @@ class SoundV2SettingsAndLineBreakTest {
         gear.layout().assertFits()
         val bounds = gear.getUnclippedBoundsInRoot()
         assertTrue("$bounds", bounds.left >= 0.dp && bounds.right <= 360.dp && bounds.bottom <= 640.dp)
+        fun assertFastTicksLeaveIdle(expectedObserved: List<String>, checkedIdle: List<String>) {
+            compose.runOnIdle {
+                assertTrue("Unobserved components: $counts", counts.keys.containsAll(expectedObserved))
+                counts.clear()
+            }
+            compose.mainClock.autoAdvance = false
+            repeat(120) { tick ->
+                compose.runOnUiThread {
+                    telemetry.value = telemetry.value.copy(
+                        currentGear = tick % 4 + 1,
+                        speedKmh = (tick + 1) * 0.5f,
+                        currentRpm = 800f + tick * 30,
+                        throttleLoad = tick / 120f,
+                    )
+                }
+                compose.mainClock.advanceTimeBy(20, ignoreFrameDuration = true)
+                compose.waitForIdle()
+            }
+            compose.mainClock.autoAdvance = true
+            compose.runOnIdle {
+                checkedIdle.forEach { name ->
+                    val count = counts[name] ?: 0
+                    println("$name post-initial recompositions=$count")
+                    assertTrue("$name recomposed $count times", count <= 1)
+                }
+            }
+        }
+
         openSettings()
-        val observed = listOf("DashboardShell", "SoundEngineV2SettingsCard", "ScooterBleAndRemoteCard")
-        compose.runOnIdle {
-            assertTrue("Unobserved components: $counts", counts.keys.containsAll(observed))
-            counts.clear()
-        }
-        compose.mainClock.autoAdvance = false
-        repeat(120) { tick ->
-            compose.runOnUiThread {
-                telemetry.value = telemetry.value.copy(
-                    currentGear = tick % 4 + 1,
-                    speedKmh = (tick + 1) * 0.5f,
-                    currentRpm = 800f + tick * 30,
-                    throttleLoad = tick / 120f,
-                )
-            }
-            compose.mainClock.advanceTimeBy(20, ignoreFrameDuration = true)
-            compose.waitForIdle()
-        }
-        compose.mainClock.autoAdvance = true
-        compose.runOnIdle {
-            observed.forEach { name ->
-                val count = counts[name] ?: 0
-                println("$name post-initial recompositions=$count")
-                assertTrue("$name recomposed $count times", count <= 1)
-            }
-        }
+        compose.onNodeWithText("세부 조정").performScrollTo().performClick()
+        assertFastTicksLeaveIdle(
+            expectedObserved = listOf("DashboardShell", "SoundEngineV2SettingsCard"),
+            checkedIdle = listOf("DashboardShell", "SoundEngineV2SettingsCard"),
+        )
+        openRideTab()
+        node(DashboardTestTags.SCOOTER_PANEL_TOGGLE).performScrollTo().performClick()
+        assertFastTicksLeaveIdle(
+            expectedObserved = listOf("ScooterBleAndRemoteCard"),
+            checkedIdle = listOf("DashboardShell", "ScooterBleAndRemoteCard"),
+        )
         node(DashboardTestTags.CLOSE_SETTINGS).performClick()
         node(DashboardTestTags.SPEED_READOUT).assertTextContains("60.0")
         gear.assertTextContains("G4")

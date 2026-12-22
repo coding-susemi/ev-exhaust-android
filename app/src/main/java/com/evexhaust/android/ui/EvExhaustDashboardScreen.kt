@@ -6,15 +6,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -25,22 +27,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.evexhaust.android.R
-import com.evexhaust.android.service.ServiceLifecycleState
-import com.evexhaust.android.session.RideMode
-import com.evexhaust.android.session.SessionError
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -54,107 +58,105 @@ fun EvExhaustDashboardScreen(
     LocalCockpitRecompositionObserver.current?.invoke("DashboardShell")
     var settings by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = settings) { settings = false }
-    val carbonPainter = painterResource(id = R.drawable.cockpit_bg_carbon)
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .semantics { testTagsAsResourceId = true },
-    ) {
-        Image(
-            painter = carbonPainter,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-
-        Scaffold(
-            modifier = Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color(0x2E02050C), 0.45f to Color(0x0D040812), 1f to Color(0x3D02050C),
-                ),
-            ),
-            containerColor = Color.Transparent,
-        ) { innerPadding ->
-            val content = Modifier.fillMaxSize().padding(innerPadding)
-                .padding(horizontal = CockpitSpacing.sm, vertical = CockpitSpacing.xs)
+    Box(modifier.fillMaxSize().background(Color(0xFF060910)).semantics { testTagsAsResourceId = true }) {
+        if (!settings) {
+            Image(
+                painterResource(R.drawable.cockpit_bg_carbon), contentDescription = null,
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Scaffold(containerColor = Color.Transparent) { innerPadding ->
+            val content = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp, vertical = 4.dp)
             if (settings) {
-                Column(content.imePadding()) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "설정", Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleLarge.withKoreanPhraseWrap(),
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        TextButton(
-                            onClick = { settings = false },
-                            modifier = Modifier.testTag(DashboardTestTags.CLOSE_SETTINGS).heightIn(min = 48.dp),
-                        ) { Text("닫기", style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap()) }
+                DashboardSettings(state, actions, content.imePadding()) { settings = false }
+            } else {
+                MainCockpit(state, telemetryState, actions, content) { settings = true }
+            }
+        }
+        if (showIntro) CockpitIntro()
+    }
+}
+
+@Composable
+private fun DashboardSettings(
+    state: RiderDashboardUiState,
+    actions: DashboardActions,
+    modifier: Modifier,
+    onClose: () -> Unit,
+) {
+    var sound by rememberSaveable { mutableStateOf(true) }
+    val pages = rememberSaveableStateHolder()
+    val compact = compactSettings()
+    val tabs: @Composable (Modifier) -> Unit = { tabModifier ->
+        Row(tabModifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsKey("사운드", { sound = true }, Modifier.weight(1f).testTag("r05_sound_tab"), selected = sound, role = Role.Tab)
+            SettingsKey("주행 · BLE", { sound = false }, Modifier.weight(1f).testTag("r05_ride_tab"), selected = !sound, role = Role.Tab)
+        }
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "설정", if (compact) Modifier else Modifier.weight(1f), color = CockpitColors.TextPrimary,
+                style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
+                    .withKoreanPhraseWrap(),
+            )
+            if (compact) {
+                tabs(Modifier.weight(1f))
+                IconButton(
+                    onClose, Modifier.size(48.dp).testTag(DashboardTestTags.CLOSE_SETTINGS)
+                        .semantics { contentDescription = "닫기" },
+                ) {
+                    Text("×", style = MaterialTheme.typography.headlineMedium, color = CockpitColors.TextPrimary)
+                }
+            } else TextButton(
+                onClick = onClose,
+                modifier = Modifier.testTag(DashboardTestTags.CLOSE_SETTINGS).heightIn(min = 48.dp),
+            ) {
+                Text("닫기  ×", color = CockpitColors.TextSecondary, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        if (!compact) tabs(Modifier.fillMaxWidth())
+        pages.SaveableStateProvider(sound) {
+            val scroll = rememberScrollState()
+            Column(
+                Modifier.drawBehind {
+                    if (scroll.maxValue > 0) {
+                        val x = size.width + 8.dp.toPx()
+                        val track = (size.height - 20.dp.toPx()).coerceAtLeast(0f)
+                        val length = track * size.height / (size.height + scroll.maxValue)
+                        val y = (track - length) * scroll.value / scroll.maxValue
+                        drawLine(MainInstruments.steel, Offset(x, y), Offset(x, y + length), 2.dp.toPx(), StrokeCap.Round)
+                        if (scroll.canScrollForward) {
+                            val tip = Offset(x, size.height - 5.dp.toPx())
+                            for (side in -1..1 step 2) {
+                                drawLine(CockpitColors.TextPrimary, tip + Offset(side * 4.dp.toPx(), -4.dp.toPx()), tip, 2.dp.toPx())
+                            }
+                        }
                     }
-                    Column(
-                        Modifier
-                            .verticalScroll(rememberScrollState())
-                            .padding(bottom = CockpitSpacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
-                    ) {
-                        PeakSpeedSetting(state.preferences.peakSpeedKmh, actions.onPeakSpeedChange)
-                        OutputBoostSettingCard(state.activeOutputBoostMultiplier, actions.onOutputBoostMultiplierChange)
-                        SoundEngineV2SettingsCard(state.toSoundEngineV2Slice(), actions)
-                        ScooterBleAndRemoteCard(state.toScooterConnectionSlice(), actions)
-                        ModeAndSimulatorSection(state.toModeAndSimulatorSlice(), actions)
+                }.verticalScroll(scroll).padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (sound) {
+                    if (!compact) SettingsSection("출력 조정") { OutputSettings(state, actions) }
+                    SoundEngineV2SettingsCard(state.toSoundEngineV2Slice(), actions, compact) {
+                        OutputSettings(state, actions)
+                    }
+                    SimulatorControlsBody(state.toModeAndSimulatorSlice(), actions)
+                    SettingsDisclosure("오디오 · 컬러", "주야간 · 감쇠 · 강조색") {
                         SecondaryAudioAndStyleCard(state.toPresetAndTuningSlice(), actions)
+                    }
+                } else {
+                    RideModeSection(state.selectedMode, actions)
+                    ScooterBleAndRemoteCard(state.toScooterConnectionSlice(), actions)
+                    if (state.notificationPermissionDenied) NotificationPermissionBanner(actions)
+                    SettingsDisclosure("고급 설정", "오디오 라우팅 · 안전 · 크레딧") {
                         AudioRoutingSamsungCard(state.toAudioRoutingSlice(), actions)
-                        if (state.notificationPermissionDenied) NotificationPermissionBanner(actions)
                         DrivingSafetyNoticeCard()
                         OmoCreditSettingsCard()
                     }
                 }
-            } else {
-                BoxWithConstraints(content) {
-                    val alerts = state.showSafetyOrRouteBanner || state.isGpsPermissionDeniedBannerVisible ||
-                        state.serviceLifecycleState is ServiceLifecycleState.Error ||
-                        state.telemetry.sessionError != SessionError.NONE
-                    // Reserve the 150dp dial, header, keycaps and gaps even with large text.
-                    val cockpitMinHeight = 480.dp
-                    val minAlertHeight = 136.dp
-                    val alertLimit = (maxHeight - cockpitMinHeight).coerceAtLeast(minAlertHeight)
-                    val shortWindow = maxHeight < cockpitMinHeight + if (alerts) minAlertHeight else 0.dp
-                    val keyHeight = if (alerts) CockpitSpacing.thumbTargetMin else
-                        ((maxHeight - 540.dp) / 3).coerceIn(CockpitSpacing.thumbTargetMin, 88.dp)
-                    val panel = if (shortWindow) Modifier.verticalScroll(rememberScrollState()) else Modifier
-                    Column(
-                        panel.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(if (shortWindow) CockpitSpacing.xs else CockpitSpacing.sm),
-                    ) {
-                        TelemetryStatus(telemetryState, state.selectedMode == RideMode.SIMULATOR) { settings = true }
-                        // Bound exceptional diagnostics independently so ignition and mute stay reachable.
-                        if (alerts) Column(
-                            Modifier.heightIn(max = alertLimit)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-                        ) {
-                            if (state.showSafetyOrRouteBanner) {
-                                SafetyOrRouteBlockBanner(state, actions, compact = alertLimit < 260.dp)
-                            }
-                            if (state.isGpsPermissionDeniedBannerVisible) GpsPermissionDeniedBanner(actions)
-                            ServiceOrProviderErrorBanner(state)
-                        }
-                        val controls = state.toPresetAndTuningSlice()
-                        TelemetryHeroCard(
-                            telemetryState,
-                            modifier = if (shortWindow) {
-                                Modifier.heightIn(max = 150.dp + CockpitSpacing.md + CockpitSpacing.thumbTargetMin)
-                            } else Modifier.weight(1f),
-                            onToggleIgnition = actions.onToggleStartStop,
-                        ) {
-                            GaugeControls(controls, actions, keyHeight)
-                        }
-                        PresetAndVolumeCard(controls, actions, keyHeight = keyHeight)
-                    }
-                }
             }
         }
-        if (showIntro) CockpitIntro()
     }
 }
 

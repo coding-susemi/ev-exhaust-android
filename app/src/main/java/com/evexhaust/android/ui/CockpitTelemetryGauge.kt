@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -77,7 +78,7 @@ internal const val TURBINE_VANE_INNER_Y_RATIO = 0.722f
 
 internal const val GYRO_ORBIT_RING_RATIO = 0.704f
 internal const val VERTICAL_METER_SEGMENT_COUNT = 10
-internal val MeterWidth = 36.dp
+internal val MeterWidth = 30.dp
 private const val IDLE_SPEED_THRESHOLD_KMH = 2.0f
 
 internal enum class GaugeTickZone {
@@ -324,6 +325,13 @@ internal fun CockpitTelemetryGauge(
                 }
                 val ticks = buildGaugeRadialTicks()
                 val units = ticks.map { radialUnit(it.angleDeg) }
+                val peak = center + units[ticks.indexOfFirst { it.isPeakAnchor }] * (half * 0.91f)
+                val marker = Path().apply {
+                    moveTo(peak.x - half * 0.03f, peak.y - half * 0.03f)
+                    lineTo(peak.x + half * 0.03f, peak.y - half * 0.03f)
+                    lineTo(peak.x, peak.y + half * 0.03f)
+                    close()
+                }
                 val vanes = List(TURBINE_VANE_COUNT) { turbineVaneEndpoints(center, radius, it * TURBINE_VANE_STEP_DEG) }
                 onDrawBehind {
                     val slice = telemetryState.value
@@ -337,6 +345,7 @@ internal fun CockpitTelemetryGauge(
                     }
                     val sweep = GAUGE_SWEEP_ANGLE * progress
                     drawLayer(rim)
+                    drawPath(marker, colors.gaugePeak60)
                     if (sweep > 0f) {
                         glow.alpha = (105 * if (reduced) 1f else motionState.springGlow).roundToInt()
                         drawIntoCanvas { it.nativeCanvas.drawArc(arcRect, GAUGE_START_ANGLE, sweep, false, glow) }
@@ -395,23 +404,24 @@ internal fun VerticalMicroMeter(
     peakLevelProvider: () -> Float = { 0f },
     showPeakHoldCap: Boolean = false,
 ) {
-    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val rail = Color(0xFF547485)
-    val left = headerTag == "THROTTLE"
+    val labelColor = CockpitColors.TextSecondary
+    val rail = MainInstruments.steel
+    val left = testTag == DashboardTestTags.THROTTLE_VERTICAL_METER
     val count = 32
-    val height = meterHeight * 0.425f
-    val width = if (compact) 11.dp else 13.dp
-    val caption = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 1.1.em, letterSpacing = 0.sp)
+    val height = meterHeight * 0.435f
+    val width = if (compact) 10.dp else CockpitSpacing.md
+    val caption = MaterialTheme.typography.labelMedium.copy(lineHeight = 1.35.em, letterSpacing = 0.sp)
     Column(
         modifier = modifier
             .width(MeterWidth)
             .semantics(mergeDescendants = true) { contentDescription = semanticDescription }
             .testTag(testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs),
     ) {
-        Text(footerTag, style = caption.withTabularNumerals(), color = if (level > 0f) activeColor else labelColor,
-            maxLines = 1, autoSize = TextAutoSize.StepBased(6.sp, 8.sp))
+        Text(footerTag, modifier = Modifier.fillMaxWidth(0.9f), textAlign = TextAlign.Center,
+            style = caption.withTabularNumerals(), color = if (level > 0f) activeColor else labelColor,
+            maxLines = 1, autoSize = TextAutoSize.StepBased(6.sp, 12.sp))
         Spacer(
             Modifier.width(width).height(height).drawWithCache {
                 val step = size.height / (count + 1)
@@ -436,22 +446,24 @@ internal fun VerticalMicroMeter(
                         val y = size.height - step * (i + 1)
                         val length = if (i % 8 == 0 || i == count - 1) 5.dp else 2.5.dp
                         drawLine(if (!left && i < lit) activeColor else rail, Offset(x, y), Offset(x + side * length.toPx(), y), 0.7.dp.toPx())
-                        if (i < lit || i == peak) {
-                            val color = if (i == peak) lerp(peakColor, Color.White, 0.24f) else activeColor
-                            drawRect(color, Offset(inset, y - cell.height / 2), cell)
+                        val color = when {
+                            i == peak -> lerp(peakColor, Color.White, 0.24f)
+                            i < lit -> activeColor
+                            else -> rail.copy(alpha = 0.32f)
                         }
+                        drawRect(color, Offset(inset, y - cell.height / 2), cell)
                     }
                 }
             },
         )
         Text(
             headerTag,
-            modifier = Modifier.fillMaxWidth().height(24.dp),
-            style = caption,
+            modifier = Modifier.fillMaxWidth(0.9f),
+            style = caption.withKoreanPhraseWrap(),
             color = labelColor,
-            maxLines = if (left) 1 else 2,
+            maxLines = 1,
             textAlign = TextAlign.Center,
-            autoSize = TextAutoSize.StepBased(5.sp, 8.sp, 0.25.sp),
+            autoSize = TextAutoSize.StepBased(6.sp, 11.5.sp, 0.25.sp),
         )
     }
 }

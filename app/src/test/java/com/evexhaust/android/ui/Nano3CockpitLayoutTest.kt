@@ -149,6 +149,7 @@ class Nano3CockpitLayoutTest {
         val idleSwitchNode = composeRule.onNodeWithTag(DashboardTestTags.IDLE_ENGINE_SOUND_SWITCH)
             .assert(hasAnyAncestor(hasTestTag(DashboardTestTags.IDLE_ENGINE_ROW)))
             .assert(hasAnyAncestor(hasTestTag(DashboardTestTags.TELEMETRY_HERO_CARD)))
+            .assert(!hasAnyAncestor(hasTestTag(DashboardTestTags.START_STOP_BUTTON)))
             .assertContentDescriptionEquals("정차 아이들")
             .assertIsOff()
         val idleRowBounds = idleRowNode.getUnclippedBoundsInRoot()
@@ -162,7 +163,8 @@ class Nano3CockpitLayoutTest {
         assertTrue("Horizontal order mute -> slider -> pct", muteBounds.right <= sliderBounds.left + 2.dp && sliderBounds.right <= pctBounds.left + 2.dp)
         val preset = composeRule.onNodeWithTag("preset_selector").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("Idle is below gauge", idleRowBounds.top >= ignitionBounds.bottom)
-        assertTrue("Selector is between cluster and volume", idleRowBounds.bottom <= preset.top && preset.bottom <= volRowBounds.top)
+        assertTrue("Selector is between cluster and volume", ignitionBounds.bottom <= preset.top && preset.bottom <= volRowBounds.top)
+        assertTrue("Idle follows volume", volRowBounds.bottom <= idleRowBounds.top)
         assertTrue("Idle target", idleSwitchBounds.height >= 48.dp && idleSwitchBounds.width >= 48.dp)
         assertTrue("Mute target", muteBounds.height >= 48.dp && muteBounds.width >= 48.dp)
         assertTrue("Idle switch inside idle row", idleSwitchBounds.top >= idleRowBounds.top && idleSwitchBounds.bottom <= idleRowBounds.bottom)
@@ -207,8 +209,8 @@ class Nano3CockpitLayoutTest {
         assertTrue("Slider remains usable width at 1.3x: $sliderBounds", sliderBounds.width >= 90.dp)
         assertTrue("Mute right <= slider left at 1.3x", muteBounds.right <= sliderBounds.left + 2.dp)
         assertTrue("Slider right <= pct left at 1.3x", sliderBounds.right <= pctBounds.left + 2.dp)
-        assertTrue("Volume and idle rows do not overlap at 1.3x", idleRowBounds.bottom <= volRowBounds.top)
-        assertTrue("All controls visible at 1.3x", volRowBounds.bottom <= 640.dp)
+        assertTrue("Volume and idle rows do not overlap at 1.3x", volRowBounds.bottom <= idleRowBounds.top)
+        assertTrue("All controls visible at 1.3x", volRowBounds.bottom <= 640.dp && idleRowBounds.bottom <= 640.dp)
         composeRule.onNodeWithTag(DashboardTestTags.IDLE_ENGINE_SOUND_SWITCH).assertIsDisplayed().assertIsOn()
 
         val gaugeBounds = composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).getUnclippedBoundsInRoot()
@@ -271,6 +273,13 @@ class Nano3CockpitLayoutTest {
         val (bezelW, bezelH) = readWebpSize(R.drawable.cockpit_gauge_bezel)
         val (bgW, bgH) = readWebpSize(R.drawable.cockpit_bg_carbon)
         val (cardW, cardH) = readWebpSize(R.drawable.cockpit_metal_card_bg)
+        listOf(
+            R.drawable.cockpit_idle_wide, R.drawable.cockpit_key_on, R.drawable.cockpit_key_on_wide,
+            R.drawable.cockpit_metal_card_bg_wide, R.drawable.cockpit_mute,
+        ).forEach { id ->
+            val (width, height) = readWebpSize(id)
+            assertTrue("Empty cockpit key: $id", width > 0 && height > 0)
+        }
 
         assertTrue("bezel square 1:1 >= 768px: ${bezelW}x$bezelH", bezelW == bezelH && bezelW >= 768)
         assertTrue("carbon portrait 9:16: ${bgW}x$bgH", bgH > bgW && bgW >= 720)

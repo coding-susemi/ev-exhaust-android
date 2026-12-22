@@ -65,26 +65,46 @@ class EvExhaustDashboardScreenTest {
         }
         with(DashboardTestTags) {
             composeRule.onNodeWithTag(SETTINGS_BUTTON).performClick()
+            composeRule.onNodeWithTag("r05_peak")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertTextContains("피크")
+                .assertTextContains("60 km/h")
+            composeRule.onNodeWithTag(PEAK_FIELD).assertDoesNotExist()
+            composeRule.onNodeWithTag("r05_peak").performClick()
             val field = composeRule.onNodeWithTag(PEAK_FIELD)
             val apply = composeRule.onNodeWithTag(PEAK_APPLY)
             for (invalid in listOf("", "-1", "19", "76", "80", "45.5", "abc", "9999999999")) {
-                field.performTextReplacement(invalid)
+                field.performScrollTo().performTextReplacement(invalid)
                 apply.assertIsNotEnabled()
                 assertEquals(60, state.preferences.peakSpeedKmh)
             }
             for (peak in listOf(20, 25, 43, 75)) {
-                field.performTextReplacement("$peak")
-                apply.assertIsEnabled().performClick()
-                composeRule.onNodeWithText("$peak 피크").assertExists()
+                field.performScrollTo().performTextReplacement("$peak")
+                apply.performScrollTo().assertIsEnabled().performClick()
+                field.assertExists()
+                composeRule.onNodeWithTag("r05_peak")
+                    .performScrollTo()
+                    .assertTextContains("피크")
+                    .assertTextContains("$peak km/h")
+                composeRule.onNodeWithText("$peak 피크").assertDoesNotExist()
                 composeRule.onNode(hasText("$peak") and hasAnyAncestor(hasTestTag(SIMULATOR_CONTROLS_SECTION)))
                     .performScrollTo().assertIsEnabled()
                 composeRule.onNodeWithTag(CLOSE_SETTINGS).performClick()
                 composeRule.onNodeWithText("$peak 피크").assertIsDisplayed()
                 composeRule.onNodeWithTag(SETTINGS_BUTTON).performClick()
+                composeRule.onNodeWithTag("r05_peak").performScrollTo().performClick()
             }
-            composeRule.onNodeWithTag(PEAK_RESET).performClick()
-            composeRule.onNodeWithText("60 피크").assertExists()
+            composeRule.onNodeWithTag(PEAK_RESET).performScrollTo().performClick()
+            field.assertExists()
+            composeRule.onNodeWithTag("r05_peak")
+                .performScrollTo()
+                .assertTextContains("피크")
+                .assertTextContains("60 km/h")
+            composeRule.onNodeWithText("60 피크").assertDoesNotExist()
             assertEquals(60, state.preferences.peakSpeedKmh)
+            composeRule.onNodeWithTag(CLOSE_SETTINGS).performClick()
+            composeRule.onNodeWithText("60 피크").assertIsDisplayed()
         }
     }
 
@@ -172,9 +192,12 @@ class EvExhaustDashboardScreenTest {
         composeRule.onNodeWithTag("chime_button").assertDoesNotExist()
         composeRule.onNodeWithText("양해 알림", substring = true).assertDoesNotExist()
 
-        // Switch to Simulator -> preview switch appears OFF by default; move slider & tap controls.
+        // Switch to Simulator on Ride tab -> Simulator controls appear on Sound tab with preview OFF by default.
         composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag("r05_ride_tab").performClick()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertIsSelected()
         composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON)
@@ -182,7 +205,9 @@ class EvExhaustDashboardScreenTest {
             .assertTextContains("실내 시뮬레이터")
             .performClick()
         assertEquals(listOf(RideMode.SIMULATOR), selectedModes)
+        composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
 
+        composeRule.onNodeWithTag("r05_sound_tab").performClick()
         composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH)
             .performScrollTo()
             .assertIsDisplayed()
@@ -220,6 +245,9 @@ class EvExhaustDashboardScreenTest {
         assertEquals(ExhaustPreset.SF_HEAVY_GLIDER, selectedPreset)
 
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.VOLUME_MODE_NIGHT_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.ACCENT_COLOR_SELECTOR).assertDoesNotExist()
+        composeRule.onNodeWithText("오디오 · 컬러").performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.VOLUME_MODE_NIGHT_BUTTON)
             .performScrollTo()
             .assertTextContains("야간(-5dB)")
@@ -256,7 +284,10 @@ class EvExhaustDashboardScreenTest {
             .performClick()
         assertEquals(HighSpeedTaperMode.STANDARD_TAPER, selectedTaper)
 
-        // Expand Samsung Separate App Sound guide and tap Open Sound Settings.
+        // Expand Advanced Settings on Ride tab, then Samsung Separate App Sound guide and Open Sound Settings.
+        composeRule.onNodeWithTag("r05_ride_tab").performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SAMSUNG_GUIDE_TOGGLE).assertDoesNotExist()
+        composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.SAMSUNG_GUIDE_CONTENT).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SAMSUNG_GUIDE_TOGGLE)
             .performScrollTo()
@@ -354,6 +385,13 @@ class EvExhaustDashboardScreenTest {
             }
         }
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag("r05_boost")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("부스트")
+            .assertTextContains("2.0×")
+        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_CARD).assertDoesNotExist()
+        composeRule.onNodeWithTag("r05_boost").performClick()
         composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_CARD)
             .performScrollTo()
             .assertIsDisplayed()
@@ -363,23 +401,43 @@ class EvExhaustDashboardScreenTest {
             .assertIsSelected()
 
         composeRule.onNodeWithTag(DashboardTestTags.outputBoostPresetTag(5))
+            .performScrollTo()
             .performClick()
             .assertIsSelected()
         composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_VALUE_TEXT)
             .assertTextContains("5.0× 부스트 (+14.0dB)")
+        composeRule.onNodeWithTag("r05_boost")
+            .performScrollTo()
+            .assertTextContains("5.0×")
 
         composeRule.onNodeWithTag(DashboardTestTags.outputBoostPresetTag(1))
+            .performScrollTo()
             .performClick()
             .assertIsSelected()
         composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_VALUE_TEXT)
             .assertTextContains("1.0× 일반")
+        composeRule.onNodeWithTag("r05_boost")
+            .performScrollTo()
+            .assertTextContains("1.0×")
 
         composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_SLIDER)
+            .performScrollTo()
             .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(3.5f)) }
         composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_VALUE_TEXT)
             .assertTextContains("3.5× 부스트 (+10.9dB)")
+        composeRule.onNodeWithTag("r05_boost")
+            .performScrollTo()
+            .assertTextContains("3.5×")
         assertEquals(listOf(5.0f, 1.0f, 3.5f), changed)
 
+        composeRule.onNodeWithTag("r05_peak").performScrollTo().performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_CARD).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.PEAK_FIELD).assertExists()
+        composeRule.onNodeWithTag("r05_peak").performScrollTo().performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.PEAK_FIELD).assertDoesNotExist()
+
+        composeRule.onNodeWithTag("r05_ride_tab").performClick()
+        composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.ROUTING_DIAGNOSTIC_TEXT)
             .performScrollTo()
             .assertIsDisplayed()
@@ -406,6 +464,8 @@ class EvExhaustDashboardScreenTest {
 
         val expectedTip = "연결 순서 팁: USB-C AUX 젠더는 3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야 소리가 정상 출력됩니다."
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag("r05_ride_tab").performClick()
+        composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
 
         composeRule.onNodeWithTag(DashboardTestTags.AUX_CONNECTION_ORDER_TIP)
             .performScrollTo()

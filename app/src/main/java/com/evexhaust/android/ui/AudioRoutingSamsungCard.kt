@@ -10,12 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -60,11 +57,7 @@ fun AudioRoutingSamsungCard(
                 .padding(CockpitSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
         ) {
-            Text(
-                text = "외부 스피커 오디오 라우팅",
-                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
-                color = colors.onSurface,
-            )
+            SettingsHeading("외부 스피커 오디오 라우팅")
 
             Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm)) {
                 Row(
@@ -156,7 +149,7 @@ fun AudioRoutingSamsungCard(
                         color = colors.onSurfaceVariant,
                     )
                 }
-                Switch(
+                SettingsSwitch(
                     checked = slice.allowUsbHeadsetAsExternal,
                     onCheckedChange = actions.onToggleAllowUsbHeadset,
                     modifier = Modifier
@@ -314,22 +307,13 @@ private fun SamsungGuideSection(
             }
         }
 
-        FilledTonalButton(
+        SettingsKey(
+            label = "소리 설정 열기",
             onClick = onOpenSoundSettings,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = CockpitSpacing.thumbTargetMin)
                 .testTag(DashboardTestTags.OPEN_SOUND_SETTINGS_BUTTON),
-            shape = CockpitShapes.control,
-            colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
-        ) {
-            Text(
-                text = "소리 설정 열기",
-                style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
-            )
-        }
+        )
     }
 }

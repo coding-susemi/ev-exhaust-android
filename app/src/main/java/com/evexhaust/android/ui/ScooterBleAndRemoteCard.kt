@@ -1,22 +1,20 @@
 package com.evexhaust.android.ui
 
 import android.os.Build
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -27,11 +25,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import com.avas.core.telemetry.HandlebarRemoteMode
 import com.avas.core.telemetry.WheelCircumferencePreset
@@ -40,33 +39,21 @@ import com.evexhaust.android.sensors.BleCscConnectionState
 @Composable
 internal fun ScooterBleAndRemoteCard(slice: ScooterConnectionSlice, actions: DashboardActions) {
     LocalCockpitRecompositionObserver.current?.invoke("ScooterBleAndRemoteCard")
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    V2SettingsSurface(DashboardTestTags.SCOOTER_CONNECTION_CARD) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = CockpitSpacing.controlTargetMin)
-                .testTag(DashboardTestTags.SCOOTER_PANEL_TOGGLE)
-                .semantics { stateDescription = if (expanded) "펼쳐짐" else "접힘" }
-                .clickable(role = Role.Button) { expanded = !expanded },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "스쿠터 연결 · 리모컨",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
-            )
-            Text(
-                if (expanded) "−" else "+",
-                style = MaterialTheme.typography.titleLarge.withKoreanPhraseWrap(),
-                color = LocalCockpitExtendedColors.current.accent,
-            )
-        }
-        if (expanded) {
-            val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag(DashboardTestTags.SCOOTER_CONNECTION_CARD),
+        verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
+    ) {
+        SettingsSection("킥보드 · BLE") {
             BleWheelSensor(slice, actions)
-            HorizontalDivider(thickness = CockpitSpacing.hairline, color = colors.outlineVariant)
+            if (!compactSettings()) HorizontalDivider(thickness = CockpitSpacing.hairline, color = MaterialTheme.colorScheme.outlineVariant)
             WheelCircumferenceSetting(slice.wheelCircumferenceMm, actions.onWheelCircumferenceMmChange)
-            HorizontalDivider(thickness = CockpitSpacing.hairline, color = colors.outlineVariant)
-            Text("핸들바 리모컨", style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap())
+        }
+        SettingsSection("핸들바 리모컨") {
+            if (!compactSettings()) Text(
+                "미디어 버튼으로 제어할 기능을 선택하세요.",
+                style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             SettingsChoiceRow(
                 choices = listOf(HandlebarRemoteMode.PRESET_SWITCH, HandlebarRemoteMode.MANUAL_SHIFT, HandlebarRemoteMode.OFF),
                 selected = slice.handlebarRemoteMode,
@@ -82,9 +69,9 @@ internal fun ScooterBleAndRemoteCard(slice: ScooterConnectionSlice, actions: Das
                 modifier = Modifier.testTag(DashboardTestTags.HANDLEBAR_REMOTE_SELECTOR),
             )
             Text(
-                "끄기를 선택하면 음악 앱이 즉시 미디어 버튼을 사용해요.",
+                "끄면 음악 앱에서 미디어 버튼을 사용해요.",
                 style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
-                color = colors.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -94,12 +81,12 @@ internal fun ScooterBleAndRemoteCard(slice: ScooterConnectionSlice, actions: Das
 private fun BleWheelSensor(slice: ScooterConnectionSlice, actions: DashboardActions) {
     val stopScan by rememberUpdatedState(actions.onStopBleScan)
     DisposableEffect(Unit) {
-        // Leaving Settings or folding this panel must not leave discovery running.
+        // Leaving the ride tab must not leave discovery running.
         onDispose { stopScan() }
     }
     SettingsSwitchRow(
         label = "BLE 휠 속도 센서",
-        caption = "GPS 주행 시 저장한 센서에 연결해요.",
+        caption = "GPS 주행 시 저장한 센서 연결",
         checked = slice.bleCscEnabled,
         tag = DashboardTestTags.BLE_CSC_SWITCH,
         onChange = actions.onBleCscEnabledChange,
@@ -109,64 +96,61 @@ private fun BleWheelSensor(slice: ScooterConnectionSlice, actions: DashboardActi
         val connected = state is BleCscConnectionState.Connected
         val available = slice.blePermissionGranted && !connected && state !is BleCscConnectionState.Connecting
         val colors = MaterialTheme.colorScheme
+        val warning = !slice.blePermissionGranted || state is BleCscConnectionState.Error ||
+            state == BleCscConnectionState.BluetoothDisabled || state == BleCscConnectionState.BluetoothUnavailable
         val statusColor = when {
-            !slice.blePermissionGranted || state is BleCscConnectionState.Error -> colors.tertiary
+            warning -> colors.tertiary
             connected || slice.isScanning -> LocalCockpitExtendedColors.current.accent
             else -> colors.onSurfaceVariant
         }
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                slice.statusLabel(),
-                modifier = Modifier.testTag(DashboardTestTags.BLE_CONNECTION_STATUS)
-                    .background(statusColor.copy(alpha = 0.14f), CockpitShapes.pill)
-                    .padding(horizontal = CockpitSpacing.md, vertical = CockpitSpacing.xs),
-                style = MaterialTheme.typography.labelMedium.withKoreanPhraseWrap(),
-                color = statusColor,
-            )
-            if (available) {
-                val scanning = slice.isScanning
-                OutlinedButton(
-                    onClick = if (scanning) actions.onStopBleScan else actions.onStartBleScan,
-                    modifier = Modifier.heightIn(min = CockpitSpacing.controlTargetMin)
-                        .testTag(if (scanning) DashboardTestTags.BLE_STOP_SCAN_BUTTON else DashboardTestTags.BLE_SCAN_BUTTON),
-                    shape = CockpitShapes.control,
-                ) {
-                    Text(
-                        if (scanning) "스캔 중지" else "센서 스캔",
-                        style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
-                        color = LocalCockpitExtendedColors.current.accent,
-                    )
-                }
-            }
-        }
-        if (!slice.blePermissionGranted) {
-            val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "근처 기기" else "위치"
-            Text(
-                if (slice.blePermissionDenied) "권한이 거부됐어요. 앱 설정에서 $permission 권한을 허용하세요."
-                else "센서를 찾으려면 $permission 권한이 필요해요.",
-                modifier = Modifier.testTag(DashboardTestTags.BLE_PERMISSION_BANNER),
-                style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
-                color = colors.onSurfaceVariant,
-            )
-            OutlinedButton(
-                onClick = actions.onRequestBlePermission,
-                modifier = Modifier.fillMaxWidth().heightIn(min = CockpitSpacing.controlTargetMin)
-                    .testTag(DashboardTestTags.BLE_PERMISSION_REQUEST_BUTTON),
-                shape = CockpitShapes.control,
+        Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (warning) Canvas(Modifier.size(CockpitSpacing.lg)) {
+                    val unit = size.minDimension / 16f
+                    drawCircle(statusColor, 7f * unit, style = Stroke(1.5f * unit))
+                    drawLine(
+                        statusColor, Offset(center.x, 4f * unit), Offset(center.x, 9f * unit),
+                        strokeWidth = 2f * unit, cap = StrokeCap.Round,
+                    )
+                    drawCircle(statusColor, unit, Offset(center.x, 12f * unit))
+                }
                 Text(
-                    "권한 요청",
+                    slice.statusLabel(),
+                    modifier = Modifier.testTag(DashboardTestTags.BLE_CONNECTION_STATUS),
                     style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
-                    color = LocalCockpitExtendedColors.current.accent,
+                    color = statusColor,
+                )
+            }
+            if (!slice.blePermissionGranted) {
+                val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "근처 기기" else "위치"
+                Text(
+                    "센서 연결에 $permission 권한이 필요해요.",
+                    modifier = Modifier.testTag(DashboardTestTags.BLE_PERMISSION_BANNER),
+                    style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+                    color = colors.onSurface,
                 )
             }
         }
-        if (available) {
+        if (!slice.blePermissionGranted) {
+            SettingsKey(
+                label = "권한 요청",
+                onClick = actions.onRequestBlePermission,
+                modifier = Modifier.fillMaxWidth().padding(top = CockpitSpacing.xs)
+                    .testTag(DashboardTestTags.BLE_PERMISSION_REQUEST_BUTTON),
+                primary = true,
+            )
+        } else if (available) {
+            val scanning = slice.isScanning
+            SettingsKey(
+                label = if (scanning) "스캔 중지" else "센서 스캔",
+                onClick = if (scanning) actions.onStopBleScan else actions.onStartBleScan,
+                modifier = Modifier.fillMaxWidth().padding(top = CockpitSpacing.xs)
+                    .testTag(if (scanning) DashboardTestTags.BLE_STOP_SCAN_BUTTON else DashboardTestTags.BLE_SCAN_BUTTON),
+                primary = !scanning,
+            )
             slice.bleScanCandidates.forEach { candidate ->
                 if (candidate.address != slice.bleCscDeviceAddress) key(candidate.address) {
                     Column(
@@ -192,8 +176,12 @@ private fun BleWheelSensor(slice: ScooterConnectionSlice, actions: DashboardActi
         }
     }
     slice.bleCscDeviceAddress?.let { address ->
-        AdaptiveActionPair { buttonModifier ->
-            Column(buttonModifier, verticalArrangement = Arrangement.Center) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(2f)) {
                 Text(
                     slice.bleCscDeviceName ?: "저장한 센서",
                     modifier = Modifier.testTag(DashboardTestTags.BLE_SAVED_DEVICE),
@@ -205,19 +193,17 @@ private fun BleWheelSensor(slice: ScooterConnectionSlice, actions: DashboardActi
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            OutlinedButton(
+            SettingsKey(
+                label = "연결 해제",
                 onClick = actions.onDisconnectBleDevice,
-                modifier = buttonModifier.heightIn(min = CockpitSpacing.controlTargetMin)
-                    .testTag(DashboardTestTags.BLE_DISCONNECT_BUTTON),
-                shape = CockpitShapes.control,
-            ) {
-                Text("연결 해제", style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap())
-            }
+                modifier = Modifier.weight(1f).testTag(DashboardTestTags.BLE_DISCONNECT_BUTTON),
+            )
         }
     }
 }
 
 private fun ScooterConnectionSlice.statusLabel(): String = when {
+    !blePermissionGranted && blePermissionDenied -> "권한 거부됨"
     !blePermissionGranted -> "권한 필요"
     else -> when (bleConnectionState) {
         is BleCscConnectionState.Connected -> "연결됨"
@@ -231,6 +217,14 @@ private fun ScooterConnectionSlice.statusLabel(): String = when {
     }
 }
 
+private fun WheelCircumferencePreset.wheelLabel(): String = when (this) {
+    WheelCircumferencePreset.SCOOTER_8_IN -> "8″"
+    WheelCircumferencePreset.SCOOTER_8_5_IN -> "8.5″"
+    WheelCircumferencePreset.SCOOTER_10_IN -> "10″"
+    WheelCircumferencePreset.SCOOTER_11_IN -> "11″"
+    WheelCircumferencePreset.BIKE_700C -> "자전거"
+}
+
 @Composable
 private fun WheelCircumferenceSetting(savedMm: Int, onApply: (Int) -> Unit) {
     val focus = LocalFocusManager.current
@@ -242,56 +236,60 @@ private fun WheelCircumferenceSetting(savedMm: Int, onApply: (Int) -> Unit) {
         draft = value.toString()
         onApply(value)
     }
-    Text("바퀴 둘레", style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap())
-    SettingsChoiceRow(
-        choices = WheelCircumferencePreset.entries,
-        selected = WheelCircumferencePreset.fromMmOrNull(savedMm),
-        label = {
-            when (it) {
-                WheelCircumferencePreset.SCOOTER_8_IN -> "8\""
-                WheelCircumferencePreset.SCOOTER_8_5_IN -> "8.5\""
-                WheelCircumferencePreset.SCOOTER_10_IN -> "10\""
-                WheelCircumferencePreset.SCOOTER_11_IN -> "11\""
-                WheelCircumferencePreset.BIKE_700C -> "자전거"
-            }
-        },
-        tag = DashboardTestTags::wheelPresetTag,
-        onSelect = { apply(it.circumferenceMm) },
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
+    val preset = WheelCircumferencePreset.fromMmOrNull(savedMm)
+    SettingsDisclosure(
+        label = "바퀴 둘레",
+        summary = if (preset != null) "${preset.wheelLabel()} · $savedMm mm" else "$savedMm mm",
+        modifier = Modifier.testTag(DashboardTestTags.SCOOTER_PANEL_TOGGLE),
     ) {
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { draft = it },
-            modifier = Modifier.weight(1f).testTag(DashboardTestTags.WHEEL_FIELD),
-            label = {
-                Text(
-                    "${range.first}~${range.last} mm",
-                    style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
-                )
-            },
-            singleLine = true,
-            isError = mm == null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = CockpitShapes.control,
-        )
-        TextButton(
-            onClick = { mm?.let(::apply) },
-            enabled = mm != null,
-            modifier = Modifier.heightIn(min = CockpitSpacing.controlTargetMin).testTag(DashboardTestTags.WHEEL_APPLY),
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
         ) {
-            Text("적용", style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap())
+            WheelCircumferencePreset.entries.chunked(3).forEach { row ->
+                SettingsChoiceRow(
+                    choices = row,
+                    selected = preset,
+                    label = WheelCircumferencePreset::wheelLabel,
+                    tag = DashboardTestTags::wheelPresetTag,
+                    onSelect = { apply(it.circumferenceMm) },
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.weight(2f).testTag(DashboardTestTags.WHEEL_FIELD),
+                    label = {
+                        Text(
+                            "${range.first}~${range.last} mm",
+                            style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+                        )
+                    },
+                    singleLine = true,
+                    isError = mm == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = CockpitShapes.control,
+                )
+                SettingsKey(
+                    label = "적용",
+                    onClick = { mm?.let(::apply) },
+                    enabled = mm != null,
+                    modifier = Modifier.weight(1f).testTag(DashboardTestTags.WHEEL_APPLY),
+                )
+            }
+            if (mm == null) {
+                Text(
+                    "${range.first}~${range.last} mm 사이의 정수를 입력하세요.",
+                    modifier = Modifier.testTag(DashboardTestTags.WHEEL_ERROR),
+                    style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
-    }
-    if (mm == null) {
-        Text(
-            "${range.first}~${range.last} mm 사이의 정수를 입력하세요.",
-            modifier = Modifier.testTag(DashboardTestTags.WHEEL_ERROR),
-            style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
-            color = MaterialTheme.colorScheme.error,
-        )
     }
 }

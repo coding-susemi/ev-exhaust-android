@@ -1,0 +1,222 @@
+package com.evexhaust.android.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+
+@Composable
+internal fun compactSettings(): Boolean =
+    LocalWindowInfo.current.containerSize.height < with(LocalDensity.current) { 760.dp.roundToPx() }
+
+@Composable
+internal fun SettingsKey(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean? = null,
+    primary: Boolean = false,
+    enabled: Boolean = true,
+    value: String = "",
+    role: Role = if (selected == null || value.isNotEmpty()) Role.Button else Role.RadioButton,
+    dense: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    val active = selected == true
+    Surface(
+        modifier = modifier.clip(CockpitShapes.control)
+            .semantics { if (selected != null) this.selected = selected }
+            .clickable(enabled = enabled, role = role, onClick = onClick),
+        shape = CockpitShapes.control,
+        color = when {
+            primary -> colors.primary
+            active -> colors.primaryContainer
+            else -> colors.surfaceContainerHigh
+        },
+        contentColor = when {
+            !enabled -> colors.onSurfaceVariant
+            primary -> colors.onPrimary
+            active -> colors.primary
+            else -> CockpitColors.TextPrimary
+        },
+        border = BorderStroke(1.dp, if (active || primary) colors.primary else MainInstruments.steel),
+    ) {
+        Row(
+            Modifier.heightIn(min = 48.dp).padding(horizontal = if (dense) 3.dp else 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (dense) 2.dp else 4.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (active && value.isEmpty()) {
+                SettingsCheck(Modifier.size(if (dense) 11.dp else 13.dp))
+            }
+            val type = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap().copy(lineHeight = 1.4.em)
+            val denseSize = (14f / LocalDensity.current.fontScale).coerceIn(10f, 14f).sp
+            Text(
+                label, modifier = if (dense) Modifier.weight(1f) else Modifier,
+                style = if (dense) type.copy(fontSize = denseSize) else type,
+                autoSize = if (dense) null else TextAutoSize.StepBased(9.sp, 15.sp), maxLines = 1,
+                textAlign = TextAlign.Center,
+            )
+            if (value.isNotEmpty()) {
+                Text(
+                    value, Modifier.weight(1f), color = MainInstruments.output, textAlign = TextAlign.End,
+                    style = MaterialTheme.typography.titleMedium.withTabularNumerals(),
+                    autoSize = TextAutoSize.StepBased(10.sp, 16.sp), maxLines = 1,
+                )
+                SettingsChevron(if (active) 180f else -90f)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCheck(modifier: Modifier) {
+    val ink = MaterialTheme.colorScheme.primary
+    Canvas(modifier) {
+        val bend = Offset(size.width * 0.38f, size.height * 0.8f)
+        drawLine(ink, Offset(0f, center.y), bend, 2.dp.toPx())
+        drawLine(ink, bend, Offset(size.width, size.height * 0.15f), 2.dp.toPx())
+    }
+}
+
+@Composable
+internal fun SettingsSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        thumbContent = if (checked) {
+            { SettingsCheck(Modifier.size(14.dp)) }
+        } else null,
+    )
+}
+
+@Composable
+private fun SettingsChevron(rotation: Float) {
+    Canvas(Modifier.size(14.dp)) {
+        rotate(rotation) {
+            val tip = center + Offset(0f, 2.dp.toPx())
+            for (side in listOf(-1, 1)) {
+                val end = tip + Offset(side * 4.dp.toPx(), -4.dp.toPx())
+                drawLine(CockpitColors.TextSecondary, tip, end, 2.dp.toPx(), StrokeCap.Round)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsHeading(
+    title: String,
+    modifier: Modifier = Modifier,
+    detail: String = "",
+    trailing: @Composable () -> Unit = {},
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier.fillMaxWidth().heightIn(min = if (compactSettings()) 32.dp else 40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.size(3.dp, 16.dp).background(MaterialTheme.colorScheme.primary))
+            Text(
+                title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
+                color = CockpitColors.TextPrimary,
+            )
+            if (detail.isNotEmpty()) {
+                Text(detail, style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(), color = MainInstruments.output)
+            }
+            trailing()
+        }
+        HorizontalDivider(color = LocalCockpitExtendedColors.current.hudReticle)
+    }
+}
+
+@Composable
+internal fun SettingsSection(
+    title: String,
+    modifier: Modifier = Modifier,
+    detail: String = "",
+    trailing: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier.fillMaxWidth(), shape = CockpitShapes.cutCard,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        val compact = compactSettings()
+        Column(
+            Modifier.padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
+        ) {
+            SettingsHeading(title, detail = detail, trailing = trailing)
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun SettingsDisclosure(
+    label: String,
+    summary: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .semantics { stateDescription = if (expanded) "펼쳐짐" else "접힘" }
+                .clickable(role = Role.Button) { expanded = !expanded },
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(), color = CockpitColors.TextPrimary)
+            Text(
+                summary, Modifier.weight(1f), textAlign = TextAlign.End,
+                color = CockpitColors.TextSecondary, style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap(),
+            )
+            SettingsChevron(if (expanded) 180f else 0f)
+        }
+        if (expanded) content()
+    }
+}

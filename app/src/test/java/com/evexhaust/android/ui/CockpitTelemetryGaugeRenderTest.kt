@@ -60,7 +60,7 @@ class CockpitTelemetryGaugeRenderTest {
             }
         }
 
-        for (label in listOf("THROTTLE", "AUDIO\nOUTPUT")) {
+        for (label in listOf("스로틀", "출력")) {
             val layouts = mutableListOf<TextLayoutResult>()
             composeRule.onNodeWithText(label, useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
