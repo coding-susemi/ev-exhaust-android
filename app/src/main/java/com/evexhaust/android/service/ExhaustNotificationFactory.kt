@@ -77,13 +77,13 @@ class ExhaustNotificationFactory(
 
     fun buildNotification(status: NotificationStatusSnapshot): Notification {
         val modeLabel = formatMode(status.mode)
-        val speedLabel = String.format(Locale.US, "%.1f km/h", status.speedKmh.coerceAtLeast(0f))
+        val speedValue = String.format(Locale.US, "%.1f", status.speedKmh.coerceAtLeast(0f))
         val presetLabel = formatPreset(status.preset)
         val routeLabel = formatRoute(status.routeVerificationState)
         val muteLabel = formatMuteStatus(status)
 
-        val title = "$modeLabel • $speedLabel"
-        val body = "$presetLabel • $routeLabel • $muteLabel"
+        val title = context.getString(R.string.notification_title_format, modeLabel, speedValue)
+        val body = context.getString(R.string.notification_body_format, presetLabel, routeLabel, muteLabel)
         val muteActionTitle = if (status.isUserMuted) {
             context.getString(R.string.notification_action_unmute)
         } else {
@@ -125,26 +125,43 @@ class ExhaustNotificationFactory(
     }
 
     private fun formatPreset(preset: ExhaustPreset): String = when (preset) {
-        ExhaustPreset.SF_EV_TURBINE -> "SF EV Turbine"
-        ExhaustPreset.SF_HYPER_ION -> "Hyper Ion Drive"
-        ExhaustPreset.SF_CYBER_PULSE -> "Cyber Pulse"
-        ExhaustPreset.SF_ORBITAL_WARP -> "Orbital Warp"
-        ExhaustPreset.SF_MECHA_SERVO -> "Mecha Servo Drive"
-        ExhaustPreset.SF_STEALTH_GLIDE -> "Stealth Glide"
-        ExhaustPreset.SF_HEAVY_GLIDER -> "Heavy Glider"
+        ExhaustPreset.SF_EV_TURBINE -> context.getString(R.string.notification_preset_sf_ev_turbine)
+        ExhaustPreset.SF_HYPER_ION -> context.getString(R.string.notification_preset_sf_hyper_ion)
+        ExhaustPreset.SF_CYBER_PULSE -> context.getString(R.string.notification_preset_sf_cyber_pulse)
+        ExhaustPreset.SF_ORBITAL_WARP -> context.getString(R.string.notification_preset_sf_orbital_warp)
+        ExhaustPreset.SF_MECHA_SERVO -> context.getString(R.string.notification_preset_sf_mecha_servo)
+        ExhaustPreset.SF_STEALTH_GLIDE -> context.getString(R.string.notification_preset_sf_stealth_glide)
+        ExhaustPreset.SF_HEAVY_GLIDER -> context.getString(R.string.notification_preset_sf_heavy_glider)
     }
 
     private fun formatRoute(state: RouteVerificationState): String = when (state) {
-        RouteVerificationState.PROBING_SILENT -> "Route probing"
-        RouteVerificationState.VERIFIED_EXTERNAL -> "External verified"
-        RouteVerificationState.BLOCKED_UNVERIFIED_OR_MISMATCH -> "Route blocked"
+        RouteVerificationState.PROBING_SILENT -> context.getString(R.string.notification_route_probing)
+        RouteVerificationState.VERIFIED_EXTERNAL -> context.getString(R.string.notification_route_verified_external)
+        RouteVerificationState.BLOCKED_UNVERIFIED_OR_MISMATCH -> context.getString(R.string.notification_route_blocked)
     }
 
     private fun formatMuteStatus(status: NotificationStatusSnapshot): String = when {
-        status.isSafetyMuted -> "Safety muted (${status.safetyMuteReason.name})"
-        status.isUserMuted -> "Muted"
-        status.isMasterOutputEnabled -> "Output active"
-        else -> "Standby"
+        status.isSafetyMuted -> {
+            val reasonLabel = formatSafetyMuteReason(status.safetyMuteReason)
+            if (reasonLabel != null) {
+                context.getString(R.string.notification_status_safety_muted, reasonLabel)
+            } else {
+                context.getString(R.string.notification_status_safety_muted_generic)
+            }
+        }
+        status.isUserMuted -> context.getString(R.string.notification_status_muted)
+        status.isMasterOutputEnabled -> context.getString(R.string.notification_status_output_active)
+        else -> context.getString(R.string.notification_status_standby)
+    }
+
+    private fun formatSafetyMuteReason(reason: SafetyMuteReason): String? = when (reason) {
+        SafetyMuteReason.NONE -> null
+        SafetyMuteReason.BT_DISCONNECTED ->
+            context.getString(R.string.notification_safety_reason_bt_disconnected)
+        SafetyMuteReason.UNVERIFIED_OR_MISMATCHED_ROUTE ->
+            context.getString(R.string.notification_safety_reason_unverified_route)
+        SafetyMuteReason.PHONE_CALL ->
+            context.getString(R.string.notification_safety_reason_phone_call)
     }
 
     companion object {

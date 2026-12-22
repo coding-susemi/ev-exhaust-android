@@ -8,4 +8,24 @@
     <string name="notification_action_mute">Mute</string>
     <string name="notification_action_unmute">Unmute</string>
     <string name="notification_action_stop">Stop</string>
+    <string name="notification_title_format">%1$s • %2$s km/h</string>
+    <string name="notification_body_format">%1$s • %2$s • %3$s</string>
+    <string name="notification_preset_sf_ev_turbine">SF EV Turbine</string>
+    <string name="notification_preset_sf_hyper_ion">Hyper Ion Drive</string>
+    <string name="notification_preset_sf_cyber_pulse">Cyber Pulse</string>
+    <string name="notification_preset_sf_orbital_warp">Orbital Warp</string>
+    <string name="notification_preset_sf_mecha_servo">Mecha Servo Drive</string>
+    <string name="notification_preset_sf_stealth_glide">Stealth Glide</string>
+    <string name="notification_preset_sf_heavy_glider">Heavy Glider</string>
+    <string name="notification_route_probing">Route probing</string>
+    <string name="notification_route_verified_external">External verified</string>
+    <string name="notification_route_blocked">Route blocked</string>
+    <string name="notification_status_safety_muted">Safety muted (%1$s)</string>
+    <string name="notification_status_safety_muted_generic">Safety muted</string>
+    <string name="notification_status_muted">Muted</string>
+    <string name="notification_status_output_active">Output active</string>
+    <string name="notification_status_standby">Standby</string>
+    <string name="notification_safety_reason_bt_disconnected">External speaker disconnected</string>
+    <string name="notification_safety_reason_unverified_route">Unverified route</string>
+    <string name="notification_safety_reason_phone_call">Phone call</string>
 </resources>

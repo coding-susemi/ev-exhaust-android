@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">EV배기음</string>
+    <string name="notification_channel_running_name">EV배기음 주행 상태</string>
+    <string name="notification_channel_running_description">EV배기음 사운드 재생 중 상태 표시 및 음소거·정지 제어</string>
+    <string name="notification_mode_gps">GPS 주행</string>
+    <string name="notification_mode_simulator">시뮬레이터</string>
+    <string name="notification_action_mute">음소거</string>
+    <string name="notification_action_unmute">음소거 해제</string>
+    <string name="notification_action_stop">정지</string>
+    <string name="notification_title_format">%1$s • %2$s km/h</string>
+    <string name="notification_body_format">%1$s • %2$s • %3$s</string>
+    <string name="notification_preset_sf_ev_turbine">SF EV 터빈</string>
+    <string name="notification_preset_sf_hyper_ion">하이퍼 이온 드라이브</string>
+    <string name="notification_preset_sf_cyber_pulse">사이버 펄스</string>
+    <string name="notification_preset_sf_orbital_warp">오비탈 워프</string>
+    <string name="notification_preset_sf_mecha_servo">메카 서보 드라이브</string>
+    <string name="notification_preset_sf_stealth_glide">스텔스 글라이드</string>
+    <string name="notification_preset_sf_heavy_glider">헤비 글라이더</string>
+    <string name="notification_route_probing">출력 경로 확인 중</string>
+    <string name="notification_route_verified_external">외부 출력 연결됨</string>
+    <string name="notification_route_blocked">출력 경로 차단됨</string>
+    <string name="notification_status_safety_muted">안전 음소거 (%1$s)</string>
+    <string name="notification_status_safety_muted_generic">안전 음소거</string>
+    <string name="notification_status_muted">음소거됨</string>
+    <string name="notification_status_output_active">출력 중</string>
+    <string name="notification_status_standby">대기 중</string>
+    <string name="notification_safety_reason_bt_disconnected">외부 스피커 연결 끊김</string>
+    <string name="notification_safety_reason_unverified_route">출력 경로 미확인</string>
+    <string name="notification_safety_reason_phone_call">통화 감지</string>
+</resources>

@@ -19,6 +19,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.evexhaust.android.R
 import com.evexhaust.android.audio.RouteVerificationState
 
 @Composable
@@ -282,7 +284,7 @@ private fun SamsungGuideSection(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "2. 앱 목록에서 'EV Exhaust'를 선택하고 오디오 기기를 외부 블루투스 스피커로 지정합니다.",
+                    text = "2. 앱 목록에서 '${stringResource(R.string.app_name)}' 앱을 선택하고 오디오 기기를 외부 블루투스 스피커로 지정합니다.",
                     style = MaterialTheme.typography.bodyLarge.withKoreanPhraseWrap(),
                     color = MaterialTheme.colorScheme.onSurface,
                 )

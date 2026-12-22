@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.SoundPeak
 import com.evexhaust.android.BuildConfig
+import com.evexhaust.android.R
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.log10
@@ -259,7 +261,7 @@ internal fun DrivingSafetyNoticeCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "EV Exhaust v${BuildConfig.VERSION_NAME} · 완전 오프라인",
+                text = "${stringResource(R.string.app_name)} v${BuildConfig.VERSION_NAME} · 완전 오프라인",
                 style = MaterialTheme.typography.labelSmall.withKoreanPhraseWrap(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
