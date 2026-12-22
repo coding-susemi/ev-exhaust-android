@@ -133,19 +133,41 @@ fun TelemetryHeroCard(
                 GaugeCallouts(diameter)
             }
             val plateLamp = if (simulator != null && !stacked) metrics.lampSize else HudTokens.lampSize
+            val chipMetrics = if (stacked) HudTokens.wideMetrics else metrics
+            val plateFontSize = rememberUnifiedHudFontSize(
+                peakSpeedKmh = slice.peakSpeedKmh,
+                includeLimit = true,
+                plateWidth = plateWidth,
+                plateHeight = plateHeight,
+                plateLamp = plateLamp,
+                chipMetrics = if (simulator != null && !stacked) chipMetrics else null,
+            )
+            val chipFontSize = if (simulator != null && stacked) {
+                rememberUnifiedHudFontSize(
+                    peakSpeedKmh = null,
+                    includeLimit = false,
+                    plateWidth = 0.dp,
+                    plateHeight = HudTokens.plateHeight,
+                    plateLamp = chipMetrics.lampSize,
+                    chipMetrics = chipMetrics,
+                )
+            } else {
+                plateFontSize
+            }
             val plate = Modifier.padding(start = gpsMargin, end = gpsMargin, bottom = plateBottom).size(plateWidth, plateHeight)
-            GaugePlate(slice.peakSpeedKmh, Modifier.align(Alignment.BottomStart).then(plate), plateLamp)
+            GaugePlate(slice.peakSpeedKmh, Modifier.align(Alignment.BottomStart).then(plate), plateLamp, plateFontSize)
             if (simulator != null) {
                 Box(Modifier.align(Alignment.BottomCenter)) {
                     SimulatorChips(
                         simulator.allowPhoneSpeakerPreview,
                         slice.motionState == MotionState.TAKEOFF_ANTICIPATION,
                         actions,
-                        if (stacked) HudTokens.wideMetrics else metrics,
+                        chipMetrics,
+                        chipFontSize,
                     )
                 }
             }
-            GaugePlate(null, Modifier.align(Alignment.BottomEnd).then(plate), plateLamp)
+            GaugePlate(null, Modifier.align(Alignment.BottomEnd).then(plate), plateLamp, plateFontSize)
         }
         controls()
     }

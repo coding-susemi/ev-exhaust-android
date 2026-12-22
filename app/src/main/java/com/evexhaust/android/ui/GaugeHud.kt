@@ -8,10 +8,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,13 +28,24 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.avas.core.telemetry.SoundPeak
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 private val PeakInk = Color(0xFFFFBD23)
 private val LimitInk = Color(0xFFF4F8FF)
@@ -58,24 +69,50 @@ internal data class HudRowMetrics(
     val phoneWidth: Dp,
     val phoneInset: Dp,
     val keySpacing: Dp,
+    val phoneSwitchGap: Dp,
     val switchWidth: Dp,
     val switchHeight: Dp,
     val lampSize: Dp,
 ) {
     val keyReserve: Dp = launchWidth + phoneWidth + gap * 3
+
+    fun launchTextWidthPx(density: Density): Int = with(density) {
+        (launchWidth.roundToPx() - keySpacing.roundToPx() * 2 - lampSize.roundToPx() - HudTokens.lampGap.roundToPx())
+            .coerceAtLeast(0)
+    }
+
+    fun phoneTextWidthPx(density: Density): Int = with(density) {
+        (phoneWidth.roundToPx() - phoneInset.roundToPx() * 2 - switchWidth.roundToPx() - phoneSwitchGap.roundToPx())
+            .coerceAtLeast(0)
+    }
 }
 
+internal data class HudTextSlot(
+    val text: String,
+    val maxWidthPx: Int,
+    val maxHeightPx: Int,
+    val tabularNumerals: Boolean = false,
+)
+
 internal object HudTokens {
+    const val launchLabel = "출발"
+    const val phoneLabel = "폰 출력"
+    val limitLabel = "${SoundPeak.CAP_KMH} 상한"
+    val launchAnnotated = AnnotatedString(launchLabel)
+    val phoneAnnotated = AnnotatedString(phoneLabel)
+    val limitAnnotated = AnnotatedString(limitLabel)
     val cut = CutCornerShape(CockpitSpacing.sm)
     val gap = CockpitSpacing.md
     val launchWidth = 60.dp
     val phoneWidth = 104.dp
     val keyReserve = launchWidth + phoneWidth + gap * 3
     val keySpacing = 5.dp
+    val phoneSwitchGap = CockpitSpacing.xs
     val traceGap = 5.dp
     val traceWidth = 1.25.dp
     val contactWidth = 2.5.dp
-    val phoneInset = 7.dp
+    val plateInset = CockpitSpacing.xs
+    val phoneInset = 5.dp
     val lampSize = CockpitSpacing.md
     val lampGap = 2.dp
     val switchWidth = 26.dp
@@ -83,8 +120,9 @@ internal object HudTokens {
     val compactGap = CockpitSpacing.sm
     val compactLaunchWidth = 56.dp
     val compactPhoneWidth = 96.dp
-    val compactPhoneInset = 5.dp
+    val compactPhoneInset = CockpitSpacing.xs
     val compactKeySpacing = CockpitSpacing.xs
+    val compactPhoneSwitchGap = 3.dp
     val compactSwitchWidth = 22.dp
     val compactSwitchHeight = 14.dp
     val compactLampSize = 10.dp
@@ -106,8 +144,9 @@ internal object HudTokens {
     val stackedBand = stackedMin + MainInstruments.blockGap
     val shortMin = stackedMin - MainInstruments.blockGap
     val shortWindow = 540.dp
-    val keySize = TextAutoSize.StepBased(8.sp, 14.sp)
-    val plateSize = TextAutoSize.StepBased(8.sp, 15.sp)
+    val minRowFontSize = 8.sp
+    val maxRowFontSize = 14.sp
+    const val rowFontStepSp = 0.25f
 
     val wideMetrics = HudRowMetrics(
         compact = false,
@@ -116,6 +155,7 @@ internal object HudTokens {
         phoneWidth = phoneWidth,
         phoneInset = phoneInset,
         keySpacing = keySpacing,
+        phoneSwitchGap = phoneSwitchGap,
         switchWidth = switchWidth,
         switchHeight = switchHeight,
         lampSize = lampSize,
@@ -128,6 +168,7 @@ internal object HudTokens {
         phoneWidth = compactPhoneWidth,
         phoneInset = compactPhoneInset,
         keySpacing = compactKeySpacing,
+        phoneSwitchGap = compactPhoneSwitchGap,
         switchWidth = compactSwitchWidth,
         switchHeight = compactSwitchHeight,
         lampSize = compactLampSize,
@@ -139,9 +180,118 @@ internal object HudTokens {
     fun stack(width: Dp) =
         width < compactMetrics.keyReserve + minCompactPlateWidth * 2
 
+    fun plateText(peak: Int?): String =
+        if (peak == null) limitLabel else "$peak 피크"
+
+    fun plateTextWidthPx(density: Density, plateWidth: Dp, lampSize: Dp): Int = with(density) {
+        (plateWidth.roundToPx() - plateInset.roundToPx() * 2 - lampSize.roundToPx() - lampGap.roundToPx())
+            .coerceAtLeast(0)
+    }
+
     @Composable
-    fun label() = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap()
-        .copy(fontWeight = FontWeight.Bold, letterSpacing = 0.sp, lineHeight = 1.35.em)
+    fun label(): TextStyle {
+        val base = MaterialTheme.typography.labelLarge
+        return remember(base) {
+            base.withKoreanPhraseWrap().copy(fontWeight = FontWeight.Bold, letterSpacing = 0.sp, lineHeight = 1.35.em)
+        }
+    }
+
+    @Composable
+    fun plateLabel(fontSize: TextUnit): TextStyle {
+        val base = label()
+        return remember(base, fontSize) {
+            base.withTabularNumerals().copy(fontSize = fontSize)
+        }
+    }
+
+    @Composable
+    fun chipLabel(fontSize: TextUnit): TextStyle {
+        val base = label()
+        return remember(base, fontSize) {
+            base.copy(fontSize = fontSize)
+        }
+    }
+}
+
+internal fun resolveUnifiedHudFontSize(
+    textMeasurer: TextMeasurer,
+    baseStyle: TextStyle,
+    slots: List<HudTextSlot>,
+): TextUnit {
+    if (slots.isEmpty()) return HudTokens.maxRowFontSize
+    if (slots.any { it.maxWidthPx <= 0 || it.maxHeightPx <= 0 }) return HudTokens.minRowFontSize
+    val tabularStyle = baseStyle.withTabularNumerals()
+    val stepCount = ((HudTokens.maxRowFontSize.value - HudTokens.minRowFontSize.value) / HudTokens.rowFontStepSp).roundToInt()
+    for (step in stepCount downTo 0) {
+        val candidate = (HudTokens.minRowFontSize.value + step * HudTokens.rowFontStepSp).sp
+        val fitsAll = slots.all { slot ->
+            val style = (if (slot.tabularNumerals) tabularStyle else baseStyle).copy(fontSize = candidate)
+            val result = textMeasurer.measure(
+                text = slot.text,
+                style = style,
+                overflow = TextOverflow.Clip,
+                softWrap = true,
+                maxLines = 1,
+                constraints = Constraints(maxWidth = slot.maxWidthPx, maxHeight = slot.maxHeightPx),
+            )
+            result.lineCount == 1 &&
+                !result.hasVisualOverflow &&
+                !result.didOverflowWidth &&
+                !result.didOverflowHeight &&
+                !result.isLineEllipsized(0) &&
+                result.getLineEnd(0, visibleEnd = true) == slot.text.length &&
+                ceil(result.getLineRight(0) - result.getLineLeft(0)) <= slot.maxWidthPx &&
+                result.size.width <= slot.maxWidthPx &&
+                result.size.height <= slot.maxHeightPx
+        }
+        if (fitsAll) return candidate
+    }
+    return HudTokens.minRowFontSize
+}
+
+@Composable
+internal fun rememberUnifiedHudFontSize(
+    peakSpeedKmh: Int?,
+    includeLimit: Boolean,
+    plateWidth: Dp,
+    plateHeight: Dp,
+    plateLamp: Dp,
+    chipMetrics: HudRowMetrics?,
+    onRecompute: (() -> Unit)? = null,
+): TextUnit {
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val baseStyle = HudTokens.label()
+    val includePlates = peakSpeedKmh != null || includeLimit
+    val plateWidthPx = if (includePlates) HudTokens.plateTextWidthPx(density, plateWidth, plateLamp) else 0
+    val plateHeightPx = with(density) { plateHeight.roundToPx() }
+    val includeChips = chipMetrics != null
+    val launchWidthPx = chipMetrics?.launchTextWidthPx(density) ?: 0
+    val phoneWidthPx = chipMetrics?.phoneTextWidthPx(density) ?: 0
+    val chipHeightPx = with(density) { HudTokens.plateHeight.roundToPx() }
+    return remember(
+        textMeasurer,
+        baseStyle,
+        peakSpeedKmh,
+        includeLimit,
+        plateWidthPx,
+        plateHeightPx,
+        includeChips,
+        launchWidthPx,
+        phoneWidthPx,
+        chipHeightPx,
+    ) {
+        onRecompute?.invoke()
+        val slots = buildList(4) {
+            if (peakSpeedKmh != null) add(HudTextSlot(HudTokens.plateText(peakSpeedKmh), plateWidthPx, plateHeightPx, tabularNumerals = true))
+            if (includeLimit) add(HudTextSlot(HudTokens.limitLabel, plateWidthPx, plateHeightPx, tabularNumerals = true))
+            if (includeChips) {
+                add(HudTextSlot(HudTokens.launchLabel, launchWidthPx, chipHeightPx))
+                add(HudTextSlot(HudTokens.phoneLabel, phoneWidthPx, chipHeightPx))
+            }
+        }
+        resolveUnifiedHudFontSize(textMeasurer, baseStyle, slots)
+    }
 }
 
 private fun chamferedPolygonPath(
@@ -508,10 +658,16 @@ internal fun GaugePlate(
     peak: Int?,
     modifier: Modifier,
     lampSize: Dp = HudTokens.lampSize,
+    fontSize: TextUnit = HudTokens.maxRowFontSize,
 ) {
     val ink = if (peak == null) LimitInk else PeakInk
     val accent = if (peak == null) LimitCyberAccent else PeakInk
-    val text = if (peak == null) "${SoundPeak.CAP_KMH} 상한" else "$peak 피크"
+    val annotatedText = if (peak == null) {
+        HudTokens.limitAnnotated
+    } else {
+        remember(peak) { AnnotatedString(HudTokens.plateText(peak)) }
+    }
+    val textStyle = HudTokens.plateLabel(fontSize)
     HudFace(
         ink = ink,
         modifier = modifier.testTag(if (peak == null) "hud_limit" else "hud_peak"),
@@ -519,16 +675,18 @@ internal fun GaugePlate(
         accent = accent,
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = CockpitSpacing.xs),
+            Modifier.fillMaxSize().padding(horizontal = HudTokens.plateInset),
             horizontalArrangement = Arrangement.spacedBy(HudTokens.lampGap, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HudLamp(ink, lampSize)
             Text(
-                text, color = ink, maxLines = 1, softWrap = false,
+                annotatedText,
+                color = ink,
+                maxLines = 1,
+                softWrap = true,
                 modifier = Modifier.weight(1f, fill = false),
-                style = HudTokens.label().withTabularNumerals(),
-                autoSize = HudTokens.plateSize,
+                style = textStyle,
             )
         }
     }

@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.evexhaust.android.ui.EvExhaustViewModel.Companion.MAX_SIMULATOR_KMH
 import kotlin.math.atan2
@@ -144,9 +145,10 @@ internal fun SimulatorChips(
     takingOff: Boolean,
     actions: DashboardActions,
     metrics: HudRowMetrics = HudTokens.wideMetrics,
+    fontSize: TextUnit = HudTokens.maxRowFontSize,
 ) {
     val colors = MaterialTheme.colorScheme
-    val label = HudTokens.label()
+    val label = HudTokens.chipLabel(fontSize)
     val indication = LocalIndication.current
     val launchSource = remember { MutableInteractionSource() }
     val phoneSource = remember { MutableInteractionSource() }
@@ -187,13 +189,12 @@ internal fun SimulatorChips(
                 ) {
                     HudLamp(launchLampInk, metrics.lampSize)
                     Text(
-                        "출발",
+                        HudTokens.launchAnnotated,
                         Modifier.weight(1f, fill = false),
                         style = label,
                         color = if (launchPressed) Color.White else colors.primary,
                         maxLines = 1,
-                        softWrap = false,
-                        autoSize = HudTokens.keySize,
+                        softWrap = true,
                     )
                 }
             }
@@ -214,9 +215,16 @@ internal fun SimulatorChips(
                 active = preview,
                 pressed = phonePressed,
             ) {
-                Row(Modifier.padding(horizontal = metrics.phoneInset), Arrangement.spacedBy(metrics.keySpacing), Alignment.CenterVertically) {
-                    Text("폰 출력", Modifier.weight(1f), style = label, color = CockpitColors.TextPrimary,
-                        textAlign = TextAlign.Center, maxLines = 1, softWrap = false, autoSize = HudTokens.keySize)
+                Row(Modifier.padding(horizontal = metrics.phoneInset), Arrangement.spacedBy(metrics.phoneSwitchGap), Alignment.CenterVertically) {
+                    Text(
+                        HudTokens.phoneAnnotated,
+                        Modifier.weight(1f),
+                        style = label,
+                        color = CockpitColors.TextPrimary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = true,
+                    )
                     HudNeonSwitch(
                         checked = preview,
                         accent = colors.primary,

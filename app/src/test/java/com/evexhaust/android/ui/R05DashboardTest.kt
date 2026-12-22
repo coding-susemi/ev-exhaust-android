@@ -180,10 +180,190 @@ class R05DashboardTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp-xhdpi")
+    fun unifiedHudRowFontSizeHandlesDegenerateSlots() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        var emptyResolved = 0f
+        var zeroWidthResolved = 0f
+        var negativeHeightResolved = 0f
+        var constrainedResolved = 0f
+        var wideResolved = 0f
+        composeRule.setContent {
+            EvExhaustTheme {
+                val textMeasurer = rememberTextMeasurer()
+                val style = HudTokens.label()
+                emptyResolved = resolveUnifiedHudFontSize(textMeasurer, style, emptyList()).value
+                zeroWidthResolved = resolveUnifiedHudFontSize(
+                    textMeasurer,
+                    style,
+                    listOf(HudTextSlot("60 피크", 0, 80, tabularNumerals = true)),
+                ).value
+                negativeHeightResolved = resolveUnifiedHudFontSize(
+                    textMeasurer,
+                    style,
+                    listOf(HudTextSlot("출발", 80, -4)),
+                ).value
+                constrainedResolved = resolveUnifiedHudFontSize(
+                    textMeasurer,
+                    style,
+                    listOf(
+                        HudTextSlot("60 피크", 112, 80, tabularNumerals = true),
+                        HudTextSlot("출발", 72, 80),
+                        HudTextSlot("폰 출력", 90, 80),
+                        HudTextSlot("80 상한", 112, 80, tabularNumerals = true),
+                    ),
+                ).value
+                wideResolved = resolveUnifiedHudFontSize(
+                    textMeasurer,
+                    style,
+                    listOf(
+                        HudTextSlot("60 피크", 240, 80, tabularNumerals = true),
+                        HudTextSlot("출발", 180, 80),
+                        HudTextSlot("폰 출력", 240, 80),
+                        HudTextSlot("80 상한", 240, 80, tabularNumerals = true),
+                    ),
+                ).value
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(HudTokens.maxRowFontSize.value, emptyResolved, 0.0f)
+        assertEquals(HudTokens.minRowFontSize.value, zeroWidthResolved, 0.0f)
+        assertEquals(HudTokens.minRowFontSize.value, negativeHeightResolved, 0.0f)
+        assertEquals(HudTokens.maxRowFontSize.value, wideResolved, 0.0f)
+        assertTrue(
+            "Constrained slot must shrink unified font size below max: $constrainedResolved",
+            constrainedResolved >= HudTokens.minRowFontSize.value && constrainedResolved < HudTokens.maxRowFontSize.value,
+        )
+        assertEquals(
+            "Unified font size must align to ${HudTokens.rowFontStepSp}sp steps",
+            0f,
+            (constrainedResolved - HudTokens.minRowFontSize.value) % HudTokens.rowFontStepSp,
+            0.001f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xhdpi")
+    fun unifiedHudRowFontSizeCachesTelemetryUpdatesAndRecomputesOnPeakChange() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        var telemetryTick by mutableStateOf(0)
+        var peak by mutableStateOf(SoundPeak.DEFAULT_KMH)
+        var recomputes = 0
+        var latestFontSize = 0f
+        var observedTick = -1
+        composeRule.setContent {
+            EvExhaustTheme {
+                observedTick = telemetryTick
+                latestFontSize = rememberUnifiedHudFontSize(
+                    peakSpeedKmh = peak,
+                    includeLimit = true,
+                    plateWidth = 76.dp,
+                    plateHeight = HudTokens.plateHeight,
+                    plateLamp = HudTokens.compactMetrics.lampSize,
+                    chipMetrics = HudTokens.compactMetrics,
+                    onRecompute = { recomputes++ },
+                ).value
+            }
+        }
+        composeRule.waitForIdle()
+        val fontSizeAt60 = latestFontSize
+        assertEquals("Initial measurement must run exactly once", 1, recomputes)
+        assertEquals(0, observedTick)
+
+        for (step in 1..5) {
+            telemetryTick = step
+            composeRule.waitForIdle()
+        }
+        assertEquals(5, observedTick)
+        assertEquals("Unrelated telemetry recompositions must not re-run HUD font measurement", 1, recomputes)
+        assertEquals(fontSizeAt60, latestFontSize, 0.0f)
+
+        peak = 100
+        composeRule.waitForIdle()
+        val fontSizeAt100 = latestFontSize
+        assertEquals("Changing peakSpeedKmh must trigger exactly one recomputation", 2, recomputes)
+        assertTrue(
+            "Wider 3-digit peak label must shrink unified row fontSize: at100=$fontSizeAt100 vs at60=$fontSizeAt60",
+            fontSizeAt100 < fontSizeAt60 && fontSizeAt100 >= HudTokens.minRowFontSize.value,
+        )
+
+        peak = SoundPeak.rangeKmh.first
+        composeRule.waitForIdle()
+        assertEquals("Switching peak again must recompute once", 3, recomputes)
+        assertEquals(fontSizeAt60, latestFontSize, 0.0f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xhdpi")
+    fun unifiedHudRowFontSizeAdaptsToDynamicPeakOnLiveDashboard() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        val harness = mountDashboard(matchedSimulationState(), 1.3f)
+        val initialSp = assertHudRowFontSizeParity(
+            listOf("60 피크", "출발", "폰 출력", "80 상한"),
+            "DynamicPeak-60 360x800@1.3x",
+        )
+
+        val peakMax = SoundPeak.rangeKmh.last
+        harness.state = harness.state.copy(
+            preferences = harness.state.preferences.copy(peakSpeedKmh = peakMax),
+        )
+        composeRule.waitForIdle()
+        assertHudRowFontSizeParity(
+            listOf("$peakMax 피크", "출발", "폰 출력", "80 상한"),
+            "DynamicPeak-$peakMax 360x800@1.3x",
+        )
+
+        harness.state = harness.state.copy(
+            preferences = harness.state.preferences.copy(peakSpeedKmh = 100),
+        )
+        composeRule.waitForIdle()
+        val widePeakSp = assertHudRowFontSizeParity(
+            listOf("100 피크", "출발", "폰 출력", "80 상한"),
+            "DynamicPeak-100 360x800@1.3x",
+        )
+        assertTrue(
+            "3-digit 100 피크 must shrink all 4 HUD texts together: $widePeakSp < $initialSp",
+            widePeakSp < initialSp,
+        )
+
+        val peakMin = SoundPeak.rangeKmh.first
+        harness.state = harness.state.copy(
+            preferences = harness.state.preferences.copy(peakSpeedKmh = peakMin),
+        )
+        composeRule.waitForIdle()
+        val restoredSp = assertHudRowFontSizeParity(
+            listOf("$peakMin 피크", "출발", "폰 출력", "80 상한"),
+            "DynamicPeak-$peakMin 360x800@1.3x",
+        )
+        assertEquals(initialSp, restoredSp, 0.0f)
+    }
+
+    @Test
+    @Config(qualifiers = "w280dp-h640dp-xhdpi")
+    fun unifiedHudRowFontSizeMatchesInNarrowStackedLayout() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        mountDashboard(matchedSimulationState(), 1.3f)
+        val peakBounds = composeRule.onNodeWithTag("hud_peak").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val launchBounds = composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "280dp viewport must stack plates above SIM chips: peak=$peakBounds vs launch=$launchBounds",
+            peakBounds.bottom <= launchBounds.top,
+        )
+        assertHudRowFontSizeParity(
+            listOf("60 피크", "80 상한"),
+            "StackedPlates 280x640@1.3x",
+        )
+        assertHudRowFontSizeParity(
+            listOf("출발", "폰 출력"),
+            "StackedChips 280x640@1.3x",
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w412dp-h915dp-xhdpi")
     fun cyberpunkFourHudStatesContrastAndAlignment() {
         RuntimeEnvironment.setFontScale(1f)
-        captureDirectory = File("build/r06-v4-cyberpunk-captures")
+        captureDirectory = File("build/r06-v4-row-font-parity-captures")
         val harness = mountDashboard(matchedSimulationState(), 1f)
         val primary = CockpitNightOledColorScheme.primary
 
@@ -378,6 +558,10 @@ class R05DashboardTest {
         val gpsDial = composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).fetchSemanticsNode().boundsInRoot
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
+        assertHudRowFontSizeParity(
+            listOf("60 피크", "80 상한"),
+            "GPS ${widthDp}x${heightDp}@${scale}x",
+        )
 
         harness.state = matchedSimulationState()
         composeRule.waitForIdle()
@@ -393,6 +577,51 @@ class R05DashboardTest {
         }
         val frame = composeRule.onNodeWithTag(CAPTURE_ROOT_TAG).captureToImage().asAndroidBitmap()
         assertSimHudInlineGeometry(widthDp, heightDp, scale, frame = frame)
+    }
+
+    private fun assertHudRowFontSizeParity(
+        titles: List<String>,
+        context: String,
+        report: StringBuilder? = null,
+    ): Float {
+        assertTrue("Expected at least 2 HUD labels for parity check: $titles", titles.size >= 2)
+        val sizes = titles.map { title ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText(title, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+            val layout = layouts.single()
+            assertEquals("$context $title must remain single line", 1, layout.lineCount)
+            assertFalse(
+                "$context $title must not overflow: size=${layout.size} mp=${layout.multiParagraph.width}x${layout.multiParagraph.height} " +
+                    "ovW=${layout.didOverflowWidth} ovH=${layout.didOverflowHeight} fontSize=${layout.layoutInput.style.fontSize} " +
+                    "constraints=${layout.layoutInput.constraints} lines=${layout.lineCount} end=${layout.getLineEnd(0, visibleEnd = true)}",
+                layout.hasVisualOverflow,
+            )
+            assertFalse("$context $title must not overflow height", layout.didOverflowHeight)
+            assertFalse("$context $title must not ellipsize", layout.isLineEllipsized(0))
+            assertEquals("$context $title must show all characters", title.length, layout.getLineEnd(0, visibleEnd = true))
+            val fontSize = layout.layoutInput.style.fontSize
+            assertTrue("$context $title fontSize must be in sp, got $fontSize", fontSize.isSp)
+            assertTrue(
+                "$context $title fontSize must stay within ${HudTokens.minRowFontSize}..${HudTokens.maxRowFontSize}, got $fontSize",
+                fontSize.value in HudTokens.minRowFontSize.value..HudTokens.maxRowFontSize.value,
+            )
+            title to fontSize.value
+        }
+        val expectedSp = sizes.first().second
+        for ((title, actualSp) in sizes.drop(1)) {
+            assertEquals(
+                "$context $title fontSize (${actualSp}sp) must equal ${sizes.first().first} (${expectedSp}sp) with 0.0sp tolerance",
+                expectedSp,
+                actualSp,
+                0.0f,
+            )
+        }
+        report?.appendLine(
+            "HUD-FONT-PARITY $context unified=${expectedSp}sp " +
+                sizes.joinToString(", ") { "${it.first}=${it.second}sp" },
+        )
+        return expectedSp
     }
 
     private fun assertSimHudInlineGeometry(
@@ -530,21 +759,24 @@ class R05DashboardTest {
             .getUnclippedBoundsInRoot()
         assertTrue("Plates $peak must clear throttle rail $rail", peak.top >= rail.bottom + 8.dp)
 
-        for (title in listOf("60 피크", "출발", "폰 출력", "80 상한", "중앙 터치 시 정지")) {
-            val layouts = mutableListOf<TextLayoutResult>()
-            composeRule.onNodeWithText(title, useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
-            val text = layouts.single()
-            assertEquals("$title must remain single line", 1, text.lineCount)
-            assertFalse("$title must not overflow", text.hasVisualOverflow)
-            assertFalse("$title must not ellipsize", text.isLineEllipsized(0))
-            assertEquals("$title must show all characters", title.length, text.getLineEnd(0, visibleEnd = true))
-        }
+        assertHudRowFontSizeParity(
+            listOf("60 피크", "출발", "폰 출력", "80 상한"),
+            "SIM ${widthDp}x${heightDp}@${scale}x",
+            report,
+        )
+        val stopHintLayouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText("중앙 터치 시 정지", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(stopHintLayouts)) }
+        val stopHintText = stopHintLayouts.single()
+        assertEquals("중앙 터치 시 정지 must remain single line", 1, stopHintText.lineCount)
+        assertFalse("중앙 터치 시 정지 must not overflow", stopHintText.hasVisualOverflow)
+        assertFalse("중앙 터치 시 정지 must not ellipsize", stopHintText.isLineEllipsized(0))
+        assertEquals("중앙 터치 시 정지 must show all characters", "중앙 터치 시 정지".length, stopHintText.getLineEnd(0, visibleEnd = true))
     }
 
     private fun checkLabelFit(width: Int, height: Int, scale: Float) {
         RuntimeEnvironment.setFontScale(scale)
-        captureDirectory = File("build/r06-v4-cyberpunk-captures")
+        captureDirectory = File("build/r06-v4-row-font-parity-captures")
         val suffix = if (scale == 1f) "$width" else "$width-${(scale * 100).roundToInt()}"
         val harness = mountDashboard(matchedGpsState(), scale)
         val rows = captureMainControlRowBoundsPx()
@@ -578,7 +810,7 @@ class R05DashboardTest {
                         overflow = input.overflow, softWrap = input.softWrap, maxLines = input.maxLines, density = input.density,
                     )
                 } else layout
-                val info = "$screen $label ${layout.size} scale=${input.density.fontScale} " +
+                val info = "$screen $label ${layout.size} fontSize=${input.style.fontSize} scale=${input.density.fontScale} " +
                     "lines=${layout.lineCount} overflow=${fitted.hasVisualOverflow}"
                 report.appendLine(info)
                 val single = cockpit || input.maxLines == 1 ||
@@ -594,6 +826,13 @@ class R05DashboardTest {
                 label
             }
             assertTrue("$screen missing text", labels.isNotEmpty())
+            if (screen == "Main-GPS") {
+                assertHudRowFontSizeParity(
+                    listOf("60 피크", "80 상한"),
+                    "GPS ${width}x${height}@${scale}x",
+                    report,
+                )
+            }
             if (screen == "Main-Stale") assertTrue("GPS 신호 끊김" in labels)
             if (screen == "Settings-Profile") assertTrue(labels.any { it.endsWith("헬멧·이어폰") })
             if (screen == "Main-ModeMenu") assertTrue(labels.containsAll(listOf("GPS", "SIM", "시뮬레이터")))
@@ -1333,18 +1572,11 @@ class R05DashboardTest {
         assertEquals(left.bottom, right.bottom)
         assertTrue(peak.getUnclippedBoundsInRoot().left >= left.left + 8.dp)
         assertTrue(limit.getUnclippedBoundsInRoot().right <= right.right - 4.dp)
-        for (node in listOf(peak, limit)) {
-            val layout = mutableListOf<TextLayoutResult>()
-            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layout)) }
-            val text = layout.single()
-            assertFalse(text.hasVisualOverflow)
-            assertEquals(text.layoutInput.text.length, text.getLineEnd(0, visibleEnd = true))
-            if (!simulator || widthDp >= 412) {
-                assertEquals(15f, text.layoutInput.style.fontSize.value, 0f)
-            } else {
-                assertTrue(text.layoutInput.style.fontSize.value >= 10f)
-            }
-        }
+        val expectedFontSize = assertHudRowFontSizeParity(
+            if (simulator) listOf("60 피크", "출발", "폰 출력", "80 상한") else listOf("60 피크", "80 상한"),
+            "${if (simulator) "SIM" else "GPS"} ${widthDp}dp",
+        )
+        assertTrue("Unified HUD fontSize must stay legible >= 10sp, got $expectedFontSize", expectedFontSize >= 10f)
         val rail = composeRule.onNodeWithTag("${DashboardTestTags.THROTTLE_VERTICAL_METER}_rail", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         assertTrue("Caption $left intrudes on throttle $rail", left.top >= rail.bottom + 8.dp)
@@ -1361,13 +1593,11 @@ class R05DashboardTest {
             assertTrue("Stop $hint vs plates $left and keys $launch", hint.bottom + 10.dp <= minOf(left.top, launch.top))
             assertTrue(abs(((left.top + left.bottom) / 2).value - ((launch.top + launch.bottom) / 2).value) <= 0.5f)
             assertTrue(left.right + minGap <= launch.left && phone.right + minGap <= right.left)
-            for (title in listOf("출발", "폰 출력", "중앙 터치 시 정지")) {
-                val text = mutableListOf<TextLayoutResult>()
-                composeRule.onNodeWithText(title, useUnmergedTree = true)
-                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(text)) }
-                assertFalse(title, text.single().hasVisualOverflow)
-                assertEquals(title.length, text.single().getLineEnd(0, visibleEnd = true))
-            }
+            val stopHint = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText("중앙 터치 시 정지", useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(stopHint)) }
+            assertFalse("중앙 터치 시 정지", stopHint.single().hasVisualOverflow)
+            assertEquals("중앙 터치 시 정지".length, stopHint.single().getLineEnd(0, visibleEnd = true))
         }
     }
 
