@@ -164,7 +164,8 @@ class R05DashboardTest {
         if (widthDp == 360) {
             assertEquals("Dial vertical center must stay fixed on 360dp GPS -> SIM", gpsDial.center.y, simDial.center.y, 0.5f)
         }
-        assertSimHudInlineGeometry(widthDp, heightDp, scale)
+        val frame = composeRule.onNodeWithTag(CAPTURE_ROOT_TAG).captureToImage().asAndroidBitmap()
+        assertSimHudInlineGeometry(widthDp, heightDp, scale, frame = frame)
     }
 
     private fun assertSimHudInlineGeometry(
@@ -172,16 +173,21 @@ class R05DashboardTest {
         heightDp: Int,
         scale: Float,
         report: StringBuilder? = null,
+        frame: Bitmap? = null,
     ) {
         val peakNode = composeRule.onNodeWithTag("hud_peak").assertIsDisplayed()
         val launchNode = composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertIsDisplayed()
         val phoneNode = composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertIsDisplayed()
         val limitNode = composeRule.onNodeWithTag("hud_limit").assertIsDisplayed()
+        val launchFaceNode = composeRule.onNodeWithTag("hud_launch_face", useUnmergedTree = true).assertIsDisplayed()
+        val phoneFaceNode = composeRule.onNodeWithTag("hud_phone_face", useUnmergedTree = true).assertIsDisplayed()
 
         val peak = peakNode.getUnclippedBoundsInRoot()
         val launch = launchNode.getUnclippedBoundsInRoot()
         val phone = phoneNode.getUnclippedBoundsInRoot()
         val limit = limitNode.getUnclippedBoundsInRoot()
+        val launchFace = launchFaceNode.getUnclippedBoundsInRoot()
+        val phoneFace = phoneFaceNode.getUnclippedBoundsInRoot()
 
         val peakCenterY = (peak.top + peak.bottom) / 2
         val launchCenterY = (launch.top + launch.bottom) / 2
@@ -194,10 +200,12 @@ class R05DashboardTest {
 
         report?.appendLine(
             "SIM-HUD ${widthDp}x${heightDp}@${scale}x " +
-                "peak=[${peak.left.value},${peak.right.value},cy=${peakCenterY.value},h=${peak.height.value}] " +
-                "launch=[${launch.left.value},${launch.right.value},cy=${launchCenterY.value},h=${launch.height.value}] " +
-                "phone=[${phone.left.value},${phone.right.value},cy=${phoneCenterY.value},h=${phone.height.value}] " +
-                "limit=[${limit.left.value},${limit.right.value},cy=${limitCenterY.value},h=${limit.height.value}] " +
+                "peak=[${peak.left.value}..${peak.right.value},top=${peak.top.value},bot=${peak.bottom.value},cy=${peakCenterY.value},h=${peak.height.value}] " +
+                "launchTouch=[${launch.left.value}..${launch.right.value},top=${launch.top.value},bot=${launch.bottom.value},cy=${launchCenterY.value},h=${launch.height.value}] " +
+                "launchFace=[${launchFace.left.value}..${launchFace.right.value},top=${launchFace.top.value},bot=${launchFace.bottom.value},h=${launchFace.height.value}] " +
+                "phoneTouch=[${phone.left.value}..${phone.right.value},top=${phone.top.value},bot=${phone.bottom.value},cy=${phoneCenterY.value},h=${phone.height.value}] " +
+                "phoneFace=[${phoneFace.left.value}..${phoneFace.right.value},top=${phoneFace.top.value},bot=${phoneFace.bottom.value},h=${phoneFace.height.value}] " +
+                "limit=[${limit.left.value}..${limit.right.value},top=${limit.top.value},bot=${limit.bottom.value},cy=${limitCenterY.value},h=${limit.height.value}] " +
                 "gaps=[${gapPeakLaunch.value},${gapLaunchPhone.value},${gapPhoneLimit.value}]",
         )
 
@@ -215,8 +223,65 @@ class R05DashboardTest {
         assertTrue("phone.right ($phone) + $expectedGap <= limit.left ($limit)", phone.right + expectedGap <= limit.left)
         assertTrue("button gap must be >= 8dp, got $gapLaunchPhone", gapLaunchPhone >= 8.dp)
 
+        assertEquals("launch touch target height must stay 48dp", CockpitSpacing.controlTargetMin, launch.height)
+        assertEquals("phone touch target height must stay 48dp", CockpitSpacing.controlTargetMin, phone.height)
         assertTrue("launch touch target >= 48x48dp, got $launch", launch.height >= 48.dp && launch.width >= 48.dp)
         assertTrue("phone touch target height >= 48dp, got $phone", phone.height >= 48.dp && phone.width >= 94.dp)
+
+        assertEquals("peak visual face height must be 40dp", HudTokens.plateHeight, peak.height)
+        assertEquals("launch visual face height must be 40dp", HudTokens.plateHeight, launchFace.height)
+        assertEquals("phone visual face height must be 40dp", HudTokens.plateHeight, phoneFace.height)
+        assertEquals("limit visual face height must be 40dp", HudTokens.plateHeight, limit.height)
+        assertEquals("launch face top must match peak top", peak.top, launchFace.top)
+        assertEquals("phone face top must match peak top", peak.top, phoneFace.top)
+        assertEquals("limit face top must match peak top", peak.top, limit.top)
+        assertEquals("launch face bottom must match peak bottom", peak.bottom, launchFace.bottom)
+        assertEquals("phone face bottom must match peak bottom", peak.bottom, phoneFace.bottom)
+        assertEquals("limit face bottom must match peak bottom", peak.bottom, limit.bottom)
+        assertEquals("launch face left must match touch container", launch.left, launchFace.left)
+        assertEquals("launch face right must match touch container", launch.right, launchFace.right)
+        assertEquals("phone face left must match touch container", phone.left, phoneFace.left)
+        assertEquals("phone face right must match touch container", phone.right, phoneFace.right)
+        assertEquals("launch face centered in 48dp touch container", 4.dp, launchFace.top - launch.top)
+        assertEquals("phone face centered in 48dp touch container", 4.dp, phoneFace.top - phone.top)
+
+        if (frame != null) {
+            val pxPerDp = frame.width.toFloat() / widthDp
+            val topPx = (peak.top.value * pxPerDp).roundToInt()
+            val bottomPx = (peak.bottom.value * pxPerDp).roundToInt() - 1
+            val touchTopPx = (launch.top.value * pxPerDp).roundToInt()
+            val touchBottomPx = (launch.bottom.value * pxPerDp).roundToInt() - 1
+            val steelEdge = 0xFF718B9A.toInt()
+            val faces = listOf(
+                "peak" to peak,
+                "launchFace" to launchFace,
+                "phoneFace" to phoneFace,
+                "limit" to limit,
+            )
+            for ((name, rect) in faces) {
+                val sampleX = ((rect.left.value + 12f) * pxPerDp).roundToInt()
+                assertEquals("$name top SteelEdge pixel must align at y=$topPx", steelEdge, frame.getPixel(sampleX, topPx))
+                assertEquals("$name bottom SteelEdge pixel must align at y=$bottomPx", steelEdge, frame.getPixel(sampleX, bottomPx))
+                if (name == "launchFace" || name == "phoneFace") {
+                    for (y in touchTopPx until topPx) {
+                        val px = frame.getPixel(sampleX, y)
+                        assertTrue(
+                            "$name top 4dp touch apron at y=$y must stay background, got #${Integer.toHexString(px)}",
+                            px != steelEdge && android.graphics.Color.red(px) < 40 &&
+                                android.graphics.Color.green(px) < 50 && android.graphics.Color.blue(px) < 60,
+                        )
+                    }
+                    for (y in (bottomPx + 1)..touchBottomPx) {
+                        val px = frame.getPixel(sampleX, y)
+                        assertTrue(
+                            "$name bottom 4dp touch apron at y=$y must stay background, got #${Integer.toHexString(px)}",
+                            px != steelEdge && android.graphics.Color.red(px) < 40 &&
+                                android.graphics.Color.green(px) < 50 && android.graphics.Color.blue(px) < 60,
+                        )
+                    }
+                }
+            }
+        }
 
         val chipsCenterX = (launch.left + phone.right) / 2
         assertTrue(
@@ -252,7 +317,7 @@ class R05DashboardTest {
 
     private fun checkLabelFit(width: Int, height: Int, scale: Float) {
         RuntimeEnvironment.setFontScale(scale)
-        captureDirectory = File("build/r06-v3-inline-captures")
+        captureDirectory = File("build/r06-v3-height-captures")
         val suffix = if (scale == 1f) "$width" else "$width-${(scale * 100).roundToInt()}"
         val harness = mountDashboard(matchedGpsState(), scale)
         val rows = captureMainControlRowBoundsPx()
@@ -307,7 +372,7 @@ class R05DashboardTest {
             if (screen == "Main-ModeMenu") assertTrue(labels.containsAll(listOf("GPS", "SIM", "시뮬레이터")))
             if (screen == "Main-Sim") {
                 assertTrue(labels.containsAll(listOf("폰 출력", "출발", "중앙 터치 시 정지")))
-                assertSimHudInlineGeometry(width, height, scale, report)
+                assertSimHudInlineGeometry(width, height, scale, report, frame)
             }
             if (screen == "Main-PresetMenu") assertTrue(labels.containsAll(ExhaustPreset.entries.map { it.toKoreanTitle() }))
             return frame

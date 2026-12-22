@@ -8,11 +8,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -147,6 +149,7 @@ internal fun SimulatorChips(
 ) {
     val colors = MaterialTheme.colorScheme
     val label = HudTokens.label()
+    val indication = LocalIndication.current
     val launchSource = remember { MutableInteractionSource() }
     val phoneSource = remember { MutableInteractionSource() }
     val launchPressed by launchSource.collectIsPressedAsState()
@@ -155,40 +158,48 @@ internal fun SimulatorChips(
     val routeInk = if (phonePressed) Color.White else if (preview) colors.primary else MainInstruments.steel
     var launchFocus by remember { mutableStateOf(false) }
     var phoneFocus by remember { mutableStateOf(false) }
-    fun key(focused: Boolean) = Modifier.height(CockpitSpacing.controlTargetMin)
-        .clip(HudTokens.cut).then(if (focused) Modifier.border(HudTokens.focusStroke, Color.White, HudTokens.cut) else Modifier)
+    fun face(source: MutableInteractionSource, focused: Boolean, tag: String) =
+        Modifier.fillMaxWidth().height(HudTokens.plateHeight).testTag(tag).clip(HudTokens.cut)
+            .then(if (focused) Modifier.border(HudTokens.focusStroke, Color.White, HudTokens.cut) else Modifier)
+            .indication(source, indication)
     Row(horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
-        HudFace(
-            launchInk,
-            key(launchFocus).width(metrics.launchWidth).testTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON)
+        Box(
+            Modifier.width(metrics.launchWidth).height(CockpitSpacing.controlTargetMin)
+                .testTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON)
                 .onFocusChanged { launchFocus = it.isFocused }
                 .semantics {
                     contentDescription = "출발 펀치"
                     stateDescription = if (takingOff) "출발 중" else "대기"
-                }.clickable(launchSource, LocalIndication.current, role = Role.Button, onClick = actions.onSimulatorTakeoffPulse),
+                }.clickable(launchSource, indication = null, role = Role.Button, onClick = actions.onSimulatorTakeoffPulse),
+            contentAlignment = Alignment.Center,
         ) {
-            Row(Modifier.padding(horizontal = metrics.keySpacing), verticalAlignment = Alignment.CenterVertically) {
-                HudLamp(launchInk, metrics.lampSize)
-                Text("출발", Modifier.weight(1f, fill = false), style = label, color = colors.primary, maxLines = 1, softWrap = false,
-                    autoSize = HudTokens.keySize)
+            HudFace(launchInk, face(launchSource, launchFocus, "hud_launch_face")) {
+                Row(Modifier.padding(horizontal = metrics.keySpacing), verticalAlignment = Alignment.CenterVertically) {
+                    HudLamp(launchInk, metrics.lampSize)
+                    Text("출발", Modifier.weight(1f, fill = false), style = label, color = colors.primary, maxLines = 1, softWrap = false,
+                        autoSize = HudTokens.keySize)
+                }
             }
         }
-        HudFace(
-            routeInk,
-            key(phoneFocus).width(metrics.phoneWidth).testTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH)
+        Box(
+            Modifier.width(metrics.phoneWidth).height(CockpitSpacing.controlTargetMin)
+                .testTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH)
                 .onFocusChanged { phoneFocus = it.isFocused }
                 .semantics { contentDescription = "폰 스피커로 실내 미리듣기" }
-                .toggleable(preview, phoneSource, LocalIndication.current, role = Role.Switch, onValueChange = actions.onTogglePhoneSpeakerPreview),
+                .toggleable(preview, phoneSource, indication = null, role = Role.Switch, onValueChange = actions.onTogglePhoneSpeakerPreview),
+            contentAlignment = Alignment.Center,
         ) {
-            Row(Modifier.padding(horizontal = metrics.phoneInset), Arrangement.spacedBy(metrics.keySpacing), Alignment.CenterVertically) {
-                Text("폰 출력", Modifier.weight(1f), style = label, color = CockpitColors.TextPrimary,
-                    textAlign = TextAlign.Center, maxLines = 1, softWrap = false, autoSize = HudTokens.keySize)
-                Box(
-                    Modifier.size(metrics.switchWidth, metrics.switchHeight).background(CockpitColors.Background, CockpitShapes.control)
-                        .border(CockpitSpacing.hairline, routeInk, CockpitShapes.control).padding(horizontal = HudTokens.lampGap),
-                    contentAlignment = if (preview) Alignment.CenterEnd else Alignment.CenterStart,
-                ) {
-                    HudLamp(routeInk, metrics.lampSize)
+            HudFace(routeInk, face(phoneSource, phoneFocus, "hud_phone_face")) {
+                Row(Modifier.padding(horizontal = metrics.phoneInset), Arrangement.spacedBy(metrics.keySpacing), Alignment.CenterVertically) {
+                    Text("폰 출력", Modifier.weight(1f), style = label, color = CockpitColors.TextPrimary,
+                        textAlign = TextAlign.Center, maxLines = 1, softWrap = false, autoSize = HudTokens.keySize)
+                    Box(
+                        Modifier.size(metrics.switchWidth, metrics.switchHeight).background(CockpitColors.Background, CockpitShapes.control)
+                            .border(CockpitSpacing.hairline, routeInk, CockpitShapes.control).padding(horizontal = HudTokens.lampGap),
+                        contentAlignment = if (preview) Alignment.CenterEnd else Alignment.CenterStart,
+                    ) {
+                        HudLamp(routeInk, metrics.lampSize)
+                    }
                 }
             }
         }
