@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.evexhaust.android.service.ServiceLifecycleState
 import com.evexhaust.android.session.RideMode
@@ -60,7 +61,12 @@ internal fun MainCockpit(
         }
         // Keep the instrument and all four driving rows accessible with stacked diagnostics.
         val simulator = state.selectedMode == RideMode.SIMULATOR
-        val minHero = MainInstruments.minDial + MainInstruments.chipBand +
+        val band = when {
+            !HudTokens.stack(maxWidth, LocalDensity.current.fontScale) -> MainInstruments.chipBand
+            maxHeight < HudTokens.shortWindow -> HudTokens.shortMin
+            else -> HudTokens.stackedMin
+        }
+        val minHero = MainInstruments.minDial + band +
             (keyHeight + headingHeight) * 4 + gap * 3 + MainInstruments.blockGap
         val minAlert = 64.dp
         val statusHeight = if (full) MainInstruments.fullStatus else MainInstruments.compactStatus

@@ -12,10 +12,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsEnabled
@@ -29,19 +34,25 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import com.avas.core.fusion.MotionStateEngine
+import com.avas.core.fusion.SimulatorSpeedSource
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HandlebarRemoteMode
 import com.avas.core.telemetry.HighSpeedTaperMode
@@ -569,7 +580,15 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.MOTION_STATE_PILL).assertTextContains("시뮬 중")
         checkMeterCaptions(expectedWidthDp, simulator = true)
         assertEquals(dial.width, composeRule.onNodeWithTag(SIMULATOR_SPEED_RING).fetchSemanticsNode().boundsInRoot.width, 0f)
-        capturePng("Main-Sim-$suffix.png", expectedWidthDp, expectedHeightDp)
+        val simFrame = capturePng("Main-Sim-$suffix.png", expectedWidthDp, expectedHeightDp)
+        if (expectedWidthDp == 412) {
+            for (x in 578..601) {
+                assertEquals("Continuous white cap tick at x=$x", 0xFFF4F8FF.toInt(), simFrame.getPixel(x, x + 117))
+            }
+        } else if (expectedHeightDp == 800) {
+            val center = composeRule.onNodeWithTag(SIMULATOR_SPEED_RING).fetchSemanticsNode().boundsInRoot.center
+            assertEquals(0xFFFFBD23.toInt(), simFrame.getPixel(center.x.roundToInt(), center.y.roundToInt() + 274))
+        }
         composeRule.onNodeWithTag(SIMULATOR_SPEED_RING)
             .performSemanticsAction(SemanticsActions.RequestFocus)
             .assertIsFocused()
@@ -638,21 +657,146 @@ class R05DashboardTest {
         capturePng("Sim-Standby-$suffix.png", expectedWidthDp, expectedHeightDp)
     }
 
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi")
+    fun hudTracksTheConfiguredPeakAndShowsTakeoffAndPhoneState() {
+        val harness = mountDashboard(matchedSimulationState(), fontScale = 1.3f)
+        val dial = composeRule.onNodeWithTag(SIMULATOR_SPEED_RING).fetchSemanticsNode().boundsInRoot
+        val launch = composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON)
+        val phone = composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH)
+        val rows = captureMainControlRowBoundsPx()
+        composeRule.runOnIdle { assertTrue(harness.inputMode.requestInputMode(InputMode.Keyboard)) }
+        launch.performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+        launch.performKeyInput { keyDown(Key.Enter) }
+        capturePng("Launch-Pressed.png", 360, 800)
+        launch.performKeyInput { keyUp(Key.Enter) }
+        assertEquals(1, harness.takeoffPulses)
+        launch.performKeyInput { pressKey(Key.Tab) }
+        phone.assertIsFocused().performKeyInput { keyDown(Key.Enter) }
+        capturePng("Phone-Pressed.png", 360, 800)
+        phone.performKeyInput { keyUp(Key.Enter) }.assertIsOff()
+        val state = harness.state
+        val motion = MotionStateEngine()
+        motion.update(harness.speedSource.tick(0L))
+        harness.state = state.copy(
+            preferences = state.preferences.copy(peakSpeedKmh = 40),
+            telemetry = state.telemetry.copy(
+                motionTelemetry = motion.update(harness.speedSource.tick(200_000_000L)),
+            ),
+            routingState = verifiedExternalRoutingState(),
+        )
+        composeRule.onNodeWithText("40 피크").assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.ROUTE_STATUS_CHIP).assertTextContains("외부 스피커 확인됨")
+        phone.assertIsOff().assertIsFocused()
+        composeRule.onNodeWithTag(DashboardTestTags.MOTION_STATE_PILL).assertTextContains("출발 보정")
+        assertEquals("출발 중", launch.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        capturePng("Phone-Focus.png", 360, 800)
+        launch.performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+        val bitmap = capturePng("Sim-Takeoff-360-tall.png", 360, 800)
+        val pixel = bitmap.getPixel(dial.center.x.roundToInt(), (dial.center.y - dial.width * 0.917f / 2).roundToInt())
+        assertEquals("40 km/h must light the top contact", 0xFFFFBD23.toInt(), pixel)
+        File(CAPTURE_OUTPUT_DIR, "hud-semantics.txt").writeText(composeRule.onNodeWithTag(CAPTURE_ROOT_TAG).printToString())
+        for (ms in listOf(400, 600, 800, 1000)) {
+            val telemetry = harness.state.telemetry.copy(motionTelemetry = motion.update(harness.speedSource.tick(ms * 1_000_000L)))
+            harness.state = harness.state.copy(telemetry = telemetry)
+        }
+        assertEquals("대기", launch.assertIsFocused().fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        capturePng("Launch-Reset.png", 360, 800)
+        assertEquals(rows, captureMainControlRowBoundsPx())
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).performClick()
+        phone.assertIsOff()
+        phone.performClick().assertIsOn()
+        composeRule.onNodeWithTag(DashboardTestTags.ROUTE_STATUS_CHIP).assertTextContains("실내 미리듣기(폰 스피커)")
+        assertEquals(listOf(false, true), harness.phonePreviewToggles)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-xhdpi")
+    fun hudKeepsRowsFixedAcrossInterruptedIgnitionAndStaleTelemetry() {
+        composeRule.mainClock.autoAdvance = false
+        val gps = matchedGpsState()
+        val harness = mountDashboard(gps, 1.3f)
+        composeRule.mainClock.advanceTimeByFrame()
+        val rows = captureMainControlRowBoundsPx()
+        fun frame(name: String, millis: Long): Bitmap {
+            composeRule.mainClock.advanceTimeBy(millis, ignoreFrameDuration = true)
+            assertEquals(rows, captureMainControlRowBoundsPx())
+            return capturePng("$name.png", 360, 800)
+        }
+        fun awaitText(tag: String, text: String) {
+            composeRule.mainClock.advanceTimeUntil(timeoutMillis = 256) {
+                composeRule.onAllNodes(hasTestTag(tag) and hasText(text)).fetchSemanticsNodes().size == 1
+            }
+        }
+        for (reduced in listOf(false, true)) {
+            val mode = if (reduced) "Reduced" else "Normal"
+            composeRule.runOnUiThread {
+                harness.reducedMotion = reduced
+                harness.state = gps
+            }
+            awaitText(DashboardTestTags.MOTION_STATE_PILL, "주행 중")
+            frame("$mode-Gps", 32)
+            val ignition = composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
+            ignition.performClick()
+            awaitText(DashboardTestTags.START_STOP_BUTTON, "시동 ON")
+            frame("$mode-Off", 480)
+            ignition.performClick()
+            awaitText(DashboardTestTags.START_STOP_BUTTON, "터치 시 정지")
+            frame("$mode-Startup", 100)
+            composeRule.runOnUiThread { harness.actions.onSelectMode(RideMode.SIMULATOR) }
+            frame("$mode-Interrupt", 16)
+            composeRule.mainClock.advanceTimeUntil(timeoutMillis = 256) {
+                composeRule.onAllNodes(hasTestTag(SIMULATOR_SPEED_RING))
+                    .fetchSemanticsNodes().size == 1
+            }
+            val ring = composeRule.onNodeWithTag(SIMULATOR_SPEED_RING)
+            fun target(kmh: Int, name: String, ms: Long, x: Int, y: Int) {
+                ring.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(kmh.toFloat())) }
+                composeRule.mainClock.advanceTimeUntil(timeoutMillis = 256) {
+                    ring.fetchSemanticsNode().config[SemanticsProperties.StateDescription] == "$kmh km/h"
+                }
+                val rendered = frame("$mode-$name", ms)
+                assertEquals("$mode $kmh km/h target dot", android.graphics.Color.WHITE, rendered.getPixel(x, y))
+            }
+            target(24, "Target", 96, 207, 345)
+            target(68, "Settled", 640, 548, 471)
+            assertEquals(68f, harness.state.telemetry.simulatorTargetKmh, 0f)
+            composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertIsOff()
+        }
+        val stale = gps.telemetry.motionTelemetry.copy(isStale = true, motionState = MotionState.STALE_FALLBACK)
+        composeRule.runOnUiThread { harness.state = gps.copy(telemetry = gps.telemetry.copy(motionTelemetry = stale)) }
+        awaitText(DashboardTestTags.MOTION_STATE_PILL, "GPS 신호 끊김")
+        frame("Gps-Stale", 32)
+        composeRule.onNodeWithTag(DashboardTestTags.MOTION_STATE_PILL).assertTextContains("GPS 신호 끊김")
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertDoesNotExist()
+        composeRule.mainClock.autoAdvance = true
+    }
+
     private fun checkMeterCaptions(widthDp: Int, simulator: Boolean) {
         val peak = composeRule.onNodeWithText("60 피크").assertIsDisplayed()
         val limit = composeRule.onNodeWithText("80 상한").assertIsDisplayed()
-        val left = peak.getUnclippedBoundsInRoot()
-        val right = limit.getUnclippedBoundsInRoot()
-        val inset = if (widthDp == 412) 24.dp else 16.dp
-        assertEquals(inset, left.left)
-        assertEquals(widthDp.dp - inset, right.right)
+        val left = composeRule.onNodeWithTag("hud_peak").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val right = composeRule.onNodeWithTag("hud_limit").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val margin = if (!simulator && widthDp == 412) 17.dp else 16.dp
+        assertEquals(margin, left.left)
+        assertEquals(widthDp.dp - margin, right.right)
+        if (!simulator) {
+            assertEquals(if (widthDp == 412) 96.dp else 90.dp, left.width)
+            assertEquals(left.width, right.width)
+            assertEquals(40.dp, left.height)
+        }
+        assertEquals(left.top, right.top)
+        assertEquals(left.bottom, right.bottom)
+        assertTrue(peak.getUnclippedBoundsInRoot().left >= left.left + 8.dp)
+        assertTrue(limit.getUnclippedBoundsInRoot().right <= right.right - 4.dp)
         for (node in listOf(peak, limit)) {
             val layout = mutableListOf<TextLayoutResult>()
             node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layout)) }
             val text = layout.single()
             assertFalse(text.hasVisualOverflow)
             assertEquals(text.layoutInput.text.length, text.getLineEnd(0, visibleEnd = true))
-            assertTrue(text.layoutInput.style.fontSize.value >= 13f)
+            assertEquals(15f, text.layoutInput.style.fontSize.value, 0f)
         }
         val rail = composeRule.onNodeWithTag("${DashboardTestTags.THROTTLE_VERTICAL_METER}_rail", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
@@ -660,9 +804,17 @@ class R05DashboardTest {
         if (simulator) {
             val launch = composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).getUnclippedBoundsInRoot()
             val phone = composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).getUnclippedBoundsInRoot()
-            assertTrue(launch.height >= 48.dp && launch.width >= 48.dp && phone.height >= 48.dp && phone.width >= 48.dp)
-            assertTrue(left.right + 8.dp <= launch.left && launch.right + 8.dp <= phone.left && phone.right + 8.dp <= right.left)
-            for (title in listOf("출발", "폰 출력")) {
+            assertTrue(launch.height >= 48.dp && launch.width >= 60.dp && phone.height >= 48.dp && phone.width >= 104.dp)
+            assertTrue(launch.right + 12.dp <= phone.left)
+            val hint = composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STOP_HINT_PILL, useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertTrue("Stop $hint vs plates $left and keys $launch", hint.bottom + 10.dp <= minOf(left.top, launch.top))
+            if (widthDp == 360) {
+                assertTrue(left.bottom + 12.dp <= launch.top && right.bottom + 12.dp <= phone.top)
+            } else {
+                assertTrue(left.right + 12.dp <= launch.left && phone.right + 12.dp <= right.left)
+            }
+            for (title in listOf("출발", "폰 출력", "중앙 터치 시 정지")) {
                 val text = mutableListOf<TextLayoutResult>()
                 composeRule.onNodeWithText(title, useUnmergedTree = true)
                     .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(text)) }
@@ -732,9 +884,10 @@ class R05DashboardTest {
         val harness = DashboardTestHarness(initialState)
         composeRule.setContent {
             val baseDensity = LocalDensity.current
+            harness.inputMode = LocalInputModeManager.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
-                LocalCockpitReducedMotionOverride provides true,
+                LocalCockpitReducedMotionOverride provides harness.reducedMotion,
             ) {
                 EvExhaustTheme(accentPreset = harness.state.activeAccentPreset) {
                     Box(
@@ -993,10 +1146,13 @@ class R05DashboardTest {
     )
 
     private inner class DashboardTestHarness(initialState: RiderDashboardUiState) {
+        lateinit var inputMode: InputModeManager
+        var reducedMotion by mutableStateOf(true)
         var state by mutableStateOf(initialState)
         var ignitionToggles = 0
         var muteToggles = 0
         var takeoffPulses = 0
+        val speedSource = SimulatorSpeedSource { 0L }
         var blePermissionRequests = 0
         val selectedModes = mutableListOf<RideMode>()
         val selectedPresets = mutableListOf<ExhaustPreset>()
@@ -1064,7 +1220,10 @@ class R05DashboardTest {
                     telemetry = state.telemetry.copy(simulatorTargetKmh = speed),
                 )
             },
-            onSimulatorTakeoffPulse = { takeoffPulses++ },
+            onSimulatorTakeoffPulse = {
+                takeoffPulses++
+                speedSource.triggerTakeoffPulse()
+            },
             onSimulatorTunnelToggle = { stale ->
                 tunnelToggles += stale
                 state = state.copy(
@@ -1109,7 +1268,7 @@ class R05DashboardTest {
 
     private companion object {
         private const val CAPTURE_ROOT_TAG = "r05_capture_root"
-        private const val CAPTURE_OUTPUT_DIR = "build/r06-v2-impl-captures"
+        private const val CAPTURE_OUTPUT_DIR = "build/r06-v3-impl-captures"
         private const val PRESET_SELECTOR = "preset_selector"
         private const val PRESET_MENU = "preset_menu"
         private const val MODE_SELECTOR = "mode_selector"
