@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +42,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -52,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.evexhaust.android.R
+import kotlin.math.max
+import kotlin.math.min
 
 internal const val OMO_WEBSITE_URL = "https://omo.dev"
 internal const val OMO_CREDIT_SECTION_LABEL = "앱 정보 · 제작 크레딧"
@@ -59,10 +65,49 @@ internal const val OMO_INTRO_WATERMARK_TEXT = "BUILT WITH OmO"
 internal const val OMO_CREDIT_TITLE = "Built with OmO"
 internal const val OMO_CREDIT_SUBTITLE = "omo.dev · coding-susemi 독립 제작"
 
+internal val OmoEmblemShape = CutCornerShape(topEnd = 6.dp, bottomStart = 6.dp, topStart = 1.dp, bottomEnd = 1.dp)
+internal val OmoArrowBadgeShape = CutCornerShape(topEnd = 5.dp, bottomStart = 5.dp, topStart = 1.dp, bottomEnd = 1.dp)
+
 private val IntroOmoMarkTint = Color(0xFFD2FF78)
 private val IntroOmoMetallicText = Color(0xFFA2B3BE)
 private val OmoEmblemObsidianTop = Color(0xFF0A1116)
 private val OmoEmblemObsidianBottom = Color(0xFF060B10)
+private const val LightCardGradientTintAlpha = 0.13f
+
+private fun wcagContrastRatio(a: Color, b: Color): Float {
+    val l1 = a.luminance()
+    val l2 = b.luminance()
+    return (max(l1, l2) + 0.05f) / (min(l1, l2) + 0.05f)
+}
+
+internal fun resolveOmoForegroundAccent(accent: Color, surface: Color): Color {
+    if (surface.luminance() < 0.5f) return accent
+    val gradientEnd = accent.copy(alpha = LightCardGradientTintAlpha).compositeOver(surface)
+    var candidate = if (accent.green > 0.85f && accent.red > 0.55f && accent.blue < 0.35f) {
+        Color(
+            red = (accent.red * 0.14f).coerceIn(0f, 1f),
+            green = (accent.green * 0.46f).coerceIn(0f, 1f),
+            blue = (accent.blue * 0.92f).coerceIn(0f, 1f),
+            alpha = 1f,
+        )
+    } else {
+        accent.copy(alpha = 1f)
+    }
+    var step = 0
+    while (
+        (wcagContrastRatio(candidate, surface) < 4.8f || wcagContrastRatio(candidate, gradientEnd) < 4.8f) &&
+        step < 24
+    ) {
+        candidate = Color(
+            red = candidate.red * 0.88f,
+            green = candidate.green * 0.88f,
+            blue = candidate.blue * 0.88f,
+            alpha = 1f,
+        )
+        step++
+    }
+    return candidate
+}
 
 internal fun createOmoWebsiteIntent(url: String = OMO_WEBSITE_URL): Intent =
     Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
@@ -173,19 +218,53 @@ internal fun OmoCreditSettingsCard(
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val extended = LocalCockpitExtendedColors.current
-    val largeFont = LocalDensity.current.fontScale > 1.1f
-    val cardGradient = Brush.linearGradient(
-        colors = listOf(
-            colors.surface,
-            extended.accentContainer.copy(alpha = 0.30f).compositeOver(colors.surface),
-        ),
-    )
+    val fontScale = LocalDensity.current.fontScale
+    val isLightSurface = colors.surface.luminance() >= 0.5f
+    val signatureAccent = remember(extended.accent, colors.surface) {
+        resolveOmoForegroundAccent(extended.accent, colors.surface)
+    }
+    val cardGradient = if (isLightSurface) {
+        Brush.linearGradient(
+            colors = listOf(
+                colors.surface,
+                extended.accent.copy(alpha = LightCardGradientTintAlpha).compositeOver(colors.surface),
+            ),
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                colors.surface,
+                extended.accentContainer.copy(alpha = 0.36f).compositeOver(colors.surface),
+            ),
+        )
+    }
     val emblemGradient = Brush.verticalGradient(
         colors = listOf(
-            extended.accentContainer.copy(alpha = 0.50f).compositeOver(OmoEmblemObsidianTop),
+            extended.accentContainer.copy(alpha = 0.52f).compositeOver(OmoEmblemObsidianTop),
             OmoEmblemObsidianBottom,
         ),
     )
+    val cardBorderColor = if (isLightSurface) {
+        signatureAccent.copy(alpha = 0.36f)
+    } else {
+        extended.accent.copy(alpha = 0.52f)
+    }
+    val dividerColor = if (isLightSurface) {
+        signatureAccent.copy(alpha = 0.22f)
+    } else {
+        extended.accent.copy(alpha = 0.24f)
+    }
+    val emblemBorderColor = if (isLightSurface) {
+        signatureAccent.copy(alpha = 0.52f)
+    } else {
+        extended.accent.copy(alpha = 0.62f)
+    }
+    val headerTextColor = if (isLightSurface) {
+        colors.onSurface
+    } else {
+        colors.onSurface.copy(alpha = 0.92f)
+    }
+    val subtitleFontSize = if (fontScale >= 1.25f) 10.8.sp else 12.sp
 
     Surface(
         onClick = { onOpenWebsite?.invoke() ?: openOmoWebsiteSafely(context) },
@@ -194,39 +273,92 @@ internal fun OmoCreditSettingsCard(
             .testTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD),
         shape = CockpitShapes.cutCard,
         color = colors.surface,
-        border = BorderStroke(CockpitSpacing.hairline, extended.accent.copy(alpha = 0.50f)),
+        border = BorderStroke(CockpitSpacing.hairline, cardBorderColor),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(cardGradient)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            Text(
-                text = OMO_CREDIT_SECTION_LABEL,
-                style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(),
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false,
-                autoSize = TextAutoSize.StepBased(10.sp, 14.sp),
-            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = CockpitSpacing.controlTargetMin),
-                horizontalArrangement = Arrangement.spacedBy(if (largeFont) 10.dp else 12.dp),
+                    .heightIn(min = 28.dp)
+                    .testTag(DashboardTestTags.SETTINGS_OMO_CREDIT_HEADER),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .drawBehind {
+                                val haloRadius = size.minDimension * 1.5f
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            signatureAccent.copy(alpha = if (isLightSurface) 0.34f else 0.56f),
+                                            Color.Transparent,
+                                        ),
+                                        center = center,
+                                        radius = haloRadius,
+                                    ),
+                                    radius = haloRadius,
+                                    center = center,
+                                )
+                            }
+                            .clip(CircleShape)
+                            .background(signatureAccent),
+                    )
+                    Text(
+                        text = OMO_CREDIT_SECTION_LABEL,
+                        style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap().copy(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 18.sp,
+                        ),
+                        color = headerTextColor,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                OmoExternalLinkArrowBadge(
+                    accentColor = signatureAccent,
+                    isLightSurface = isLightSurface,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(7.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(dividerColor)
+                    .testTag(DashboardTestTags.SETTINGS_OMO_CREDIT_DIVIDER),
+            )
+            Spacer(modifier = Modifier.height(7.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(CockpitShapes.control)
+                        .clip(OmoEmblemShape)
                         .background(emblemGradient)
                         .border(
                             width = CockpitSpacing.hairline,
-                            color = extended.accent.copy(alpha = 0.62f),
-                            shape = CockpitShapes.control,
+                            color = emblemBorderColor,
+                            shape = OmoEmblemShape,
                         )
                         .drawBehind {
                             val glowRadius = size.minDimension * 0.56f
@@ -242,7 +374,8 @@ internal fun OmoCreditSettingsCard(
                                 radius = glowRadius,
                                 center = center,
                             )
-                        },
+                        }
+                        .testTag(DashboardTestTags.SETTINGS_OMO_CREDIT_EMBLEM),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -261,23 +394,34 @@ internal fun OmoCreditSettingsCard(
                             withStyle(SpanStyle(color = colors.onSurface, fontWeight = FontWeight.Bold)) {
                                 append("Built with ")
                             }
-                            withStyle(SpanStyle(color = extended.accent, fontWeight = FontWeight.ExtraBold)) {
+                            withStyle(SpanStyle(color = signatureAccent, fontWeight = FontWeight.ExtraBold)) {
                                 append("OmO")
                             }
                         },
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 20.sp,
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
                     )
                     Text(
                         text = OMO_CREDIT_SUBTITLE,
                         style = MaterialTheme.typography.bodySmall.withKoreanPhraseWrap().copy(
-                            fontSize = if (largeFont) 10.2.sp else 12.sp,
-                            lineHeight = if (largeFont) 15.sp else 18.sp,
-                            letterSpacing = if (largeFont) (-0.15).sp else 0.sp,
+                            fontSize = subtitleFontSize,
+                            lineHeight = (subtitleFontSize.value * 1.40f).sp,
+                            letterSpacing = if (fontScale >= 1.25f) (-0.12).sp else 0.sp,
                         ),
                         color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        autoSize = TextAutoSize.StepBased(
+                            minFontSize = 9.sp,
+                            maxFontSize = subtitleFontSize,
+                        ),
                     )
                 }
-                OmoExternalLinkArrowBadge(accentColor = extended.accent)
             }
         }
     }
@@ -286,29 +430,28 @@ internal fun OmoCreditSettingsCard(
 @Composable
 private fun OmoExternalLinkArrowBadge(
     accentColor: Color,
+    isLightSurface: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val capsuleFill = accentColor.copy(alpha = 0.14f)
-    val capsuleBorder = accentColor.copy(alpha = 0.34f)
+    val capsuleFill = accentColor.copy(alpha = if (isLightSurface) 0.11f else 0.14f)
+    val capsuleBorder = accentColor.copy(alpha = if (isLightSurface) 0.34f else 0.38f)
     val arrowHeadPath = remember { Path() }
 
     Box(
         modifier = modifier
-            .size(32.dp)
-            .clip(CircleShape)
+            .size(28.dp)
+            .clip(OmoArrowBadgeShape)
             .background(capsuleFill)
-            .border(1.dp, capsuleBorder, CircleShape)
+            .border(1.dp, capsuleBorder, OmoArrowBadgeShape)
             .testTag(DashboardTestTags.SETTINGS_OMO_CREDIT_ARROW),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.size(16.dp)) {
-            val halfSpan = 6.dp.toPx()
-            val headLen = 8.dp.toPx()
+        Canvas(modifier = Modifier.size(13.dp)) {
             val strokePx = 2.dp.toPx()
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val start = Offset(cx - halfSpan, cy + halfSpan)
-            val tip = Offset(cx + halfSpan, cy - halfSpan)
+            val w = size.width
+            val h = size.height
+            val start = Offset(w * (4f / 16f), h * (12f / 16f))
+            val tip = Offset(w * (12f / 16f), h * (4f / 16f))
 
             drawLine(
                 color = accentColor,
@@ -319,9 +462,9 @@ private fun OmoExternalLinkArrowBadge(
             )
 
             arrowHeadPath.rewind()
-            arrowHeadPath.moveTo(tip.x - headLen, tip.y)
-            arrowHeadPath.lineTo(tip.x, tip.y)
-            arrowHeadPath.lineTo(tip.x, tip.y + headLen)
+            arrowHeadPath.moveTo(w * (6.5f / 16f), h * (4f / 16f))
+            arrowHeadPath.lineTo(w * (12f / 16f), h * (4f / 16f))
+            arrowHeadPath.lineTo(w * (12f / 16f), h * (9.5f / 16f))
             drawPath(
                 path = arrowHeadPath,
                 color = accentColor,

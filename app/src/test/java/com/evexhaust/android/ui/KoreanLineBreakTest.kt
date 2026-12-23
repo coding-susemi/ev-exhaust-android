@@ -257,7 +257,7 @@ class KoreanLineBreakTest {
         assertTrue(!sectionLayout.isLineEllipsized(sectionLayout.lineCount - 1))
 
         val subtitleLayout = layoutFor(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD, OMO_CREDIT_SUBTITLE)
-        assertTrue("Subtitle lines=${subtitleLayout.lineCount}", subtitleLayout.lineCount in 1..2)
+        assertTrue("Subtitle lines=${subtitleLayout.lineCount}", subtitleLayout.lineCount == 1)
         assertTrue(!subtitleLayout.isLineEllipsized(subtitleLayout.lineCount - 1))
         val subtitleLastLine = OMO_CREDIT_SUBTITLE.substring(subtitleLayout.getLineStart(subtitleLayout.lineCount - 1))
         assertTrue("Subtitle last line: $subtitleLastLine", subtitleLastLine.endsWith("제작"))

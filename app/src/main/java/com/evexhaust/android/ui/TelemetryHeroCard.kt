@@ -339,7 +339,7 @@ private fun GaugeIgnitionDialOverlay(
     val ignitionLabel = if (isEngineOn) "시동 끄기" else "시동 켜기"
 
     val button = Modifier
-        .size(if (centerOnly) gaugeSize * 0.48f else gaugeSize)
+        .size(if (centerOnly) gaugeSize * 0.50f else gaugeSize)
         .clip(CircleShape)
         .testTag(DashboardTestTags.START_STOP_BUTTON)
         .semantics { contentDescription = ignitionLabel }
@@ -357,80 +357,51 @@ private fun GaugeIgnitionDialOverlay(
     ) {
         if (centerOnly) Box(button)
         if (!isEngineOn) {
-            val glyphSize = (gaugeSize * 0.132f).coerceIn(28.dp, 40.dp)
-            val labelGap = if (compact) 4.dp else 6.dp
+            val glyphSize = if (compact) {
+                (gaugeSize * 0.27f).coerceIn(48.dp, 60.dp)
+            } else {
+                (gaugeSize * 0.255f).coerceIn(60.dp, 72.dp)
+            }
+            val labelGap = 7.dp
             val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-            val startOnSp = ((if (compact) 9.5f else 10.5f) / fontScale).coerceIn(7.5f, 11f).sp
-            val hintSp = ((if (compact) 7.5f else 8.5f) / fontScale).coerceIn(6.5f, 9f).sp
+            val baseHintSp = when {
+                compact -> 8.0f
+                gaugeSize < 245.dp -> 8.8f
+                else -> 10.0f
+            }
+            val hintSp = (baseHintSp / fontScale).coerceIn(6.8f, baseHintSp).sp
 
             IgnitionPowerGlyph(
                 tint = extended.bezelAccent,
                 pulseProvider = standbyPulseProvider,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(glyphSize),
+                    .size(glyphSize)
+                    .testTag(DashboardTestTags.IGNITION_POWER_GLYPH),
             )
 
-            Column(
+            Text(
+                text = "터치하여 시작",
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = gaugeSize / 2 + glyphSize / 2 + labelGap)
-                    .widthIn(max = gaugeSize * 0.44f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .background(
-                            color = Color(0xCC0D1622),
-                            shape = CockpitShapes.pill,
-                        )
-                        .border(
-                            width = 0.85.dp,
-                            color = Color(0x5A96B2C4),
-                            shape = CockpitShapes.pill,
-                        )
-                        .padding(
-                            horizontal = if (compact) 8.dp else 10.dp,
-                            vertical = if (compact) 1.5.dp else 2.dp,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "시동 ON",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = startOnSp,
-                            fontWeight = FontWeight.SemiBold,
-                            lineHeight = 1.35.em,
-                            letterSpacing = 0.em,
-                        ).withKoreanPhraseWrap(),
-                        autoSize = TextAutoSize.StepBased(
-                            minFontSize = 6.5.sp,
-                            maxFontSize = startOnSp,
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        color = Color(0xFFC8DAE9),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-
-                Text(
-                    text = "터치하여 시작",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = hintSp,
-                        lineHeight = 1.35.em,
-                    ).withKoreanPhraseWrap(),
-                    autoSize = TextAutoSize.StepBased(
-                        minFontSize = 6.sp,
-                        maxFontSize = hintSp,
-                    ),
-                    maxLines = 1,
-                    softWrap = false,
-                    color = Color(0xFF8EA7BC),
-                    textAlign = TextAlign.Center,
-                )
-            }
+                    .widthIn(max = gaugeSize * 0.42f)
+                    .testTag(DashboardTestTags.IGNITION_STANDBY_HINT),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = hintSp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 1.38.em,
+                    letterSpacing = 0.02.em,
+                ).withKoreanPhraseWrap(),
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = 6.5.sp,
+                    maxFontSize = hintSp,
+                ),
+                maxLines = 1,
+                softWrap = false,
+                color = Color(0xFFC2D7E8).copy(alpha = 0.58f),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -443,39 +414,55 @@ private fun IgnitionPowerGlyph(
 ) {
     Spacer(
         modifier = modifier.drawWithCache {
-            val strokePx = (size.minDimension * 0.125f).coerceAtLeast(1.4.dp.toPx())
-            val pad = strokePx * 1.4f
+            val strokePx = (size.minDimension * 0.092f).coerceIn(3.5.dp.toPx(), 6.5.dp.toPx())
+            val pad = strokePx * 1.15f
             val arcRect = RectF(pad, pad, size.width - pad, size.height - pad)
             val arcTopLeft = Offset(pad, pad)
             val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
             val cx = size.width / 2f
-            val stemTop = pad * 0.45f
-            val stemBottom = size.height * 0.48f
+            val stemTop = pad * 0.35f
+            val stemBottom = size.height * 0.50f
             val pivot = Offset(size.width / 2f, size.height / 2f)
+            val haloRadius = size.minDimension * 0.72f
+            val haloBrush = Brush.radialGradient(
+                0f to tint.copy(alpha = 0.38f),
+                0.48f to tint.copy(alpha = 0.13f),
+                1f to Color.Transparent,
+                center = pivot,
+                radius = haloRadius,
+            )
             val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
-        val bloomPaint = createNeonBloomPaint(
-            color = tint,
-            strokeWidthPx = strokePx * 1.85f,
-            blurRadiusPx = (size.minDimension * 0.24f).coerceAtLeast(3.dp.toPx()),
-            style = Paint.Style.STROKE,
-            cap = Paint.Cap.ROUND,
-        )
+            val coreStroke = Stroke(width = strokePx * 0.34f, cap = StrokeCap.Round)
+            val coreTint = lerp(tint, Color.White, 0.58f)
+            val bloomPaint = createNeonBloomPaint(
+                color = tint,
+                strokeWidthPx = strokePx * 1.95f,
+                blurRadiusPx = (size.minDimension * 0.22f).coerceAtLeast(4.dp.toPx()),
+                style = Paint.Style.STROKE,
+                cap = Paint.Cap.ROUND,
+            )
 
             onDrawBehind {
                 val pulse = pulseProvider().coerceIn(0f, 1f)
-                val scaleFactor = 0.96f + 0.06f * pulse
+                val scaleFactor = 0.97f + 0.05f * pulse
+                drawCircle(
+                    brush = haloBrush,
+                    radius = haloRadius,
+                    center = pivot,
+                    alpha = 0.63f + 0.37f * pulse,
+                )
                 scale(scaleFactor, pivot = pivot) {
-                bloomPaint.alpha = ((0.46f + 0.48f * pulse) * 255f).roundToInt().coerceIn(0, 255)
-                drawIntoCanvas { canvas ->
-                    canvas.nativeCanvas.drawArc(arcRect, -54f, 288f, false, bloomPaint)
-                    canvas.nativeCanvas.drawLine(cx, stemTop, cx, stemBottom, bloomPaint)
+                    bloomPaint.alpha = ((0.50f + 0.42f * pulse) * 255f).roundToInt().coerceIn(0, 255)
+                    drawIntoCanvas { canvas ->
+                        canvas.nativeCanvas.drawArc(arcRect, -52f, 284f, false, bloomPaint)
+                        canvas.nativeCanvas.drawLine(cx, stemTop, cx, stemBottom, bloomPaint)
                     }
 
-                    val glyphColor = tint.copy(alpha = 0.82f + 0.18f * pulse)
+                    val glyphColor = tint.copy(alpha = 0.90f + 0.10f * pulse)
                     drawArc(
                         color = glyphColor,
-                        startAngle = -54f,
-                        sweepAngle = 288f,
+                        startAngle = -52f,
+                        sweepAngle = 284f,
                         useCenter = false,
                         topLeft = arcTopLeft,
                         size = arcSize,
@@ -486,6 +473,24 @@ private fun IgnitionPowerGlyph(
                         start = Offset(cx, stemTop),
                         end = Offset(cx, stemBottom),
                         strokeWidth = strokePx,
+                        cap = StrokeCap.Round,
+                    )
+
+                    val filamentColor = coreTint.copy(alpha = 0.55f + 0.22f * pulse)
+                    drawArc(
+                        color = filamentColor,
+                        startAngle = -52f,
+                        sweepAngle = 284f,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = coreStroke,
+                    )
+                    drawLine(
+                        color = filamentColor,
+                        start = Offset(cx, stemTop),
+                        end = Offset(cx, stemBottom),
+                        strokeWidth = strokePx * 0.34f,
                         cap = StrokeCap.Round,
                     )
                 }

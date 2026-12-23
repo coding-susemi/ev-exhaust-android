@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -81,43 +82,90 @@ class R07CockpitUxTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun idleScreenRemovesOffPillAndPlacesStartLabelBelowCenteredPowerGlyph() {
+    fun idleScreenRemovesStartOnAndPillFrameAndCentersNeonPowerGlyphAboveStandaloneHint() {
         var started = 0
+        var speedChanges = 0
         val state = r07SimState(running = false)
-        mountR07(state, actions = DashboardActions(onToggleStartStop = { started++ }))
+        mountR07(
+            state,
+            actions = DashboardActions(
+                onToggleStartStop = { started++ },
+                onSimulatorSpeedChange = { speedChanges++ },
+            ),
+        )
 
         composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STATUS_PILL).assertDoesNotExist()
         composeRule.onNodeWithText("대기 중 · OFF", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("시동 ON", useUnmergedTree = true).assertDoesNotExist()
 
         val gaugeBounds = composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).getUnclippedBoundsInRoot()
-        val startLabelBounds = composeRule.onNodeWithText("시동 ON", useUnmergedTree = true)
+        val startButtonBounds = composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        val subLabelBounds = composeRule.onNodeWithText("터치하여 시작", useUnmergedTree = true)
+        val powerGlyphBounds = composeRule.onNodeWithTag(DashboardTestTags.IGNITION_POWER_GLYPH, useUnmergedTree = true)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
+        val subLabelBounds = composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STANDBY_HINT, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText("터치하여 시작", useUnmergedTree = true).assertIsDisplayed()
 
         val gaugeCenterY = (gaugeBounds.top + gaugeBounds.bottom) / 2
         val gaugeCenterX = (gaugeBounds.left + gaugeBounds.right) / 2
-        val startCenterX = (startLabelBounds.left + startLabelBounds.right) / 2
+        val glyphCenterX = (powerGlyphBounds.left + powerGlyphBounds.right) / 2
+        val glyphCenterY = (powerGlyphBounds.top + powerGlyphBounds.bottom) / 2
+        val subCenterX = (subLabelBounds.left + subLabelBounds.right) / 2
+
         assertTrue(
-            "Start ON label must sit below optical center so Power Glyph owns center: label=$startLabelBounds centerY=$gaugeCenterY",
-            startLabelBounds.top > gaugeCenterY + 8.dp,
+            "Power glyph must be 60dp..72dp on standard 412dp screen: $powerGlyphBounds",
+            powerGlyphBounds.width in 60.dp..72.dp && powerGlyphBounds.height in 60.dp..72.dp,
         )
         assertTrue(
-            "Start ON label must stay horizontally centered inside dial: $startCenterX vs $gaugeCenterX",
-            abs(startCenterX.value - gaugeCenterX.value) <= 1.5f,
+            "Power glyph must sit dead-center horizontally in dial: $glyphCenterX vs $gaugeCenterX",
+            abs(glyphCenterX.value - gaugeCenterX.value) <= 1.5f,
         )
         assertTrue(
-            "Subtitle must sit cleanly beneath Start ON inside dial: sub=$subLabelBounds gauge=$gaugeBounds",
-            subLabelBounds.top >= startLabelBounds.bottom && subLabelBounds.bottom < gaugeBounds.bottom - 20.dp,
+            "Power glyph must sit dead-center vertically in dial: $glyphCenterY vs $gaugeCenterY",
+            abs(glyphCenterY.value - gaugeCenterY.value) <= 1.5f,
+        )
+        assertTrue(
+            "Standalone hint must sit >6dp beneath power glyph inside dial: sub=$subLabelBounds glyph=$powerGlyphBounds gauge=$gaugeBounds",
+            subLabelBounds.top >= powerGlyphBounds.bottom + 6.dp && subLabelBounds.bottom < gaugeBounds.bottom - 20.dp,
+        )
+        assertTrue(
+            "Standalone hint must stay horizontally centered in dial: $subCenterX vs $gaugeCenterX",
+            abs(subCenterX.value - gaugeCenterX.value) <= 1.5f,
+        )
+        assertTrue(
+            "Standalone hint must remain inside SIM center ignition hit circle: sub=$subLabelBounds button=$startButtonBounds",
+            subLabelBounds.top >= startButtonBounds.top &&
+                subLabelBounds.bottom <= startButtonBounds.bottom &&
+                subLabelBounds.left >= startButtonBounds.left &&
+                subLabelBounds.right <= startButtonBounds.right,
         )
 
+        val standbyBitmap = composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS)
+            .captureToImage()
+            .asAndroidBitmap()
+        val centerRegion = sampleRegionAverageColor(standbyBitmap, 0.44f, 0.56f, 0.44f, 0.56f)
+        val darkCorner = sampleRegionAverageColor(standbyBitmap, 0.34f, 0.40f, 0.34f, 0.40f)
+        assertTrue(
+            "Center power glyph must radiate neon-green luminance above dark cavity: center=$centerRegion cavity=$darkCorner",
+            centerRegion.second > darkCorner.second + 25,
+        )
+
+        composeRule.onNodeWithTag(DashboardTestTags.IGNITION_POWER_GLYPH, useUnmergedTree = true)
+            .performTouchInput { click() }
+        assertEquals(1, started)
+        composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STANDBY_HINT, useUnmergedTree = true)
+            .performTouchInput { click() }
+        assertEquals(2, started)
         composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
             .assertIsDisplayed()
             .assertContentDescriptionEquals("시동 켜기")
             .performClick()
-        assertEquals(1, started)
+        assertEquals(3, started)
+        assertEquals("Center standby taps must not trigger simulator speed ring", 0, speedChanges)
     }
 
     @Test
@@ -467,8 +515,8 @@ class R07CockpitUxTest {
         val arrowBounds = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_ARROW, useUnmergedTree = true)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        assertEquals(32.dp, arrowBounds.width)
-        assertEquals(32.dp, arrowBounds.height)
+        assertEquals(28.dp, arrowBounds.width)
+        assertEquals(28.dp, arrowBounds.height)
     }
 
     @Test
@@ -510,8 +558,8 @@ class R07CockpitUxTest {
         val arrowBounds = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_ARROW, useUnmergedTree = true)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        assertEquals(32.dp, arrowBounds.width)
-        assertEquals(32.dp, arrowBounds.height)
+        assertEquals(28.dp, arrowBounds.width)
+        assertEquals(28.dp, arrowBounds.height)
     }
 
     @Test
@@ -666,8 +714,8 @@ class R07CockpitUxTest {
         val arrowBounds = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_ARROW, useUnmergedTree = true)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        assertEquals(32.dp, arrowBounds.width)
-        assertEquals(32.dp, arrowBounds.height)
+        assertEquals(28.dp, arrowBounds.width)
+        assertEquals(28.dp, arrowBounds.height)
     }
 
     @Test

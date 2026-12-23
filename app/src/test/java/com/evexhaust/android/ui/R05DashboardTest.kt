@@ -1375,7 +1375,9 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON).performClick()
         composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STATUS_PILL).assertDoesNotExist()
-        composeRule.onNodeWithText("시동 ON").assertIsDisplayed()
+        composeRule.onNodeWithText("시동 ON", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.IGNITION_POWER_GLYPH, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("터치하여 시작", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(gpsRowBounds, captureMainControlRowBoundsPx())
         capturePng("Sim-Standby-$suffix.png", expectedWidthDp, expectedHeightDp)
     }
@@ -1462,7 +1464,7 @@ class R05DashboardTest {
             frame("$mode-Gps", 32)
             val ignition = composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
             ignition.performClick()
-            awaitText(DashboardTestTags.START_STOP_BUTTON, "시동 ON")
+            awaitText(DashboardTestTags.START_STOP_BUTTON, "터치하여 시작")
             frame("$mode-Off", 480)
             ignition.performClick()
             composeRule.mainClock.advanceTimeUntil(timeoutMillis = 256) {

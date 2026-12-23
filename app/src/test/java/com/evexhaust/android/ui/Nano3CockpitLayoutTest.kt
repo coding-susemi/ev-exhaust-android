@@ -21,6 +21,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -108,8 +109,9 @@ class Nano3CockpitLayoutTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
             .assertContentDescriptionEquals("시동 켜기")
             .assertIsDisplayed()
-            .assertTextContains("시동 ON")
             .assertTextContains("터치하여 시작")
+        composeRule.onNodeWithText("시동 ON", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.IGNITION_POWER_GLYPH, useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STATUS_PILL).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT).assertDoesNotExist()
 
@@ -119,6 +121,7 @@ class Nano3CockpitLayoutTest {
         ignitionNode.performClick()
         assertEquals(1, ignitionToggles)
         ignitionNode.assertContentDescriptionEquals("시동 끄기")
+        composeRule.onNodeWithTag(DashboardTestTags.IGNITION_POWER_GLYPH, useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STOP_HINT_PILL).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT)
             .assertIsDisplayed()
@@ -128,7 +131,8 @@ class Nano3CockpitLayoutTest {
         assertEquals(2, ignitionToggles)
         ignitionNode
             .assertContentDescriptionEquals("시동 켜기")
-            .assertTextContains("시동 ON")
+            .assertTextContains("터치하여 시작")
+        composeRule.onNodeWithText("시동 ON", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT).assertDoesNotExist()
 
         val volRowNode = composeRule.onNodeWithTag(DashboardTestTags.VOLUME_MUTE_ROW)

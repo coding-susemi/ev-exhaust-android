@@ -245,7 +245,8 @@ class CockpitMotionComposeTest {
         }
         composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
             .assertIsDisplayed()
-            .assertTextContains("시동 ON")
+            .assertContentDescriptionEquals("시동 켜기")
+            .assertTextContains("터치하여 시작")
         composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).assertExists()
 
         composeRule.runOnIdle {
@@ -276,7 +277,8 @@ class CockpitMotionComposeTest {
 
         composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
             .assertIsDisplayed()
-            .assertTextContains("시동 ON")
+            .assertContentDescriptionEquals("시동 켜기")
+            .assertTextContains("터치하여 시작")
 
         composeRule.runOnIdle {
             telemetryState.value = telemetryState.value.copy(
@@ -304,6 +306,7 @@ class CockpitMotionComposeTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
             .assertIsDisplayed()
-            .assertTextContains("시동 ON")
+            .assertContentDescriptionEquals("시동 켜기")
+            .assertTextContains("터치하여 시작")
     }
 }

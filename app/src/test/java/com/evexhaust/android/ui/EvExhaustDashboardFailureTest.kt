@@ -144,7 +144,7 @@ class EvExhaustDashboardFailureTest {
             }
         }
         val toggle = composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
-        toggle.assertTextContains("시동 ON").performClick()
+        toggle.assertContentDescriptionEquals("시동 켜기").assertTextContains("터치하여 시작").performClick()
         assertEquals(1, clicks)
         toggle.assertContentDescriptionEquals("시동 끄기").performClick()
         assertEquals(2, clicks)
