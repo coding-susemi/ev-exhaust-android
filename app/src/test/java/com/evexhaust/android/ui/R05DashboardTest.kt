@@ -749,12 +749,8 @@ class R05DashboardTest {
             abs(gapPeakLaunch.value - gapPhoneLimit.value) <= 0.5f,
         )
 
-        val hint = composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STOP_HINT_PILL, useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        assertTrue(
-            "Stop hint $hint must clear inline HUD row",
-            hint.bottom + 10.dp <= minOf(peak.top, launch.top, phone.top, limit.top),
-        )
+        composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STOP_HINT_PILL, useUnmergedTree = true)
+            .assertDoesNotExist()
         val rail = composeRule.onNodeWithTag("${DashboardTestTags.THROTTLE_VERTICAL_METER}_rail", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         assertTrue("Plates $peak must clear throttle rail $rail", peak.top >= rail.bottom + 8.dp)
@@ -764,14 +760,6 @@ class R05DashboardTest {
             "SIM ${widthDp}x${heightDp}@${scale}x",
             report,
         )
-        val stopHintLayouts = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText("중앙 터치 시 정지", useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(stopHintLayouts)) }
-        val stopHintText = stopHintLayouts.single()
-        assertEquals("중앙 터치 시 정지 must remain single line", 1, stopHintText.lineCount)
-        assertFalse("중앙 터치 시 정지 must not overflow", stopHintText.hasVisualOverflow)
-        assertFalse("중앙 터치 시 정지 must not ellipsize", stopHintText.isLineEllipsized(0))
-        assertEquals("중앙 터치 시 정지 must show all characters", "중앙 터치 시 정지".length, stopHintText.getLineEnd(0, visibleEnd = true))
     }
 
     private fun checkLabelFit(width: Int, height: Int, scale: Float) {
@@ -837,7 +825,8 @@ class R05DashboardTest {
             if (screen == "Settings-Profile") assertTrue(labels.any { it.endsWith("헬멧·이어폰") })
             if (screen == "Main-ModeMenu") assertTrue(labels.containsAll(listOf("GPS", "SIM", "시뮬레이터")))
             if (screen == "Main-Sim") {
-                assertTrue(labels.containsAll(listOf("폰 출력", "출발", "중앙 터치 시 정지")))
+                assertTrue(labels.containsAll(listOf("폰 출력", "출발", "G4")))
+                assertFalse("중앙 터치 시 정지" in labels)
                 assertSimHudInlineGeometry(width, height, scale, report, frame)
             }
             if (screen == "Main-PresetMenu") assertTrue(labels.containsAll(ExhaustPreset.entries.map { it.toKoreanTitle() }))
@@ -871,7 +860,7 @@ class R05DashboardTest {
             preferences = harness.state.preferences.copy(speakerProfile = SpeakerProfile.HEADPHONES_HELMET),
         )
         inspect("Settings-Profile")
-        composeRule.onNodeWithTag(R05_RIDE_TAB).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).performScrollTo()
         inspect("Settings-Ride")
         File(captureDirectory, "layout-$suffix.txt").writeText(report.toString())
         assertTrue("$suffix:\n${failures.joinToString("\n")}", failures.isEmpty())
@@ -978,7 +967,7 @@ class R05DashboardTest {
         )
 
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
-        composeRule.onNodeWithTag(R05_RIDE_TAB).performClick()
+        composeRule.onNodeWithTag(R05_RIDE_TAB).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON)
@@ -996,9 +985,8 @@ class R05DashboardTest {
             .performClick()
 
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).assertIsDisplayed()
-        composeRule.onNodeWithTag(R05_SOUND_TAB).assertIsDisplayed().assertIsSelected()
-        composeRule.onNodeWithTag(R05_RIDE_TAB).assertIsDisplayed()
-        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
+        composeRule.onNodeWithTag(R05_SOUND_TAB).assertDoesNotExist()
+        composeRule.onNodeWithTag(R05_RIDE_TAB).assertDoesNotExist()
         composeRule.onNodeWithTag(R05_BOOST).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.SPORTY))
             .performScrollTo()
@@ -1008,18 +996,8 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_PANEL_TOGGLE).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.BLE_CSC_SWITCH).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.HANDLEBAR_REMOTE_SELECTOR).assertDoesNotExist()
-
-        composeRule.onNodeWithTag(R05_RIDE_TAB).assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag(R05_BOOST).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.BLE_CSC_SWITCH)
             .performScrollTo()
             .assertIsDisplayed()
@@ -1043,15 +1021,11 @@ class R05DashboardTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertIsEnabled()
-
-        composeRule.onNodeWithTag(R05_SOUND_TAB).assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag(R05_BOOST).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.BLE_CSC_SWITCH).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
+            .performScrollTo()
+            .assertIsDisplayed()
 
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag(R05_SOUND_TAB).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).assertIsDisplayed()
     }
@@ -1079,11 +1053,7 @@ class R05DashboardTest {
         assertEquals(listOf(3.5f), harness.boostChanges)
         assertEquals(3.5f, harness.state.activeOutputBoostMultiplier, 0.001f)
 
-        composeRule.onNodeWithTag(R05_RIDE_TAB).assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag(R05_BOOST).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_SLIDER).assertDoesNotExist()
-
-        composeRule.onNodeWithTag(R05_SOUND_TAB).performClick().assertIsSelected()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(R05_BOOST).performScrollTo().assertTextContains("3.5×")
         composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_SLIDER)
             .performScrollTo()
@@ -1143,14 +1113,10 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_PANEL_TOGGLE).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).assertDoesNotExist()
-        assertQuickSpeedButtonsRemoved()
-
-        composeRule.onNodeWithTag(R05_RIDE_TAB).assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag(R05_RIDE_TAB).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_SPEED_SLIDER).assertDoesNotExist()
+        assertQuickSpeedButtonsRemoved()
 
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON)
             .performScrollTo()
@@ -1214,12 +1180,6 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.HARD))
             .performScrollTo()
             .performClick()
-        composeRule.onNodeWithTag(R05_RIDE_TAB).performClick()
-        composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.HARD)).assertDoesNotExist()
-        composeRule.onNodeWithTag(R05_SOUND_TAB).performClick()
-        composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.HARD))
-            .performScrollTo()
-            .assertIsDisplayed()
             .assertIsSelected()
 
         composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.SOFT))
@@ -1380,61 +1340,42 @@ class R05DashboardTest {
             .assertIsDisplayed()
             .performClick()
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).assertIsDisplayed()
-        composeRule.onNodeWithTag(R05_SOUND_TAB).assertIsDisplayed().assertIsSelected()
-        composeRule.onNodeWithTag(R05_RIDE_TAB).assertIsDisplayed()
+        composeRule.onNodeWithTag(R05_SOUND_TAB).assertDoesNotExist()
+        composeRule.onNodeWithTag(R05_RIDE_TAB).assertDoesNotExist()
         composeRule.onNodeWithTag(R05_BOOST).assertIsDisplayed()
-        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_SPEED_SLIDER).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag("audio_color_summary").assertIsDisplayed()
+        composeRule.onNodeWithTag("audio_color_summary").performScrollTo().assertIsDisplayed()
             .assertTextContains("주간").assertTextContains("일렉트릭 그린")
-        val summaryBottom = composeRule.onNodeWithText("일렉트릭 그린", useUnmergedTree = true)
-            .assertIsDisplayed().getUnclippedBoundsInRoot().bottom
-        val footerTop = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
-            .getUnclippedBoundsInRoot().top
-        assertTrue("Collapsed accent must clear the fixed footer", summaryBottom + 12.dp <= footerTop)
         capturePng("Settings-Tab1-$suffix.png", expectedWidthDp, expectedHeightDp)
-        val credit = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
-        val footer = credit.getUnclippedBoundsInRoot()
         composeRule.onNodeWithText("오디오 · 컬러").performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.taperChipTag(HighSpeedTaperMode.entries.last()))
             .performScrollTo().assertIsDisplayed()
-        assertEquals(footer, credit.assertIsDisplayed().getUnclippedBoundsInRoot())
         capturePng("Sound-End-$suffix.png", expectedWidthDp, expectedHeightDp)
 
-        composeRule.onNodeWithTag(R05_RIDE_TAB)
-            .assertIsDisplayed()
-            .performClick()
-        composeRule.onNodeWithTag(R05_RIDE_TAB).assertIsSelected()
-        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.BLE_CSC_SWITCH).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.BLE_CSC_SWITCH).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.BLE_CONNECTION_STATUS)
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("권한 거부됨")
-        composeRule.onNodeWithTag(DashboardTestTags.BLE_PERMISSION_BANNER).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.BLE_PERMISSION_BANNER).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.BLE_PERMISSION_REQUEST_BUTTON)
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("권한 요청")
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).assertExists()
-        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).performScrollTo().assertIsDisplayed()
         capturePng("Settings-Tab2-$suffix.png", expectedWidthDp, expectedHeightDp)
         composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.DRIVING_SAFETY_NOTICE_CARD).performScrollTo().assertIsDisplayed()
-        assertEquals(footer, credit.assertIsDisplayed().getUnclippedBoundsInRoot())
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed()
         capturePng("Ride-End-$suffix.png", expectedWidthDp, expectedHeightDp)
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).performClick()
         composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON).performClick()
         composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STATUS_PILL).assertDoesNotExist()
         composeRule.onNodeWithText("시동 ON").assertIsDisplayed()
-        val status = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText("대기 중 · OFF", useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(status)) }
-        assertFalse(status.single().hasVisualOverflow)
-        assertEquals("대기 중 · OFF".length, status.single().getLineEnd(0, visibleEnd = true))
         assertEquals(gpsRowBounds, captureMainControlRowBoundsPx())
         capturePng("Sim-Standby-$suffix.png", expectedWidthDp, expectedHeightDp)
     }
@@ -1524,7 +1465,10 @@ class R05DashboardTest {
             awaitText(DashboardTestTags.START_STOP_BUTTON, "시동 ON")
             frame("$mode-Off", 480)
             ignition.performClick()
-            awaitText(DashboardTestTags.START_STOP_BUTTON, "터치 시 정지")
+            composeRule.mainClock.advanceTimeUntil(timeoutMillis = 256) {
+                composeRule.onAllNodes(hasTestTag(DashboardTestTags.SPEED_READOUT)).fetchSemanticsNodes().size == 1
+            }
+            ignition.assertContentDescriptionEquals("시동 끄기")
             frame("$mode-Startup", 100)
             composeRule.runOnUiThread { harness.actions.onSelectMode(RideMode.SIMULATOR) }
             frame("$mode-Interrupt", 16)
@@ -1588,16 +1532,9 @@ class R05DashboardTest {
             val minPhoneWidth = if (widthDp >= 412) 104.dp else 96.dp
             assertTrue(launch.height >= 48.dp && launch.width >= minLaunchWidth && phone.height >= 48.dp && phone.width >= minPhoneWidth)
             assertTrue(launch.right + minGap <= phone.left)
-            val hint = composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STOP_HINT_PILL, useUnmergedTree = true)
-                .getUnclippedBoundsInRoot()
-            assertTrue("Stop $hint vs plates $left and keys $launch", hint.bottom + 10.dp <= minOf(left.top, launch.top))
+            composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STOP_HINT_PILL, useUnmergedTree = true).assertDoesNotExist()
             assertTrue(abs(((left.top + left.bottom) / 2).value - ((launch.top + launch.bottom) / 2).value) <= 0.5f)
             assertTrue(left.right + minGap <= launch.left && phone.right + minGap <= right.left)
-            val stopHint = mutableListOf<TextLayoutResult>()
-            composeRule.onNodeWithText("중앙 터치 시 정지", useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(stopHint)) }
-            assertFalse("중앙 터치 시 정지", stopHint.single().hasVisualOverflow)
-            assertEquals("중앙 터치 시 정지".length, stopHint.single().getLineEnd(0, visibleEnd = true))
         }
     }
 

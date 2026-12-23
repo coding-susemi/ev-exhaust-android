@@ -206,15 +206,15 @@ class EvExhaustDashboardScreenTest {
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
-        composeRule.onNodeWithTag("r05_ride_tab").performClick()
-        composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag("r05_sound_tab").assertDoesNotExist()
+        composeRule.onNodeWithTag("r05_ride_tab").assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON)
             .performScrollTo()
             .assertIsNotEnabled()
-        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
+            .performScrollTo()
+            .assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).performClick()
 
         // Switch to Simulator via Main mode_selector -> mode_menu metallic rows.
@@ -293,7 +293,6 @@ class EvExhaustDashboardScreenTest {
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_SPEED_SLIDER).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.VOLUME_MODE_NIGHT_BUTTON).assertDoesNotExist()
@@ -340,8 +339,6 @@ class EvExhaustDashboardScreenTest {
         composeRule.onNodeWithTag(DashboardTestTags.ACCENT_COLOR_SELECTOR).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.VOLUME_MODE_NIGHT_BUTTON).assertDoesNotExist()
 
-        // Toggle Simulator tunnel test and expand Advanced Settings on Ride tab, then Samsung guide and Sound Settings.
-        composeRule.onNodeWithTag("r05_ride_tab").performClick()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
@@ -508,7 +505,6 @@ class EvExhaustDashboardScreenTest {
         composeRule.onNodeWithTag("r05_peak").performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.PEAK_FIELD).assertDoesNotExist()
 
-        composeRule.onNodeWithTag("r05_ride_tab").performClick()
         composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.ROUTING_DIAGNOSTIC_TEXT).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.ROUTING_STATUS_TEXT).performScrollTo().assertIsDisplayed()
@@ -539,7 +535,6 @@ class EvExhaustDashboardScreenTest {
 
         val expectedTip = "연결 순서 팁: USB-C AUX 젠더는 3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야 소리가 정상 출력됩니다."
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
-        composeRule.onNodeWithTag("r05_ride_tab").performClick()
         composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
 
         composeRule.onNodeWithTag(DashboardTestTags.AUX_CONNECTION_ORDER_TIP)

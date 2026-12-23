@@ -110,7 +110,7 @@ class Nano3CockpitLayoutTest {
             .assertIsDisplayed()
             .assertTextContains("시동 ON")
             .assertTextContains("터치하여 시작")
-            .assertTextContains("대기 중 · OFF")
+        composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STATUS_PILL).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT).assertDoesNotExist()
 
         val ignitionBounds = ignitionNode.getUnclippedBoundsInRoot()
@@ -118,9 +118,8 @@ class Nano3CockpitLayoutTest {
 
         ignitionNode.performClick()
         assertEquals(1, ignitionToggles)
-        ignitionNode
-            .assertContentDescriptionEquals("시동 끄기")
-            .assertTextContains("터치 시 정지")
+        ignitionNode.assertContentDescriptionEquals("시동 끄기")
+        composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STOP_HINT_PILL).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT)
             .assertIsDisplayed()
             .assertTextContains("52.8")
@@ -150,7 +149,7 @@ class Nano3CockpitLayoutTest {
             .assert(hasAnyAncestor(hasTestTag(DashboardTestTags.IDLE_ENGINE_ROW)))
             .assert(hasAnyAncestor(hasTestTag(DashboardTestTags.TELEMETRY_HERO_CARD)))
             .assert(!hasAnyAncestor(hasTestTag(DashboardTestTags.START_STOP_BUTTON)))
-            .assertContentDescriptionEquals("정차 아이들")
+            .assertContentDescriptionEquals("정차 배기음")
             .assertIsOff()
         val idleRowBounds = idleRowNode.getUnclippedBoundsInRoot()
         val idleSwitchBounds = idleSwitchNode.getUnclippedBoundsInRoot()
@@ -215,15 +214,16 @@ class Nano3CockpitLayoutTest {
 
         val gaugeBounds = composeRule.onNodeWithTag(DashboardTestTags.COCKPIT_GAUGE_CANVAS).getUnclippedBoundsInRoot()
         val speedBounds = composeRule.onNodeWithTag(DashboardTestTags.SPEED_READOUT).getUnclippedBoundsInRoot()
-        val stopHintBounds = composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STOP_HINT_PILL, useUnmergedTree = true)
+        val gearBounds = composeRule.onNodeWithTag(DashboardTestTags.GEAR_SHIFT_SLOT, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STOP_HINT_PILL, useUnmergedTree = true).assertDoesNotExist()
         assertTrue(
-            "Stop hint must sit cleanly below speed readout without overlap at 1.3x: $stopHintBounds vs $speedBounds",
-            stopHintBounds.top >= speedBounds.bottom,
+            "Gear shift slot must sit cleanly above speed readout at 1.3x: $gearBounds vs $speedBounds",
+            gearBounds.bottom <= speedBounds.top + 1.dp,
         )
         assertTrue(
-            "Stop hint must remain inside gauge bounds at 1.3x: $stopHintBounds vs $gaugeBounds",
-            stopHintBounds.top >= gaugeBounds.top && stopHintBounds.bottom <= gaugeBounds.bottom,
+            "Gear shift slot must remain inside gauge bounds at 1.3x: $gearBounds vs $gaugeBounds",
+            gearBounds.top >= gaugeBounds.top && gearBounds.bottom <= gaugeBounds.bottom,
         )
 
         composeRule.onNodeWithTag(DashboardTestTags.AUDIO_OUTPUT_VERTICAL_METER)
@@ -231,7 +231,7 @@ class Nano3CockpitLayoutTest {
             .assertTextContains("MUTE")
         composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
             .assertIsDisplayed()
-            .assertTextContains("터치 시 정지")
+            .assertContentDescriptionEquals("시동 끄기")
     }
 
     @Test

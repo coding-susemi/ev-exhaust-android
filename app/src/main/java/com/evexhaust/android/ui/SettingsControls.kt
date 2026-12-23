@@ -168,13 +168,13 @@ internal fun SettingsHeading(
     detail: String = "",
     trailing: @Composable () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
-            modifier.fillMaxWidth().heightIn(min = if (compactSettings()) 32.dp else 40.dp),
+            modifier.fillMaxWidth().heightIn(min = if (compactSettings()) 22.dp else 26.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.size(3.dp, 16.dp).background(MaterialTheme.colorScheme.primary))
+            Box(Modifier.size(3.dp, 15.dp).background(MaterialTheme.colorScheme.primary))
             FittedLabel(
                 title, MaterialTheme.typography.titleMedium.withKoreanPhraseWrap().copy(color = CockpitColors.TextPrimary),
                 Modifier.weight(1f), TextAlign.Start,
@@ -202,8 +202,8 @@ internal fun SettingsSection(
     ) {
         val compact = compactSettings()
         Column(
-            Modifier.padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 10.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
+            Modifier.padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
         ) {
             SettingsHeading(title, detail = detail, trailing = trailing)
             content()
@@ -219,7 +219,7 @@ internal fun SettingsDisclosure(
     content: @Composable () -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .semantics { stateDescription = if (expanded) "펼쳐짐" else "접힘" }

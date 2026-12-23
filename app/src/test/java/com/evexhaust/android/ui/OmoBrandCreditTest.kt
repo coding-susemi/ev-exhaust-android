@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import com.evexhaust.android.R
@@ -59,26 +60,31 @@ class OmoBrandCreditTest {
         composeRule.onNodeWithTag(DashboardTestTags.INTRO_OMO_WATERMARK, useUnmergedTree = true).assertDoesNotExist()
 
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
-        val creditCard = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
-        val soundBounds = creditCard.assertIsDisplayed().assertTextContains(OMO_CREDIT_TITLE)
-            .assertTextContains(OMO_CREDIT_SUBTITLE).getUnclippedBoundsInRoot()
-        composeRule.onNodeWithTag("r05_ride_tab").performClick()
-        assertEquals(soundBounds, creditCard.assertIsDisplayed().getUnclippedBoundsInRoot())
+        composeRule.onNodeWithTag("r05_sound_tab").assertDoesNotExist()
+        composeRule.onNodeWithTag("r05_ride_tab").assertDoesNotExist()
         composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
 
         composeRule.onNodeWithTag(DashboardTestTags.DRIVING_SAFETY_NOTICE_CARD)
             .performScrollTo()
             .assertIsDisplayed()
-        assertEquals(soundBounds, creditCard.assertIsDisplayed().getUnclippedBoundsInRoot())
+        val creditCard = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
+            .performScrollTo()
+            .assertIsDisplayed()
         creditCard.assertTextContains(OMO_CREDIT_SECTION_LABEL)
         creditCard.assertTextContains(OMO_CREDIT_TITLE)
         creditCard.assertTextContains(OMO_CREDIT_SUBTITLE)
+        composeRule.onNodeWithText("↗", useUnmergedTree = true).assertDoesNotExist()
+        val arrowBounds = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_ARROW, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(32.dp, arrowBounds.width)
+        assertEquals(32.dp, arrowBounds.height)
 
         val safetyBounds = composeRule.onNodeWithTag(DashboardTestTags.DRIVING_SAFETY_NOTICE_CARD)
             .getUnclippedBoundsInRoot()
         val creditBounds = creditCard.getUnclippedBoundsInRoot()
         assertTrue(
-            "Credit card should sit below DrivingSafetyNoticeCard: safety=$safetyBounds credit=$creditBounds",
+            "Credit card should sit below DrivingSafetyNoticeCard inside scroll: safety=$safetyBounds credit=$creditBounds",
             creditBounds.top >= safetyBounds.bottom,
         )
         assertTrue(

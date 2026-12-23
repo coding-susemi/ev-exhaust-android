@@ -61,7 +61,7 @@ internal fun PeakSpeedSetting(savedKmh: Int, onApply: (Int) -> Unit) {
         border = BorderStroke(CockpitSpacing.hairline, LocalCockpitExtendedColors.current.cutCornerStroke),
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(CockpitSpacing.lg),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
         ) {
             SettingsHeading("주행음 피크 속도")
@@ -129,7 +129,7 @@ internal fun AdaptiveActionPair(
 @Composable
 internal fun OutputSettings(state: RiderDashboardUiState, actions: DashboardActions) {
     var editor by rememberSaveable { mutableStateOf<String?>(null) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsKey(
                 "부스트", { editor = if (editor == "boost") null else "boost" },
@@ -169,7 +169,7 @@ internal fun OutputBoostSettingCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(CockpitSpacing.lg),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
         ) {
             SettingsHeading("출력 부스트")
@@ -246,7 +246,7 @@ internal fun DrivingSafetyNoticeCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(CockpitSpacing.lg),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(CockpitSpacing.xs),
         ) {
             SettingsHeading("운전 안전 안내")

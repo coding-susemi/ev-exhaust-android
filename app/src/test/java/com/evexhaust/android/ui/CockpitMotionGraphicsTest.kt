@@ -3,6 +3,7 @@ package com.evexhaust.android.ui
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -226,7 +227,8 @@ class CockpitMotionComposeTest {
             .assertIsDisplayed()
             .assertTextContains("52.8")
         composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
-            .assertTextContains("터치 시 정지")
+            .assertContentDescriptionEquals("시동 끄기")
+        composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STOP_HINT_PILL).assertDoesNotExist()
 
         composeRule.runOnUiThread {
             telemetryState.value = telemetryState.value.copy(

@@ -3,7 +3,9 @@ package com.evexhaust.android.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,18 +27,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -52,23 +58,32 @@ import com.evexhaust.android.R
 internal fun SettingsGear(onClick: () -> Unit) {
     val ink = MaterialTheme.colorScheme.onSurface
     val accent = LocalCockpitExtendedColors.current.accent
+    val context = LocalContext.current
+    val motionOverride = LocalCockpitReducedMotionOverride.current
+    val reducedMotion = remember(context, motionOverride) {
+        isReducedMotionEnabled(
+            animatorDurationScale = readAnimatorDurationScale(context),
+            isRobolectricRuntime = false,
+            override = motionOverride,
+        )
+    }
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val bounce = spring<Float>(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.90f else 1f,
-        animationSpec = bounce,
+        targetValue = if (isPressed && !reducedMotion) 0.90f else 1f,
+        animationSpec = if (reducedMotion) snap() else bounce,
         label = "settingsGearScale",
     )
     val rotation by animateFloatAsState(
-        targetValue = if (isPressed) 24f else 0f,
-        animationSpec = bounce,
+        targetValue = if (isPressed && !reducedMotion) 24f else 0f,
+        animationSpec = if (reducedMotion) snap() else bounce,
         label = "settingsGearRotation",
     )
     val highlight by animateColorAsState(
         targetValue = if (isPressed) accent else accent.copy(alpha = 0f),
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        animationSpec = if (reducedMotion) snap() else spring(stiffness = Spring.StiffnessMedium),
         label = "settingsGearHighlight",
     )
     IconButton(
@@ -106,81 +121,154 @@ internal fun SettingsGear(onClick: () -> Unit) {
 internal fun GaugeControls(
     slice: PresetAndTuningSlice,
     actions: DashboardActions,
-    telemetryState: State<CockpitTelemetrySlice>,
     keyHeight: Dp,
 ) {
     val observer = LocalCockpitRecompositionObserver.current
     SideEffect { observer?.invoke("GaugeControls") }
     val enabled = slice.idleEngineSoundEnabled
-    val colors = MaterialTheme.colorScheme
-    val ink = if (enabled) colors.primary else MainInstruments.steel
+    val extended = LocalCockpitExtendedColors.current
+    val context = LocalContext.current
+    val motionOverride = LocalCockpitReducedMotionOverride.current
+    val reducedMotion = remember(context, motionOverride) {
+        isReducedMotionEnabled(
+            animatorDurationScale = readAnimatorDurationScale(context),
+            isRobolectricRuntime = false,
+            override = motionOverride,
+        )
+    }
+    val accent = extended.accent
+    val animDuration = if (reducedMotion) 0 else 220
+    val borderColor by animateColorAsState(
+        targetValue = if (enabled) accent.copy(alpha = 0.78f) else MainInstruments.steel.copy(alpha = 0.35f),
+        animationSpec = tween(animDuration),
+        label = "idleBorderColor",
+    )
+    val trackColor by animateColorAsState(
+        targetValue = if (enabled) accent.copy(alpha = 0.90f) else Color(0xFF0A111A),
+        animationSpec = tween(animDuration),
+        label = "idleTrackColor",
+    )
+    val dotColor by animateColorAsState(
+        targetValue = if (enabled) accent else MainInstruments.steel,
+        animationSpec = tween(animDuration),
+        label = "idleDotColor",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (enabled) CockpitColors.TextPrimary else Color(0xFFB4C4D4),
+        animationSpec = tween(animDuration),
+        label = "idleLabelColor",
+    )
+    val stateColor by animateColorAsState(
+        targetValue = if (enabled) accent else MainInstruments.steel,
+        animationSpec = tween(animDuration),
+        label = "idleStateColor",
+    )
     val haptic = LocalHapticFeedback.current
-    Box(Modifier.fillMaxWidth().height(keyHeight).testTag(DashboardTestTags.IDLE_ENGINE_ROW)) {
-        MetalPlate(R.drawable.cockpit_idle_wide, Modifier.matchParentSize())
-        Row(Modifier.matchParentSize(), verticalAlignment = Alignment.CenterVertically) {
-            IgnitionStatus(telemetryState, Modifier.weight(1f))
-            Spacer(Modifier.size(CockpitSpacing.hairline, CockpitSpacing.xl).background(MainInstruments.steel))
-            Row(
-                Modifier.weight(1f).height(keyHeight)
-                    .testTag(DashboardTestTags.IDLE_ENGINE_SOUND_SWITCH)
-                    .semantics { contentDescription = "정차 아이들" }
-                    .toggleable(value = enabled, role = Role.Switch) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        actions.onToggleIdleEngineSound(it)
-                    }
-                    .padding(horizontal = CockpitSpacing.md),
-                horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "IDLE", Modifier.weight(1f, fill = false),
-                    style = MaterialTheme.typography.labelLarge, color = CockpitColors.TextPrimary,
-                    maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(9.sp, 15.sp),
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(keyHeight)
+            .testTag(DashboardTestTags.IDLE_ENGINE_ROW),
+    ) {
+        MetalPlate(R.drawable.cockpit_idle_wide, Modifier.matchParentSize(), illuminated = enabled)
+        Box(
+            Modifier
+                .matchParentSize()
+                .clip(CockpitShapes.control)
+                .background(
+                    if (enabled) {
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.16f),
+                                accent.copy(alpha = 0.06f),
+                                accent.copy(alpha = 0.18f),
+                            ),
+                        )
+                    } else {
+                        Brush.horizontalGradient(
+                            colors = listOf(Color(0x45060B12), Color(0x35060B12)),
+                        )
+                    },
                 )
-                Box(
-                    Modifier.size(42.dp, 20.dp).background(if (enabled) ink else colors.surfaceContainerHighest, CockpitShapes.pill)
-                        .border(CockpitSpacing.hairline, ink, CockpitShapes.pill).padding(3.dp),
-                    contentAlignment = if (enabled) Alignment.CenterEnd else Alignment.CenterStart,
-                ) {
-                    Spacer(Modifier.size(14.dp).background(if (enabled) colors.onPrimary else CockpitColors.TextPrimary, CircleShape))
+                .border(
+                    width = if (enabled) 1.25.dp else CockpitSpacing.hairline,
+                    color = borderColor,
+                    shape = CockpitShapes.control,
+                ),
+        )
+        Row(
+            Modifier
+                .matchParentSize()
+                .testTag(DashboardTestTags.IDLE_ENGINE_SOUND_SWITCH)
+                .semantics { contentDescription = "정차 배기음" }
+                .toggleable(value = enabled, role = Role.Switch) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    actions.onToggleIdleEngineSound(it)
                 }
-                Text(
-                    if (enabled) "ON" else "OFF", Modifier.weight(0.8f, fill = false),
-                    style = MaterialTheme.typography.labelLarge, color = CockpitColors.TextPrimary,
-                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                    autoSize = TextAutoSize.StepBased(9.sp, 14.sp),
+                .padding(horizontal = CockpitSpacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .drawBehind {
+                        if (enabled) {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(accent.copy(alpha = 0.65f), Color.Transparent),
+                                    center = center,
+                                    radius = size.minDimension * 0.78f,
+                                ),
+                                radius = size.minDimension * 0.78f,
+                                center = center,
+                            )
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Spacer(Modifier.size(9.dp).background(dotColor, CircleShape))
+            }
+            Text(
+                text = "정차 배기음",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap().copy(
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = labelColor,
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(10.sp, 16.sp),
+            )
+            Box(
+                Modifier
+                    .size(44.dp, 22.dp)
+                    .background(trackColor, CockpitShapes.pill)
+                    .border(
+                        width = if (enabled) 1.2.dp else CockpitSpacing.hairline,
+                        color = if (enabled) accent else MainInstruments.steel,
+                        shape = CockpitShapes.pill,
+                    )
+                    .padding(3.dp),
+                contentAlignment = if (enabled) Alignment.CenterEnd else Alignment.CenterStart,
+            ) {
+                Spacer(
+                    Modifier
+                        .size(16.dp)
+                        .background(if (enabled) extended.onAccent else Color(0xFF9AB0C0), CircleShape),
                 )
             }
+            Text(
+                text = if (enabled) "ON" else "OFF",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    shadow = if (enabled) Shadow(accent.copy(alpha = 0.55f), Offset.Zero, 10f) else null,
+                ),
+                color = stateColor,
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(10.sp, 14.sp),
+            )
         }
-    }
-}
-
-// Only this readout subscribes to the fast state; IDLE is a separate, latched preference.
-@Composable
-private fun IgnitionStatus(telemetryState: State<CockpitTelemetrySlice>, modifier: Modifier) {
-    val telemetry = telemetryState.value
-    Row(
-        modifier.padding(horizontal = CockpitSpacing.lg),
-        horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.md, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Spacer(
-            Modifier.size(10.dp).background(
-                if (telemetry.isActiveOrStarting) MaterialTheme.colorScheme.primary else MainInstruments.steel,
-                CircleShape,
-            ),
-        )
-        Text(
-            when {
-                telemetry.isRunning -> "시동 ON"
-                telemetry.isActiveOrStarting -> "시동 중"
-                else -> "시동 OFF"
-            },
-            style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap(),
-            color = CockpitColors.TextPrimary,
-            maxLines = 1,
-            autoSize = TextAutoSize.StepBased(10.sp, 16.sp),
-            softWrap = false,
-        )
     }
 }

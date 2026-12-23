@@ -75,7 +75,7 @@ class KoreanLineBreakTest {
             assertEquals(1, activeAccentLabel.lineCount)
             assertTrue(!activeAccentLabel.isLineEllipsized(activeAccentLabel.lineCount - 1))
 
-            compose.onNodeWithTag("r05_ride_tab").performClick()
+            compose.onNodeWithTag("r05_ride_tab").assertDoesNotExist()
             compose.onNodeWithTag(MODE_GPS_BUTTON).assertDoesNotExist()
             compose.onNodeWithTag(MODE_SIMULATOR_BUTTON).assertDoesNotExist()
             val body = "알림 권한이 없어도 계기판을 터치하면 언제든 주행음을 멈출 수 있습니다."
@@ -192,7 +192,6 @@ class KoreanLineBreakTest {
         val auxTip = "연결 순서 팁: USB-C AUX 젠더는 3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야 소리가 정상 출력됩니다."
         val guideTip = "USB-C AUX 젠더 사용 시에는 3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야 소리가 정상 출력됩니다."
         compose.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
-        compose.onNodeWithTag("r05_ride_tab").performClick()
         compose.onNodeWithText("고급 설정").performScrollTo().performClick()
 
         val tipResults = mutableListOf<TextLayoutResult>()
@@ -245,30 +244,22 @@ class KoreanLineBreakTest {
         }
 
         compose.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
-        val soundCreditBounds = compose.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
+        compose.onNodeWithTag("r05_sound_tab").assertDoesNotExist()
+        compose.onNodeWithTag("r05_ride_tab").assertDoesNotExist()
+        compose.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
+            .performScrollTo()
             .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-
-        fun assertCreditPhraseWrap() {
-            val sectionLayout = layoutFor(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD, OMO_CREDIT_SECTION_LABEL)
-            assertTrue("Section label lines=${sectionLayout.lineCount}", sectionLayout.lineCount in 1..2)
-            assertTrue(!sectionLayout.isLineEllipsized(sectionLayout.lineCount - 1))
-
-            val subtitleLayout = layoutFor(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD, OMO_CREDIT_SUBTITLE)
-            assertTrue("Subtitle lines=${subtitleLayout.lineCount}", subtitleLayout.lineCount in 1..2)
-            assertTrue(!subtitleLayout.isLineEllipsized(subtitleLayout.lineCount - 1))
-            val subtitleLastLine = OMO_CREDIT_SUBTITLE.substring(subtitleLayout.getLineStart(subtitleLayout.lineCount - 1))
-            assertTrue("Subtitle last line: $subtitleLastLine", subtitleLastLine.endsWith("제작"))
-        }
-
-        assertCreditPhraseWrap()
-
-        compose.onNodeWithTag("r05_ride_tab").performClick()
-        compose.onNodeWithTag(DashboardTestTags.AUDIO_ROUTING_CARD).assertDoesNotExist()
-        val rideCreditBounds = compose.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
+        compose.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_ARROW, useUnmergedTree = true)
             .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-        assertEquals("Fixed credit should stay anchored across tabs", soundCreditBounds, rideCreditBounds)
-        assertCreditPhraseWrap()
+
+        val sectionLayout = layoutFor(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD, OMO_CREDIT_SECTION_LABEL)
+        assertTrue("Section label lines=${sectionLayout.lineCount}", sectionLayout.lineCount == 1)
+        assertTrue(!sectionLayout.isLineEllipsized(sectionLayout.lineCount - 1))
+
+        val subtitleLayout = layoutFor(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD, OMO_CREDIT_SUBTITLE)
+        assertTrue("Subtitle lines=${subtitleLayout.lineCount}", subtitleLayout.lineCount in 1..2)
+        assertTrue(!subtitleLayout.isLineEllipsized(subtitleLayout.lineCount - 1))
+        val subtitleLastLine = OMO_CREDIT_SUBTITLE.substring(subtitleLayout.getLineStart(subtitleLayout.lineCount - 1))
+        assertTrue("Subtitle last line: $subtitleLastLine", subtitleLastLine.endsWith("제작"))
     }
 }

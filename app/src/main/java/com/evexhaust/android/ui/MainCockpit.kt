@@ -111,8 +111,8 @@ internal fun MainCockpit(
                         rowGap = gap,
                     )
                     Column {
-                        MainControlHeading("시동 · 정차 아이들", headingHeight)
-                        GaugeControls(controls, actions, telemetryState, keyHeight)
+                        MainControlHeading("정차 배기음", headingHeight)
+                        GaugeControls(controls, actions, keyHeight)
                     }
                 }
             }

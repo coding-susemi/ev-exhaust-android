@@ -1,5 +1,8 @@
 package com.evexhaust.android.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -14,14 +17,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -41,16 +46,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -65,9 +75,16 @@ import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.VolumeMode
@@ -76,8 +93,61 @@ import com.evexhaust.android.session.RideMode
 import com.evexhaust.android.storage.CockpitAccentPreset
 import kotlin.math.roundToInt
 
-// The wide key's built-in status light occupies the outer tenth of the artwork.
 private const val MENU_KEY_CONTENT_FRACTION = 0.8f
+internal const val KEY_LEFT_SLOT_CENTER_FRACTION = 0.084f
+private const val KEY_RIGHT_CHEVRON_CENTER_FRACTION = 0.893f
+private const val KEY_SELECTOR_TITLE_INSET_FRACTION = 0.165f
+private val PRESET_MENU_MAX_HEIGHT = 256.dp
+private val VolumeLowCyanStart = Color(0xFF28CAE8)
+private val VolumeLowCyan = Color(0xFF36E0F6)
+private val VolumeMidLime = Color(0xFFBAFF30)
+private val VolumeHighAmber = Color(0xFFFF9F1C)
+private val VolumePeakRed = Color(0xFFFF4D4F)
+
+internal fun resolveVolumeLevelColor(
+    volume: Float,
+    muted: Boolean,
+    mutedColor: Color,
+): Color {
+    if (muted) return mutedColor
+    val v = if (volume.isFinite()) volume.coerceIn(0f, 1f) else 0f
+    return when {
+        v <= 0.30f -> lerp(VolumeLowCyanStart, VolumeLowCyan, v / 0.30f)
+        v <= 0.60f -> lerp(VolumeLowCyan, VolumeMidLime, (v - 0.30f) / 0.30f)
+        v <= 0.82f -> lerp(VolumeMidLime, VolumeHighAmber, (v - 0.60f) / 0.22f)
+        else -> lerp(VolumeHighAmber, VolumePeakRed, (v - 0.82f) / 0.18f)
+    }
+}
+
+internal fun resolveVolumeGlowAlpha(volume: Float, muted: Boolean): Float {
+    if (muted) return 0f
+    val v = if (volume.isFinite()) volume.coerceIn(0f, 1f) else 0f
+    return (0.14f + 0.56f * v).coerceIn(0f, 0.72f)
+}
+
+internal class UpwardMenuPositionProvider(
+    private val gapPx: Int,
+    private val topMarginPx: Int,
+    private val sideMarginPx: Int,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val maxX = (windowSize.width - popupContentSize.width - sideMarginPx).coerceAtLeast(sideMarginPx)
+        val x = anchorBounds.left.coerceIn(sideMarginPx, maxX)
+        val aboveY = anchorBounds.top - popupContentSize.height - gapPx
+        val belowY = anchorBounds.bottom + gapPx
+        val y = if (aboveY >= topMarginPx || anchorBounds.top >= windowSize.height - anchorBounds.bottom) {
+            aboveY.coerceAtLeast(topMarginPx)
+        } else {
+            belowY.coerceAtMost((windowSize.height - popupContentSize.height - topMarginPx).coerceAtLeast(topMarginPx))
+        }
+        return IntOffset(x, y)
+    }
+}
 // Remap the key's copper highlights to lime without painting its transparent corners.
 private val illuminatedKey = ColorFilter.colorMatrix(
     ColorMatrix(
@@ -207,6 +277,17 @@ private fun <T> PresetSelector(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
+    val extended = LocalCockpitExtendedColors.current
+    val density = LocalDensity.current
+    val positionProvider = remember(density) {
+        with(density) {
+            UpwardMenuPositionProvider(
+                gapPx = 6.dp.roundToPx(),
+                topMarginPx = 12.dp.roundToPx(),
+                sideMarginPx = 8.dp.roundToPx(),
+            )
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val selectorWidth = maxWidth
         val activeTitle = describe(active).title
@@ -221,45 +302,132 @@ private fun <T> PresetSelector(
                 }
                 .clickable(role = Role.Button) { expanded = !expanded },
             selector = true,
+            expanded = expanded,
             keyHeight = keyHeight,
-            expanded = expanded,
+            slotIconTag = "${id}_slot_icon",
         )
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier.width(selectorWidth),
-            shape = CockpitShapes.cutCard,
-            containerColor = colors.surface,
-            border = BorderStroke(CockpitSpacing.hairline, colors.outline),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = CockpitSpacing.sm, vertical = 6.dp)
-                    .semantics { testTagsAsResourceId = true }
-                    .testTag("${id}_menu")
-                    .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+        if (expanded) {
+            val scrollState = rememberScrollState()
+            val scrollable = choices.size > 4
+            Popup(
+                popupPositionProvider = positionProvider,
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true),
             ) {
-                choices.forEach { preset ->
-                    val isActive = preset == active
-                    val item = describe(preset)
-                    PresetKeycap(
-                        title = item.title,
-                        tag = item.badge,
-                        modifier = Modifier
-                            .testTag(item.testTag)
-                            .semantics {
-                                contentDescription = "${item.title}, ${item.caption}"
+                Surface(
+                    modifier = Modifier.width(selectorWidth),
+                    shape = CockpitShapes.cutCard,
+                    color = colors.surface,
+                    border = BorderStroke(CockpitSpacing.hairline, extended.accent.copy(alpha = 0.48f)),
+                    shadowElevation = 12.dp,
+                ) {
+                    Box(Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (scrollable) Modifier.heightIn(max = PRESET_MENU_MAX_HEIGHT) else Modifier)
+                                .verticalScroll(scrollState)
+                                .padding(
+                                    start = CockpitSpacing.sm,
+                                    end = if (scrollable) 14.dp else CockpitSpacing.sm,
+                                    top = 6.dp,
+                                    bottom = 6.dp,
+                                )
+                                .semantics { testTagsAsResourceId = true }
+                                .testTag("${id}_menu")
+                                .selectableGroup(),
+                            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+                        ) {
+                            choices.forEach { preset ->
+                                val isActive = preset == active
+                                val item = describe(preset)
+                                PresetKeycap(
+                                    title = item.title,
+                                    tag = item.badge,
+                                    modifier = Modifier
+                                        .testTag(item.testTag)
+                                        .semantics {
+                                            contentDescription = "${item.title}, ${item.caption}"
+                                        }
+                                        .selectable(selected = isActive, role = Role.RadioButton) {
+                                            if (expanded) {
+                                                expanded = false
+                                                onSelect(preset)
+                                            }
+                                        },
+                                    selected = isActive,
+                                    keyHeight = CockpitSpacing.thumbTargetMin,
+                                )
                             }
-                            .selectable(selected = isActive, role = Role.RadioButton) {
-                                if (expanded) {
-                                    expanded = false
-                                    onSelect(preset)
+                        }
+                        if (scrollable && scrollState.canScrollBackward) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .height(16.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(colors.surface.copy(alpha = 0.92f), Color.Transparent),
+                                        ),
+                                    ),
+                            )
+                        }
+                        if (scrollable && scrollState.canScrollForward) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(24.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(Color.Transparent, colors.surface.copy(alpha = 0.95f)),
+                                        ),
+                                    ),
+                                contentAlignment = Alignment.BottomCenter,
+                            ) {
+                                Canvas(Modifier.padding(bottom = 4.dp).size(12.dp, 6.dp)) {
+                                    drawPath(
+                                        Path().apply {
+                                            moveTo(0f, 0f)
+                                            lineTo(center.x, size.height)
+                                            lineTo(size.width, 0f)
+                                        },
+                                        color = extended.accent.copy(alpha = 0.85f),
+                                        style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                    )
                                 }
-                            },
-                        selected = isActive,
-                    )
+                            }
+                        }
+                        if (scrollable && scrollState.maxValue > 0) {
+                            Canvas(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .padding(vertical = 8.dp),
+                            ) {
+                                val trackX = size.width - 5.dp.toPx()
+                                val trackWidth = 2.5.dp.toPx()
+                                val trackHeight = size.height
+                                val totalContent = trackHeight + scrollState.maxValue.toFloat()
+                                val thumbHeight = (trackHeight * (trackHeight / totalContent)).coerceIn(24.dp.toPx(), trackHeight)
+                                val thumbY = if (scrollState.maxValue > 0) {
+                                    (trackHeight - thumbHeight) * (scrollState.value.toFloat() / scrollState.maxValue.toFloat())
+                                } else 0f
+                                drawRoundRect(
+                                    color = MainInstruments.steel.copy(alpha = 0.30f),
+                                    topLeft = Offset(trackX - trackWidth / 2f, 0f),
+                                    size = Size(trackWidth, trackHeight),
+                                    cornerRadius = CornerRadius(trackWidth),
+                                )
+                                drawRoundRect(
+                                    color = extended.accent.copy(alpha = 0.78f),
+                                    topLeft = Offset(trackX - trackWidth / 2f, thumbY),
+                                    size = Size(trackWidth, thumbHeight),
+                                    cornerRadius = CornerRadius(trackWidth),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -286,6 +454,7 @@ private fun PresetKeycap(
     expanded: Boolean = false,
     selected: Boolean = false,
     keyHeight: Dp = CockpitSpacing.thumbTargetMin,
+    slotIconTag: String? = null,
 ) {
     val led = CockpitNightOledColorScheme.primary
     val colors = MaterialTheme.colorScheme
@@ -297,13 +466,18 @@ private fun PresetKeycap(
             if (selector || selected) R.drawable.cockpit_key_on_wide else R.drawable.cockpit_metal_card_bg_wide,
             Modifier.matchParentSize(), illuminated = selected,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(MENU_KEY_CONTENT_FRACTION),
-            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (selector) {
-                Canvas(Modifier.size(CockpitSpacing.xl)) {
+        if (selector) {
+            BoxWithConstraints(Modifier.matchParentSize()) {
+                val iconSize = if (keyHeight <= 52.dp) 22.dp else CockpitSpacing.xl
+                val chevronWidth = 14.dp
+                val chevronHeight = 7.dp
+                Canvas(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(x = maxWidth * KEY_LEFT_SLOT_CENTER_FRACTION - iconSize / 2)
+                        .size(iconSize)
+                        .then(if (slotIconTag != null) Modifier.testTag(slotIconTag) else Modifier),
+                ) {
                     val stroke = 2.dp.toPx()
                     val radius = size.minDimension * 0.36f
                     when (mode) {
@@ -329,26 +503,25 @@ private fun PresetKeycap(
                         }
                     }
                 }
-            }
-            Text(
-                text = title,
-                modifier = Modifier.weight(1f),
-                color = colors.onSurface,
-                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap().copy(fontWeight = FontWeight.Bold),
-                textAlign = if (selector) TextAlign.Center else TextAlign.Start,
-                autoSize = TextAutoSize.StepBased(10.sp, if (selector) 18.sp else 16.sp),
-                softWrap = false,
-                maxLines = 1,
-            )
-            if (!selector) Text(
-                text = tag,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (selected) led else colors.onSurfaceVariant,
-                softWrap = false, autoSize = TextAutoSize.StepBased(8.sp, 11.sp),
-                maxLines = 1,
-            )
-            if (selector) {
-                Canvas(Modifier.size(CockpitSpacing.lg, CockpitSpacing.sm)) {
+                Text(
+                    text = title,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                        .padding(horizontal = maxWidth * KEY_SELECTOR_TITLE_INSET_FRACTION),
+                    color = colors.onSurface,
+                    style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap().copy(fontWeight = FontWeight.Bold),
+                    textAlign = TextAlign.Center,
+                    autoSize = TextAutoSize.StepBased(10.sp, 18.sp),
+                    softWrap = false,
+                    maxLines = 1,
+                )
+                Canvas(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(x = maxWidth * KEY_RIGHT_CHEVRON_CENTER_FRACTION - chevronWidth / 2)
+                        .size(chevronWidth, chevronHeight),
+                ) {
                     rotate(if (expanded) 180f else 0f) {
                         drawPath(
                             Path().apply { moveTo(0f, 0f); lineTo(center.x, size.height); lineTo(size.width, 0f) },
@@ -356,6 +529,30 @@ private fun PresetKeycap(
                         )
                     }
                 }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(MENU_KEY_CONTENT_FRACTION),
+                horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    modifier = Modifier.weight(1f),
+                    color = colors.onSurface,
+                    style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap().copy(fontWeight = FontWeight.Bold),
+                    textAlign = TextAlign.Start,
+                    autoSize = TextAutoSize.StepBased(10.sp, 16.sp),
+                    softWrap = false,
+                    maxLines = 1,
+                )
+                Text(
+                    text = tag,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) led else colors.onSurfaceVariant,
+                    softWrap = false, autoSize = TextAutoSize.StepBased(8.sp, 11.sp),
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -405,9 +602,30 @@ internal fun VolumeAndMuteRowCard(
     keyHeight: Dp = CockpitSpacing.thumbTargetMin,
 ) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val motionOverride = LocalCockpitReducedMotionOverride.current
+    val reducedMotion = remember(context, motionOverride) {
+        isReducedMotionEnabled(
+            animatorDurationScale = readAnimatorDurationScale(context),
+            isRobolectricRuntime = false,
+            override = motionOverride,
+        )
+    }
     val volume = presetSlice.activeVolume.coerceIn(0f, 1f)
     val muted = presetSlice.isUserMuted
-    val fill = if (muted) colors.onSurfaceVariant else MainInstruments.output
+    val targetFill = resolveVolumeLevelColor(volume, muted, colors.onSurfaceVariant)
+    val animatedFill by animateColorAsState(
+        targetValue = targetFill,
+        animationSpec = if (reducedMotion || muted) snap() else tween(durationMillis = 220),
+        label = "volumeLevelColor",
+    )
+    val fill = if (muted) colors.onSurfaceVariant else animatedFill
+    val glowAlpha = resolveVolumeGlowAlpha(volume, muted)
+    val percentColor = if (muted) {
+        colors.onSurfaceVariant
+    } else {
+        lerp(CockpitColors.TextPrimary, fill, 0.42f)
+    }
     Row(
         modifier.fillMaxWidth().height(keyHeight).testTag(DashboardTestTags.VOLUME_MUTE_ROW),
         horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
@@ -430,12 +648,17 @@ internal fun VolumeAndMuteRowCard(
                 horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                VolumeRail(volume, actions.onVolumeChange, fill, Modifier.weight(1f))
+                VolumeRail(volume, actions.onVolumeChange, fill, glowAlpha, muted, Modifier.weight(1f))
                 Text(
                     text = "${(volume * 100f).roundToInt()}%",
                     modifier = Modifier.width(CockpitSpacing.thumbTargetMin).testTag(DashboardTestTags.VOLUME_PERCENT_TEXT),
-                    style = MaterialTheme.typography.titleMedium.withTabularNumerals().copy(fontWeight = FontWeight.Bold),
-                    color = CockpitColors.TextPrimary,
+                    style = MaterialTheme.typography.titleMedium.withTabularNumerals().copy(
+                        fontWeight = FontWeight.Bold,
+                        shadow = if (!muted && volume >= 0.55f) {
+                            Shadow(fill.copy(alpha = glowAlpha * 0.65f), Offset.Zero, 10f)
+                        } else null,
+                    ),
+                    color = percentColor,
                     autoSize = TextAutoSize.StepBased(10.sp, 17.sp),
                     softWrap = false,
                     textAlign = TextAlign.Center,
@@ -451,10 +674,12 @@ private fun VolumeRail(
     volume: Float,
     onChange: (Float) -> Unit,
     fill: Color,
+    glowAlpha: Float,
+    muted: Boolean,
     modifier: Modifier,
 ) {
     val rail = MainInstruments.steel
-    val pointer = MaterialTheme.colorScheme.tertiary
+    val pointer = if (muted) MainInstruments.steel else lerp(fill, Color.White, 0.25f)
     Box(modifier, contentAlignment = Alignment.Center) {
         val sliderState = remember { SliderState(value = volume) }
         sliderState.value = volume
@@ -482,8 +707,34 @@ private fun VolumeRail(
                         }
                     }
                     val top = Offset(0f, center.y - 3 * unit)
-                    drawRoundRect(rail, top, Size(size.width, 6 * unit), CornerRadius(unit))
-                    drawRoundRect(fill, top, Size(size.width * volume, 6 * unit), CornerRadius(unit))
+                    val filledWidth = size.width * volume
+                    drawRoundRect(rail.copy(alpha = 0.65f), top, Size(size.width, 6 * unit), CornerRadius(unit))
+                    if (filledWidth > 0.5f) {
+                        if (!muted && glowAlpha > 0f) {
+                            drawRoundRect(
+                                color = fill.copy(alpha = glowAlpha * 0.34f),
+                                topLeft = Offset(0f, center.y - 6 * unit),
+                                size = Size(filledWidth, 12 * unit),
+                                cornerRadius = CornerRadius(4 * unit),
+                            )
+                            drawRoundRect(
+                                color = fill.copy(alpha = glowAlpha * 0.48f),
+                                topLeft = Offset(0f, center.y - 4.2f * unit),
+                                size = Size(filledWidth, 8.4f * unit),
+                                cornerRadius = CornerRadius(2.5f * unit),
+                            )
+                        }
+                        val fillBrush = if (muted) {
+                            Brush.horizontalGradient(listOf(fill, fill), startX = 0f, endX = filledWidth)
+                        } else {
+                            Brush.horizontalGradient(
+                                colors = listOf(lerp(VolumeLowCyan, fill, 0.35f), fill),
+                                startX = 0f,
+                                endX = filledWidth,
+                            )
+                        }
+                        drawRoundRect(fillBrush, top, Size(filledWidth, 6 * unit), CornerRadius(unit))
+                    }
                 }
             },
         )
@@ -498,7 +749,7 @@ internal fun AudioAndColorSettings(slice: PresetAndTuningSlice, actions: Dashboa
         VolumeMode.NIGHT -> "야간(-5dB)"
     }
     val colors = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md)) {
+    Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm)) {
         Surface(
             modifier = Modifier.fillMaxWidth().testTag("audio_color_summary")
                 .clip(CockpitShapes.cutCard)
@@ -508,13 +759,16 @@ internal fun AudioAndColorSettings(slice: PresetAndTuningSlice, actions: Dashboa
             color = colors.surface,
             border = BorderStroke(CockpitSpacing.hairline, colors.outlineVariant),
         ) {
-            Column(Modifier.padding(horizontal = CockpitSpacing.md, vertical = CockpitSpacing.sm)) {
+            Column(
+                Modifier.padding(horizontal = CockpitSpacing.md, vertical = CockpitSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 SettingsHeading("오디오 · 컬러") {
                     Text(if (expanded) "접기" else "펼치기", style = MaterialTheme.typography.labelMedium.withKoreanPhraseWrap(),
                         color = CockpitColors.TextSecondary)
                 }
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = CockpitSpacing.md),
+                    Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -522,7 +776,7 @@ internal fun AudioAndColorSettings(slice: PresetAndTuningSlice, actions: Dashboa
                     Text(mode, style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(), color = MainInstruments.output)
                 }
                 Row(
-                    Modifier.fillMaxWidth().padding(bottom = CockpitSpacing.sm),
+                    Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -555,8 +809,8 @@ internal fun SecondaryAudioAndStyleCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(CockpitSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
+                .padding(horizontal = CockpitSpacing.md, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
         ) {
             AccentColorSelector(presetSlice = presetSlice, actions = actions)
 

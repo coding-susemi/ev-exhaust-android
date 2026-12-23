@@ -80,7 +80,8 @@ class EvExhaustDashboardFailureTest {
         assertTrue("Resume must fit above the dial", resume.bottom <= warning.top + 160.dp)
         val ignitionNode = composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
             .assertIsDisplayed()
-            .assertTextContains("터치 시 정지")
+            .assertContentDescriptionEquals("시동 끄기")
+        composeRule.onNodeWithTag(DashboardTestTags.IGNITION_STOP_HINT_PILL).assertDoesNotExist()
         val stopBounds = ignitionNode.getUnclippedBoundsInRoot()
         assertTrue("START_STOP_BUTTON: $stopBounds", stopBounds.height >= 150.dp && stopBounds.width >= 150.dp)
         listOf(
@@ -91,8 +92,6 @@ class EvExhaustDashboardFailureTest {
             assertTrue("$tag: $bounds", bounds.height >= 48.dp)
         }
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
-        composeRule.onNodeWithTag(DashboardTestTags.NOTIFICATION_PERMISSION_BANNER).assertDoesNotExist()
-        composeRule.onNodeWithTag("r05_ride_tab").performClick()
         composeRule.onNodeWithTag(DashboardTestTags.NOTIFICATION_PERMISSION_BANNER).performScrollTo().assertIsDisplayed()
     }
 
@@ -147,11 +146,11 @@ class EvExhaustDashboardFailureTest {
         val toggle = composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
         toggle.assertTextContains("시동 ON").performClick()
         assertEquals(1, clicks)
-        toggle.assertTextContains("터치 시 정지").performClick()
+        toggle.assertContentDescriptionEquals("시동 끄기").performClick()
         assertEquals(2, clicks)
 
         state = RiderDashboardUiState(telemetry = RideUiTelemetry(isRunning = true))
-        toggle.assertTextContains("터치 시 정지").performClick().performClick()
+        toggle.assertContentDescriptionEquals("시동 끄기").performClick().performClick()
         assertEquals(4, clicks)
     }
 
@@ -178,7 +177,6 @@ class EvExhaustDashboardFailureTest {
         banner.assertIsDisplayed()
         composeRule.onNodeWithTag("chime_button").assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
-        composeRule.onNodeWithTag("r05_ride_tab").performClick()
         composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.ROUTING_STATUS_TEXT).performScrollTo().assertTextContains("출력 차단됨")
     }
@@ -217,7 +215,6 @@ class EvExhaustDashboardFailureTest {
         // GPS_PERMISSION_DENIED + notification denied: banners visible, Stop/Start unobstructed.
         composeRule.onNodeWithTag(DashboardTestTags.GPS_PERMISSION_BANNER).assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
-        composeRule.onNodeWithTag("r05_ride_tab").performClick()
         composeRule.onNodeWithTag(DashboardTestTags.NOTIFICATION_PERMISSION_BANNER).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).performClick()
         composeRule.onNodeWithTag(DashboardTestTags.GPS_PERMISSION_REQUEST_BUTTON).performScrollTo().performClick()
@@ -291,7 +288,7 @@ class EvExhaustDashboardFailureTest {
         )
         composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON)
             .assertIsDisplayed()
-            .assertTextContains("터치 시 정지")
+            .assertContentDescriptionEquals("시동 끄기")
         composeRule.onNodeWithTag(DashboardTestTags.MUTE_BUTTON)
             .assertIsDisplayed()
             .assertContentDescriptionEquals("음소거 해제")

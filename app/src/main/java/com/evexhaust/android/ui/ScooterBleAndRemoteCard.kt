@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.avas.core.telemetry.HandlebarRemoteMode
 import com.avas.core.telemetry.WheelCircumferencePreset
 import com.evexhaust.android.sensors.BleCscConnectionState
@@ -41,7 +42,7 @@ internal fun ScooterBleAndRemoteCard(slice: ScooterConnectionSlice, actions: Das
     LocalCockpitRecompositionObserver.current?.invoke("ScooterBleAndRemoteCard")
     Column(
         modifier = Modifier.fillMaxWidth().testTag(DashboardTestTags.SCOOTER_CONNECTION_CARD),
-        verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         SettingsSection("킥보드 · BLE") {
             BleWheelSensor(slice, actions)

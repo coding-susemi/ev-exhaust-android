@@ -56,8 +56,8 @@ fun AudioRoutingSamsungCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(CockpitSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.md),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
         ) {
             SettingsHeading("외부 스피커 오디오 라우팅")
 

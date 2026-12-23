@@ -85,23 +85,17 @@ class SoundV2SettingsAndLineBreakTest {
         node(SOUND_ENGINE_V2_CARD).assertDoesNotExist()
         node(SCOOTER_CONNECTION_CARD).assertDoesNotExist()
         node(SETTINGS_BUTTON).performClick()
-        node("r05_sound_tab").assertIsDisplayed().assertIsSelected()
-        node("r05_ride_tab").assertIsDisplayed()
-        node(SCOOTER_CONNECTION_CARD).assertDoesNotExist()
-        node(BLE_CSC_SWITCH).assertDoesNotExist()
+        node("r05_sound_tab").assertDoesNotExist()
+        node("r05_ride_tab").assertDoesNotExist()
         node(MODE_GPS_BUTTON).assertDoesNotExist()
         node(MODE_SIMULATOR_BUTTON).assertDoesNotExist()
-        node(SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
         node(SOUND_ENGINE_V2_CARD).performScrollTo().assertIsDisplayed()
+        node(SCOOTER_CONNECTION_CARD).assertExists()
     }
 
     private fun openRideTab() = with(DashboardTestTags) {
-        node("r05_ride_tab").performClick()
-        node("r05_ride_tab").assertIsSelected()
-        node(SOUND_ENGINE_V2_CARD).assertDoesNotExist()
         node(MODE_GPS_BUTTON).assertDoesNotExist()
         node(MODE_SIMULATOR_BUTTON).assertDoesNotExist()
-        node(SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
         node(SCOOTER_CONNECTION_CARD).performScrollTo().assertIsDisplayed()
         node(BLE_CSC_SWITCH).performScrollTo().assertIsDisplayed()
         node(WHEEL_FIELD).assertDoesNotExist()
@@ -191,14 +185,6 @@ class SoundV2SettingsAndLineBreakTest {
         )
         openSettings()
         with(DashboardTestTags) {
-            val soundCreditBounds = node(SETTINGS_OMO_CREDIT_CARD)
-                .assertIsDisplayed()
-                .assertTextContains(OMO_CREDIT_TITLE)
-                .getUnclippedBoundsInRoot()
-            assertTrue(
-                "Credit outside screen: $soundCreditBounds",
-                soundCreditBounds.left >= 0.dp && soundCreditBounds.right <= 360.dp && soundCreditBounds.bottom <= 640.dp,
-            )
             node(SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
             node(SIMULATOR_SPEED_SLIDER).assertDoesNotExist()
             node(PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
@@ -277,11 +263,6 @@ class SoundV2SettingsAndLineBreakTest {
                 .assertTextContains("터널 테스트")
             node(AUDIO_ROUTING_CARD).assertDoesNotExist()
             node(DRIVING_SAFETY_NOTICE_CARD).assertDoesNotExist()
-            val rideCreditBounds = node(SETTINGS_OMO_CREDIT_CARD)
-                .assertIsDisplayed()
-                .assertTextContains(OMO_CREDIT_TITLE)
-                .getUnclippedBoundsInRoot()
-            assertEquals("Fixed credit shifted across tabs", soundCreditBounds, rideCreditBounds)
             compose.onNodeWithText("고급 설정").performScrollTo().performClick()
             val rideOrdered = listOf(
                 BLE_CSC_SWITCH, WHEEL_FIELD, HANDLEBAR_REMOTE_SELECTOR,
@@ -300,12 +281,16 @@ class SoundV2SettingsAndLineBreakTest {
             )
             node(DRIVING_SAFETY_NOTICE_CARD).performScrollTo().assertIsDisplayed()
             val creditAfterScroll = node(SETTINGS_OMO_CREDIT_CARD)
+                .performScrollTo()
                 .assertIsDisplayed()
                 .assertTextContains(OMO_CREDIT_TITLE)
                 .getUnclippedBoundsInRoot()
-            assertEquals("Fixed credit moved while scrolling", rideCreditBounds, creditAfterScroll)
             assertTrue(
-                "DRIVING_SAFETY_NOTICE_CARD overlaps fixed credit",
+                "Credit outside screen: $creditAfterScroll",
+                creditAfterScroll.left >= 0.dp && creditAfterScroll.right <= 360.dp && creditAfterScroll.bottom <= 640.dp,
+            )
+            assertTrue(
+                "DRIVING_SAFETY_NOTICE_CARD overlaps scrolled credit",
                 node(DRIVING_SAFETY_NOTICE_CARD).getUnclippedBoundsInRoot().bottom <= creditAfterScroll.top,
             )
 
@@ -409,14 +394,14 @@ class SoundV2SettingsAndLineBreakTest {
         openSettings()
         compose.onNodeWithText("세부 조정").performScrollTo().performClick()
         assertFastTicksLeaveIdle(
-            expectedObserved = listOf("DashboardShell", "SoundEngineV2SettingsCard"),
-            checkedIdle = listOf("DashboardShell", "SoundEngineV2SettingsCard"),
+            expectedObserved = listOf("DashboardShell", "SoundEngineV2SettingsCard", "ScooterBleAndRemoteCard"),
+            checkedIdle = listOf("DashboardShell", "SoundEngineV2SettingsCard", "ScooterBleAndRemoteCard"),
         )
         openRideTab()
         node(DashboardTestTags.SCOOTER_PANEL_TOGGLE).performScrollTo().performClick()
         assertFastTicksLeaveIdle(
-            expectedObserved = listOf("ScooterBleAndRemoteCard"),
-            checkedIdle = listOf("DashboardShell", "ScooterBleAndRemoteCard"),
+            expectedObserved = emptyList(),
+            checkedIdle = listOf("DashboardShell", "SoundEngineV2SettingsCard", "ScooterBleAndRemoteCard"),
         )
         node(DashboardTestTags.CLOSE_SETTINGS).performClick()
         node(DashboardTestTags.SPEED_READOUT).assertTextContains("60.0")

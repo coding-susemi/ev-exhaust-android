@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -86,85 +84,81 @@ private fun DashboardSettings(
     modifier: Modifier,
     onClose: () -> Unit,
 ) {
-    var sound by rememberSaveable { mutableStateOf(true) }
-    val pages = rememberSaveableStateHolder()
     val compact = compactSettings()
-    val tabs: @Composable (Modifier) -> Unit = { tabModifier ->
-        Row(tabModifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsKey("사운드", { sound = true }, Modifier.weight(1f).testTag("r05_sound_tab"), selected = sound, role = Role.Tab)
-            SettingsKey("주행 · BLE", { sound = false }, Modifier.weight(1f).testTag("r05_ride_tab"), selected = !sound, role = Role.Tab)
-        }
-    }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val compactSound = compact || LocalDensity.current.fontScale > 1.1f
+    val scroll = rememberScrollState()
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(
-                "설정", if (compact) Modifier else Modifier.weight(1f), color = CockpitColors.TextPrimary,
+                "설정",
+                Modifier.weight(1f),
+                color = CockpitColors.TextPrimary,
                 style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
                     .withKoreanPhraseWrap(),
             )
             if (compact) {
-                tabs(Modifier.weight(1f))
                 IconButton(
-                    onClose, Modifier.size(48.dp).testTag(DashboardTestTags.CLOSE_SETTINGS)
+                    onClose,
+                    Modifier.size(48.dp).testTag(DashboardTestTags.CLOSE_SETTINGS)
                         .semantics { contentDescription = "닫기" },
                 ) {
                     Text("×", style = MaterialTheme.typography.headlineMedium, color = CockpitColors.TextPrimary)
                 }
-            } else TextButton(
-                onClick = onClose,
-                modifier = Modifier.testTag(DashboardTestTags.CLOSE_SETTINGS).heightIn(min = 48.dp),
-            ) {
-                Text("닫기", color = CockpitColors.TextSecondary, style = MaterialTheme.typography.labelLarge)
-            }
-        }
-        if (!compact) tabs(Modifier.fillMaxWidth())
-        pages.SaveableStateProvider(sound) {
-            val scroll = rememberScrollState()
-            Column(
-                Modifier.weight(1f).drawBehind {
-                    if (scroll.maxValue > 0) {
-                        val x = size.width + 8.dp.toPx()
-                        val track = (size.height - 20.dp.toPx()).coerceAtLeast(0f)
-                        val length = track * size.height / (size.height + scroll.maxValue)
-                        val y = (track - length) * scroll.value / scroll.maxValue
-                        drawLine(MainInstruments.steel, Offset(x, y), Offset(x, y + length), 2.dp.toPx(), StrokeCap.Round)
-                        if (scroll.canScrollForward) {
-                            val tip = Offset(x, size.height - 5.dp.toPx())
-                            for (side in -1..1 step 2) {
-                                drawLine(CockpitColors.TextPrimary, tip + Offset(side * 4.dp.toPx(), -4.dp.toPx()), tip, 2.dp.toPx())
-                            }
-                        }
-                    }
-                }.verticalScroll(scroll).padding(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (sound) {
-                    val compactSound = compact || LocalDensity.current.fontScale > 1.1f
-                    if (!compactSound) SettingsSection("출력 조정") { OutputSettings(state, actions) }
-                    SoundEngineV2SettingsCard(state.toSoundEngineV2Slice(), actions, compactSound) {
-                        OutputSettings(state, actions)
-                    }
-                    AudioAndColorSettings(state.toPresetAndTuningSlice(), actions)
-                } else {
-                    ScooterBleAndRemoteCard(state.toScooterConnectionSlice(), actions)
-                    if (state.notificationPermissionDenied) NotificationPermissionBanner(actions)
-                    val tunnel = state.telemetry.simulatorTunnelStale
-                    SettingsKey(
-                        if (tunnel) "터널 끊김 해제" else "터널 테스트",
-                        onClick = { actions.onSimulatorTunnelToggle(!tunnel) },
-                        modifier = Modifier.fillMaxWidth().testTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON),
-                        selected = tunnel,
-                        enabled = state.selectedMode == RideMode.SIMULATOR,
-                        role = Role.Button,
-                    )
-                    SettingsDisclosure("고급 설정", "삼성 오디오 라우팅 · 안전") {
-                        AudioRoutingSamsungCard(state.toAudioRoutingSlice(), actions)
-                        DrivingSafetyNoticeCard()
-                    }
+            } else {
+                TextButton(
+                    onClick = onClose,
+                    modifier = Modifier.testTag(DashboardTestTags.CLOSE_SETTINGS).heightIn(min = 48.dp),
+                ) {
+                    Text("닫기", color = CockpitColors.TextSecondary, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
-        OmoCreditSettingsCard()
+        Column(
+            Modifier.weight(1f).drawBehind {
+                if (scroll.maxValue > 0) {
+                    val x = size.width + 8.dp.toPx()
+                    val track = (size.height - 20.dp.toPx()).coerceAtLeast(0f)
+                    val length = track * size.height / (size.height + scroll.maxValue)
+                    val y = (track - length) * scroll.value / scroll.maxValue
+                    drawLine(MainInstruments.steel, Offset(x, y), Offset(x, y + length), 2.dp.toPx(), StrokeCap.Round)
+                    if (scroll.canScrollForward) {
+                        val tip = Offset(x, size.height - 5.dp.toPx())
+                        for (side in -1..1 step 2) {
+                            drawLine(CockpitColors.TextPrimary, tip + Offset(side * 4.dp.toPx(), -4.dp.toPx()), tip, 2.dp.toPx())
+                        }
+                    }
+                }
+            }.verticalScroll(scroll).padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (!compactSound) SettingsSection("출력 조정") { OutputSettings(state, actions) }
+            SoundEngineV2SettingsCard(state.toSoundEngineV2Slice(), actions, compactSound) {
+                OutputSettings(state, actions)
+            }
+            AudioAndColorSettings(state.toPresetAndTuningSlice(), actions)
+            ScooterBleAndRemoteCard(state.toScooterConnectionSlice(), actions)
+            if (state.notificationPermissionDenied) NotificationPermissionBanner(actions)
+            val tunnel = state.telemetry.simulatorTunnelStale
+            SettingsSection("시뮬레이터") {
+                SettingsKey(
+                    if (tunnel) "터널 끊김 해제" else "터널 테스트",
+                    onClick = { actions.onSimulatorTunnelToggle(!tunnel) },
+                    modifier = Modifier.fillMaxWidth().testTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON),
+                    selected = tunnel,
+                    enabled = state.selectedMode == RideMode.SIMULATOR,
+                    role = Role.Button,
+                )
+            }
+            SettingsDisclosure("고급 설정", "삼성 오디오 라우팅 · 안전") {
+                AudioRoutingSamsungCard(state.toAudioRoutingSlice(), actions)
+                DrivingSafetyNoticeCard()
+            }
+            OmoCreditSettingsCard()
+        }
     }
 }
 
