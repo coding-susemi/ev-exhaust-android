@@ -98,11 +98,10 @@ class OmoBrandCreditTest {
             .performScrollTo()
             .assertIsDisplayed()
 
-        composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
-
-        composeRule.onNodeWithTag(DashboardTestTags.DRIVING_SAFETY_NOTICE_CARD)
+        val simRowBounds = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_SIMULATOR)
             .performScrollTo()
             .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
         val creditCard = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
             .performScrollTo()
             .assertIsDisplayed()
@@ -138,12 +137,10 @@ class OmoBrandCreditTest {
         assertEquals(44.dp, emblemBounds.width)
         assertEquals(44.dp, emblemBounds.height)
 
-        val safetyBounds = composeRule.onNodeWithTag(DashboardTestTags.DRIVING_SAFETY_NOTICE_CARD)
-            .getUnclippedBoundsInRoot()
         val creditBounds = creditCard.getUnclippedBoundsInRoot()
         assertTrue(
-            "Credit card should sit below DrivingSafetyNoticeCard inside scroll: safety=$safetyBounds credit=$creditBounds",
-            creditBounds.top >= safetyBounds.bottom,
+            "Credit card should sit below hub menu rows inside settings root: row=$simRowBounds credit=$creditBounds",
+            creditBounds.top >= simRowBounds.bottom,
         )
         assertTrue(
             "Credit card touch height must be >= 48dp, was ${creditBounds.height}",
@@ -160,6 +157,15 @@ class OmoBrandCreditTest {
         assertEquals(Intent.ACTION_VIEW, launchedIntent.action)
         assertEquals(Uri.parse(OMO_WEBSITE_URL), launchedIntent.data)
         assertTrue(launchedIntent.hasCategory(Intent.CATEGORY_BROWSABLE))
+
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_AUDIO_ROUTING).performScrollTo().performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.DRIVING_SAFETY_NOTICE_CARD)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BACK_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test

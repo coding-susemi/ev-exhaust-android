@@ -802,7 +802,11 @@ class R05DashboardTest {
                     "lines=${layout.lineCount} overflow=${fitted.hasVisualOverflow}"
                 report.appendLine(info)
                 val single = cockpit || input.maxLines == 1 ||
-                    label in setOf("설정", "닫기", "사운드 엔진 v2", "오디오 · 컬러", "킥보드 · BLE", "핸들바 리모컨") ||
+                    label in setOf(
+                        "설정", "닫기", "사운드 엔진 v2", "킥보드 · BLE", "핸들바 리모컨",
+                        "사운드 엔진 · 음색", "출력 · 음량 조정", "강조 컬러",
+                        "주행 · BLE 속도 센서", "오디오 라우팅 · 삼성 가이드", "시뮬레이터 · 테스트",
+                    ) ||
                     label.startsWith("시동음 ") || label.startsWith("삼성 오디오 라우팅")
                 val completeLine = layout.lineCount == 1 && fitted.lineCount == 1 && !layout.isLineEllipsized(0) &&
                     layout.getLineEnd(0, visibleEnd = true) == label.length &&
@@ -855,13 +859,19 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON).performClick()
         inspect("Main-Standby")
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        inspect("Settings-Hub")
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
         inspect("Settings-Sound")
         harness.state = harness.state.copy(
             preferences = harness.state.preferences.copy(speakerProfile = SpeakerProfile.HEADPHONES_HELMET),
         )
         inspect("Settings-Profile")
-        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).performScrollTo()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BACK_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_RIDE_BLE).performScrollTo().performClick()
         inspect("Settings-Ride")
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BACK_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).performScrollTo()
+        inspect("Settings-Credit")
         File(captureDirectory, "layout-$suffix.txt").writeText(report.toString())
         assertTrue("$suffix:\n${failures.joinToString("\n")}", failures.isEmpty())
     }
@@ -970,6 +980,7 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(R05_RIDE_TAB).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_SIMULATOR).performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON)
             .performScrollTo()
             .assertIsDisplayed()
@@ -987,8 +998,7 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).assertIsDisplayed()
         composeRule.onNodeWithTag(R05_SOUND_TAB).assertDoesNotExist()
         composeRule.onNodeWithTag(R05_RIDE_TAB).assertDoesNotExist()
-        composeRule.onNodeWithTag(R05_BOOST).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.SPORTY))
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
             .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
@@ -998,6 +1008,18 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
+
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_OUTPUT_TUNING).performScrollTo().performClick()
+        composeRule.onNodeWithTag(R05_BOOST).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BACK_BUTTON).performClick()
+
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.SPORTY))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BACK_BUTTON).performClick()
+
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_RIDE_BLE).performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.BLE_CSC_SWITCH)
             .performScrollTo()
             .assertIsDisplayed()
@@ -1017,13 +1039,13 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.HANDLEBAR_REMOTE_SELECTOR)
             .performScrollTo()
             .assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BACK_BUTTON).performClick()
+
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_SIMULATOR).performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON)
             .performScrollTo()
             .assertIsDisplayed()
             .assertIsEnabled()
-        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
-            .performScrollTo()
-            .assertIsDisplayed()
 
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).assertIsDisplayed().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).assertDoesNotExist()
@@ -1040,6 +1062,9 @@ class R05DashboardTest {
         assertNoBoostExposedOnMain()
 
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_OUTPUT_TUNING)
+            .performScrollTo()
+            .performClick()
         composeRule.onNodeWithTag(R05_BOOST)
             .performScrollTo()
             .assertIsDisplayed()
@@ -1053,11 +1078,15 @@ class R05DashboardTest {
         assertEquals(listOf(3.5f), harness.boostChanges)
         assertEquals(3.5f, harness.state.activeOutputBoostMultiplier, 0.001f)
 
-        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(R05_BOOST).performScrollTo().assertTextContains("3.5×")
         composeRule.onNodeWithTag(DashboardTestTags.OUTPUT_BOOST_SLIDER)
             .performScrollTo()
             .assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BACK_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_OUTPUT_TUNING)
+            .performScrollTo()
+            .assertTextContains("3.5×", substring = true)
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).assertIsDisplayed().performClick()
         assertNoBoostExposedOnMain()
@@ -1118,6 +1147,7 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
         assertQuickSpeedButtonsRemoved()
 
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_SIMULATOR).performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON)
             .performScrollTo()
             .assertIsDisplayed()
@@ -1149,6 +1179,7 @@ class R05DashboardTest {
         }
 
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
 
         val expectedLabels = mapOf(
             ShiftFeelMode.SOFT to "부드럽게",
@@ -1192,6 +1223,7 @@ class R05DashboardTest {
         }
 
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.shiftFeelTag(ShiftFeelMode.SOFT))
             .performScrollTo()
             .assertIsDisplayed()
@@ -1342,19 +1374,22 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).assertIsDisplayed()
         composeRule.onNodeWithTag(R05_SOUND_TAB).assertDoesNotExist()
         composeRule.onNodeWithTag(R05_RIDE_TAB).assertDoesNotExist()
-        composeRule.onNodeWithTag(R05_BOOST).assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_GPS_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.MODE_SIMULATOR_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_SPEED_SLIDER).assertDoesNotExist()
-        composeRule.onNodeWithTag("audio_color_summary").performScrollTo().assertIsDisplayed()
-            .assertTextContains("주간").assertTextContains("일렉트릭 그린")
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_ACCENT_COLOR).performScrollTo().assertIsDisplayed()
+            .assertTextContains("일렉트릭 그린")
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed()
         capturePng("Settings-Tab1-$suffix.png", expectedWidthDp, expectedHeightDp)
-        composeRule.onNodeWithText("오디오 · 컬러").performScrollTo().performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_OUTPUT_TUNING).performScrollTo().performClick()
+        composeRule.onNodeWithTag(R05_BOOST).assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.taperChipTag(HighSpeedTaperMode.entries.last()))
             .performScrollTo().assertIsDisplayed()
         capturePng("Sound-End-$suffix.png", expectedWidthDp, expectedHeightDp)
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BACK_BUTTON).performClick()
 
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_RIDE_BLE).performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.BLE_CSC_SWITCH).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.BLE_CONNECTION_STATUS)
             .performScrollTo()
@@ -1365,11 +1400,13 @@ class R05DashboardTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains("권한 요청")
-        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).performScrollTo().assertIsDisplayed()
         capturePng("Settings-Tab2-$suffix.png", expectedWidthDp, expectedHeightDp)
-        composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BACK_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_SIMULATOR).performScrollTo().performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BACK_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_AUDIO_ROUTING).performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.DRIVING_SAFETY_NOTICE_CARD).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed()
         capturePng("Ride-End-$suffix.png", expectedWidthDp, expectedHeightDp)
         composeRule.onNodeWithTag(DashboardTestTags.CLOSE_SETTINGS).performClick()
         composeRule.onNodeWithTag(DashboardTestTags.START_STOP_BUTTON).performClick()

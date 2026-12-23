@@ -742,87 +742,7 @@ private fun VolumeRail(
 }
 
 @Composable
-internal fun AudioAndColorSettings(slice: PresetAndTuningSlice, actions: DashboardActions) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val mode = when (slice.activeVolumeMode) {
-        VolumeMode.DAY -> "주간"
-        VolumeMode.NIGHT -> "야간(-5dB)"
-    }
-    val colors = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().testTag("audio_color_summary")
-                .clip(CockpitShapes.cutCard)
-                .semantics { stateDescription = if (expanded) "펼쳐짐" else "접힘" }
-                .clickable(role = Role.Button) { expanded = !expanded },
-            shape = CockpitShapes.cutCard,
-            color = colors.surface,
-            border = BorderStroke(CockpitSpacing.hairline, colors.outlineVariant),
-        ) {
-            Column(
-                Modifier.padding(horizontal = CockpitSpacing.md, vertical = CockpitSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                SettingsHeading("오디오 · 컬러") {
-                    Text(if (expanded) "접기" else "펼치기", style = MaterialTheme.typography.labelMedium.withKoreanPhraseWrap(),
-                        color = CockpitColors.TextSecondary)
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("볼륨 모드", style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap())
-                    Text(mode, style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap(), color = MainInstruments.output)
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("강조색", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap())
-                    Box(Modifier.size(12.dp).background(colors.primary, CockpitShapes.pill))
-                    Text(slice.accentPreset.toKoreanLabel(), style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap())
-                }
-            }
-        }
-        if (expanded) SecondaryAudioAndStyleCard(slice, actions)
-    }
-}
-
-@Composable
-internal fun SecondaryAudioAndStyleCard(
-    presetSlice: PresetAndTuningSlice,
-    actions: DashboardActions,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    val extended = LocalCockpitExtendedColors.current
-    val outline = BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke)
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = CockpitShapes.cutCard,
-        color = colors.surface,
-        border = outline,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = CockpitSpacing.md, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
-        ) {
-            AccentColorSelector(presetSlice = presetSlice, actions = actions)
-
-            HorizontalDivider(thickness = CockpitSpacing.hairline, color = colors.outlineVariant)
-
-            AudioTuningOptions(presetSlice = presetSlice, actions = actions)
-        }
-    }
-}
-
-@Composable
-private fun AudioTuningOptions(
+internal fun AudioTuningOptions(
     presetSlice: PresetAndTuningSlice,
     actions: DashboardActions,
 ) {
@@ -866,7 +786,7 @@ private fun AudioTuningOptions(
 }
 
 @Composable
-private fun AccentColorSelector(
+internal fun AccentColorSelector(
     presetSlice: PresetAndTuningSlice,
     actions: DashboardActions,
 ) {
@@ -900,7 +820,7 @@ private fun AccentColorSelector(
     }
 }
 
-private fun CockpitAccentPreset.toKoreanLabel(): String = when (this) {
+internal fun CockpitAccentPreset.toKoreanLabel(): String = when (this) {
     CockpitAccentPreset.NEON_GREEN -> "일렉트릭 그린"
     CockpitAccentPreset.CYBER_BLUE -> "사이버 블루"
     CockpitAccentPreset.AMBER_ORANGE -> "앰버 오렌지"

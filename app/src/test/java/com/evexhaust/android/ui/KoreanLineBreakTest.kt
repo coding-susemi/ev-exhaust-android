@@ -61,20 +61,6 @@ class KoreanLineBreakTest {
         with(DashboardTestTags) {
             assertStacked(GPS_PERMISSION_REQUEST_BUTTON, BANNER_SWITCH_SIMULATOR_BUTTON)
             compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
-            compose.onNodeWithTag("r05_boost").performScrollTo().performClick()
-            val boostBody = "외부 스피커 음량을 1.0×~5.0×로 조절하며 소프트 리미터로 찢어짐을 막습니다."
-            val boostLayout = layoutFor(OUTPUT_BOOST_CARD, boostBody)
-            val boostLastLine = boostBody.substring(boostLayout.getLineStart(boostLayout.lineCount - 1))
-            assertTrue("Boost last line: $boostLastLine", boostLastLine.endsWith("막습니다."))
-            compose.onNodeWithText("오디오 · 컬러").performScrollTo().performClick()
-            val accentBody = "정지 안내와 피크 표시의 색은 바뀌지 않습니다."
-            val accent = layoutFor(ACCENT_COLOR_SELECTOR, accentBody)
-            val accentLastLine = accentBody.substring(accent.getLineStart(accent.lineCount - 1))
-            assertTrue("Accent last line: $accentLastLine", accentLastLine.endsWith("않습니다."))
-            val activeAccentLabel = layoutFor(ACCENT_COLOR_SELECTOR, "일렉트릭 그린")
-            assertEquals(1, activeAccentLabel.lineCount)
-            assertTrue(!activeAccentLabel.isLineEllipsized(activeAccentLabel.lineCount - 1))
-
             compose.onNodeWithTag("r05_ride_tab").assertDoesNotExist()
             compose.onNodeWithTag(MODE_GPS_BUTTON).assertDoesNotExist()
             compose.onNodeWithTag(MODE_SIMULATOR_BUTTON).assertDoesNotExist()
@@ -82,7 +68,23 @@ class KoreanLineBreakTest {
             val notification = layoutFor(NOTIFICATION_PERMISSION_BANNER, body)
             val lastLine = body.substring(notification.getLineStart(notification.lineCount - 1))
             assertTrue("Notification last line: $lastLine", lastLine.endsWith("있습니다."))
-            compose.onNodeWithText("고급 설정").performScrollTo().performClick()
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).performScrollTo().performClick()
+            compose.onNodeWithTag("r05_boost").performScrollTo().performClick()
+            val boostBody = "외부 스피커 음량을 1.0×~5.0×로 조절하며 소프트 리미터로 찢어짐을 막습니다."
+            val boostLayout = layoutFor(OUTPUT_BOOST_CARD, boostBody)
+            val boostLastLine = boostBody.substring(boostLayout.getLineStart(boostLayout.lineCount - 1))
+            assertTrue("Boost last line: $boostLastLine", boostLastLine.endsWith("막습니다."))
+            compose.onNodeWithTag(SETTINGS_BACK_BUTTON).performClick()
+            compose.onNodeWithTag(SETTINGS_ROW_ACCENT_COLOR).performScrollTo().performClick()
+            val accentBody = "정지 안내와 피크 표시의 색은 바뀌지 않습니다."
+            val accent = layoutFor(ACCENT_COLOR_SELECTOR, accentBody)
+            val accentLastLine = accentBody.substring(accent.getLineStart(accent.lineCount - 1))
+            assertTrue("Accent last line: $accentLastLine", accentLastLine.endsWith("않습니다."))
+            val activeAccentLabel = layoutFor(ACCENT_COLOR_SELECTOR, "일렉트릭 그린")
+            assertEquals(1, activeAccentLabel.lineCount)
+            assertTrue(!activeAccentLabel.isLineEllipsized(activeAccentLabel.lineCount - 1))
+            compose.onNodeWithTag(SETTINGS_BACK_BUTTON).performClick()
+            compose.onNodeWithTag(SETTINGS_ROW_AUDIO_ROUTING).performScrollTo().performClick()
             val usbHelper = "USB-C AUX 젠더를 외부 스피커로 허용 · 기본 켜짐"
             val usbHelperLayout = layoutFor(AUDIO_ROUTING_CARD, usbHelper)
             val usbHelperLastLine = usbHelper.substring(usbHelperLayout.getLineStart(usbHelperLayout.lineCount - 1))
@@ -192,7 +194,7 @@ class KoreanLineBreakTest {
         val auxTip = "연결 순서 팁: USB-C AUX 젠더는 3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야 소리가 정상 출력됩니다."
         val guideTip = "USB-C AUX 젠더 사용 시에는 3.5mm 케이블을 젠더에 먼저 꽂은 뒤 휴대폰에 연결해야 소리가 정상 출력됩니다."
         compose.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
-        compose.onNodeWithText("고급 설정").performScrollTo().performClick()
+        compose.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_AUDIO_ROUTING).performScrollTo().performClick()
 
         val tipResults = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag(DashboardTestTags.AUX_CONNECTION_ORDER_TIP, useUnmergedTree = true)

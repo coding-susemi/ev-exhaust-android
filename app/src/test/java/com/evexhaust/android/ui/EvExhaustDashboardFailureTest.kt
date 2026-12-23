@@ -177,7 +177,7 @@ class EvExhaustDashboardFailureTest {
         banner.assertIsDisplayed()
         composeRule.onNodeWithTag("chime_button").assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
-        composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_AUDIO_ROUTING).performScrollTo().performClick()
         composeRule.onNodeWithTag(DashboardTestTags.ROUTING_STATUS_TEXT).performScrollTo().assertTextContains("출력 차단됨")
     }
 

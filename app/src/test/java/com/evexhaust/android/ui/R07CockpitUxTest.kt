@@ -508,15 +508,17 @@ class R07CockpitUxTest {
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
         composeRule.onNodeWithTag("r05_sound_tab").assertDoesNotExist()
         composeRule.onNodeWithTag("r05_ride_tab").assertDoesNotExist()
-        composeRule.onNodeWithTag(DashboardTestTags.BLE_CSC_SWITCH).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
-        composeRule.onNodeWithTag(DashboardTestTags.DRIVING_SAFETY_NOTICE_CARD).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed()
         val arrowBounds = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_ARROW, useUnmergedTree = true)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertEquals(28.dp, arrowBounds.width)
         assertEquals(28.dp, arrowBounds.height)
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_RIDE_BLE).performScrollTo().performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.BLE_CSC_SWITCH).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BACK_BUTTON).performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_AUDIO_ROUTING).performScrollTo().performClick()
+        composeRule.onNodeWithTag(DashboardTestTags.DRIVING_SAFETY_NOTICE_CARD).performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -680,36 +682,25 @@ class R07CockpitUxTest {
         composeRule.onNodeWithTag("r05_sound_tab").assertDoesNotExist()
         composeRule.onNodeWithTag("r05_ride_tab").assertDoesNotExist()
 
-        val initialCreditTop = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
-            .getUnclippedBoundsInRoot().top
-        assertTrue(
-            "Unpinned OMO credit must start below initial viewport fold or at scroll tail, top=$initialCreditTop",
-            initialCreditTop > 600.dp,
-        )
-
         val orderedTags = listOf(
-            "r05_boost",
-            DashboardTestTags.SOUND_ENGINE_V2_CARD,
-            "audio_color_summary",
-            DashboardTestTags.SCOOTER_CONNECTION_CARD,
-            DashboardTestTags.SIMULATOR_TUNNEL_BUTTON,
+            DashboardTestTags.SETTINGS_ROW_SOUND_ENGINE,
+            DashboardTestTags.SETTINGS_ROW_OUTPUT_TUNING,
+            DashboardTestTags.SETTINGS_ROW_ACCENT_COLOR,
+            DashboardTestTags.SETTINGS_ROW_RIDE_BLE,
+            DashboardTestTags.SETTINGS_ROW_AUDIO_ROUTING,
+            DashboardTestTags.SETTINGS_ROW_SIMULATOR,
             DashboardTestTags.SETTINGS_OMO_CREDIT_CARD,
         )
         val tops = orderedTags.map { tag ->
             composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().top
         }
         tops.zipWithNext().forEachIndexed { idx, (a, b) ->
-            assertTrue("Section ${orderedTags[idx]} ($a) must sit above ${orderedTags[idx + 1]} ($b)", a < b)
+            assertTrue("Row ${orderedTags[idx]} ($a) must sit above ${orderedTags[idx + 1]} ($b)", a < b)
         }
 
-        val credit = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
+        composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
             .performScrollTo()
             .assertIsDisplayed()
-        val scrolledCreditTop = credit.getUnclippedBoundsInRoot().top
-        assertTrue(
-            "Unpinned OMO credit must move upward when scrolled into view: initial=$initialCreditTop scrolled=$scrolledCreditTop",
-            scrolledCreditTop < initialCreditTop,
-        )
         composeRule.onNodeWithText("↗", useUnmergedTree = true).assertDoesNotExist()
         val arrowBounds = composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_ARROW, useUnmergedTree = true)
             .assertIsDisplayed()

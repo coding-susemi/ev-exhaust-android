@@ -89,13 +89,15 @@ class SoundV2SettingsAndLineBreakTest {
         node("r05_ride_tab").assertDoesNotExist()
         node(MODE_GPS_BUTTON).assertDoesNotExist()
         node(MODE_SIMULATOR_BUTTON).assertDoesNotExist()
-        node(SOUND_ENGINE_V2_CARD).performScrollTo().assertIsDisplayed()
-        node(SCOOTER_CONNECTION_CARD).assertExists()
+        node(SETTINGS_HUB_LIST).assertIsDisplayed()
+        node(SETTINGS_ROW_SOUND_ENGINE).assertIsDisplayed()
+        node(SETTINGS_ROW_RIDE_BLE).assertExists()
     }
 
     private fun openRideTab() = with(DashboardTestTags) {
         node(MODE_GPS_BUTTON).assertDoesNotExist()
         node(MODE_SIMULATOR_BUTTON).assertDoesNotExist()
+        node(SETTINGS_ROW_RIDE_BLE).performScrollTo().performClick()
         node(SCOOTER_CONNECTION_CARD).performScrollTo().assertIsDisplayed()
         node(BLE_CSC_SWITCH).performScrollTo().assertIsDisplayed()
         node(WHEEL_FIELD).assertDoesNotExist()
@@ -188,6 +190,18 @@ class SoundV2SettingsAndLineBreakTest {
             node(SIMULATOR_CONTROLS_SECTION).assertDoesNotExist()
             node(SIMULATOR_SPEED_SLIDER).assertDoesNotExist()
             node(PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
+            checkCard(SETTINGS_HUB_GROUPS)
+            val creditOnHub = node(SETTINGS_OMO_CREDIT_CARD)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertTextContains(OMO_CREDIT_TITLE)
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Credit outside screen: $creditOnHub",
+                creditOnHub.left >= 0.dp && creditOnHub.right <= 360.dp && creditOnHub.bottom <= 640.dp,
+            )
+
+            node(SETTINGS_ROW_OUTPUT_TUNING).performScrollTo().performClick()
             val boostSummary = node("r05_boost")
                 .performScrollTo()
                 .assertIsDisplayed()
@@ -205,43 +219,28 @@ class SoundV2SettingsAndLineBreakTest {
             assertEquals(boostSummary.bottom, peakSummary.bottom)
             assertTrue("Boost/peak gap: $boostSummary vs $peakSummary", peakSummary.left >= boostSummary.right + 8.dp)
             assertTrue("Boost/peak height: $boostSummary vs $peakSummary", boostSummary.height >= 48.dp && peakSummary.height >= 48.dp)
-
             node(OUTPUT_BOOST_CARD).assertDoesNotExist()
             node(PEAK_FIELD).assertDoesNotExist()
-            node(IGNITION_CEREMONY_SWITCH).assertDoesNotExist()
-            node(SPEAKER_PROFILE_SELECTOR).assertDoesNotExist()
-            node(ACCENT_COLOR_SELECTOR).assertDoesNotExist()
-
             node("r05_boost").performScrollTo().performClick()
             node(OUTPUT_BOOST_CARD).performScrollTo().assertIsDisplayed()
             node(PEAK_FIELD).assertDoesNotExist()
-            compose.onNodeWithText("세부 조정").performScrollTo().performClick()
-            node(IGNITION_CEREMONY_SWITCH).performScrollTo().assertIsDisplayed()
-            node(SPEAKER_PROFILE_SELECTOR).performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("오디오 · 컬러").performScrollTo().performClick()
-            node(ACCENT_COLOR_SELECTOR).performScrollTo().assertIsDisplayed()
-
-            checkCard(SOUND_ENGINE_V2_CARD)
-            val boostOrdered = listOf(
-                "r05_boost", OUTPUT_BOOST_CARD, shiftFeelTag(ShiftFeelMode.SPORTY),
-                IGNITION_CEREMONY_SWITCH, SPEAKER_PROFILE_SELECTOR, ACCENT_COLOR_SELECTOR,
-            ).map { node(it).getUnclippedBoundsInRoot() }
-            boostOrdered.zipWithNext().forEach { (a, b) -> assertTrue("$a overlaps $b", a.bottom <= b.top) }
-            assertTrue(
-                "SOUND_ENGINE_V2_CARD overlaps ACCENT_COLOR_SELECTOR",
-                node(SOUND_ENGINE_V2_CARD).getUnclippedBoundsInRoot().bottom <=
-                    node(ACCENT_COLOR_SELECTOR).getUnclippedBoundsInRoot().top,
-            )
-
             node("r05_peak").performScrollTo().performClick()
             node(OUTPUT_BOOST_CARD).assertDoesNotExist()
             node(PEAK_FIELD).performScrollTo().assertIsDisplayed()
-            val peakOrdered = listOf(
-                "r05_peak", PEAK_FIELD, shiftFeelTag(ShiftFeelMode.SPORTY),
-                IGNITION_CEREMONY_SWITCH, SPEAKER_PROFILE_SELECTOR, ACCENT_COLOR_SELECTOR,
-            ).map { node(it).getUnclippedBoundsInRoot() }
-            peakOrdered.zipWithNext().forEach { (a, b) -> assertTrue("$a overlaps $b", a.bottom <= b.top) }
-            node(SOUND_ENGINE_V2_CARD).performScrollTo()
+            node(SETTINGS_BACK_BUTTON).performClick()
+
+            node(SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
+            node(IGNITION_CEREMONY_SWITCH).assertDoesNotExist()
+            node(SPEAKER_PROFILE_SELECTOR).assertDoesNotExist()
+            compose.onNodeWithText("세부 조정").performScrollTo().performClick()
+            node(IGNITION_CEREMONY_SWITCH).performScrollTo().assertIsDisplayed()
+            node(SPEAKER_PROFILE_SELECTOR).performScrollTo().assertIsDisplayed()
+            checkCard(SOUND_ENGINE_V2_CARD)
+            node(SETTINGS_BACK_BUTTON).performClick()
+
+            node(SETTINGS_ROW_ACCENT_COLOR).performScrollTo().performClick()
+            node(ACCENT_COLOR_SELECTOR).performScrollTo().assertIsDisplayed()
+            node(SETTINGS_BACK_BUTTON).performClick()
 
             openRideTab()
             node(BLE_DISCONNECT_BUTTON).performScrollTo().assertIsDisplayed()
@@ -255,49 +254,28 @@ class SoundV2SettingsAndLineBreakTest {
                 .performClick()
             node(WHEEL_FIELD).performScrollTo().assertIsDisplayed()
             checkCard(SCOOTER_CONNECTION_CARD)
+            node(SCOOTER_PANEL_TOGGLE).performScrollTo().performClick()
+            node(WHEEL_FIELD).assertDoesNotExist()
+            node(BLE_CSC_SWITCH).assertExists()
+            node(HANDLEBAR_REMOTE_SELECTOR).assertExists()
+            node(SETTINGS_BACK_BUTTON).performClick()
 
+            node(SETTINGS_ROW_SIMULATOR).performScrollTo().performClick()
             node(SIMULATOR_TUNNEL_BUTTON)
                 .performScrollTo()
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
                 .assertTextContains("터널 테스트")
-            node(AUDIO_ROUTING_CARD).assertDoesNotExist()
-            node(DRIVING_SAFETY_NOTICE_CARD).assertDoesNotExist()
-            compose.onNodeWithText("고급 설정").performScrollTo().performClick()
-            val rideOrdered = listOf(
-                BLE_CSC_SWITCH, WHEEL_FIELD, HANDLEBAR_REMOTE_SELECTOR,
-                SIMULATOR_TUNNEL_BUTTON, AUDIO_ROUTING_CARD, DRIVING_SAFETY_NOTICE_CARD,
-            ).map { node(it).getUnclippedBoundsInRoot() }
-            rideOrdered.zipWithNext().forEach { (a, b) -> assertTrue("$a overlaps $b", a.bottom <= b.top) }
-            assertTrue(
-                "SCOOTER_CONNECTION_CARD overlaps SIMULATOR_TUNNEL_BUTTON",
-                node(SCOOTER_CONNECTION_CARD).getUnclippedBoundsInRoot().bottom <=
-                    node(SIMULATOR_TUNNEL_BUTTON).getUnclippedBoundsInRoot().top,
-            )
-            assertTrue(
-                "SCOOTER_CONNECTION_CARD overlaps AUDIO_ROUTING_CARD",
-                node(SCOOTER_CONNECTION_CARD).getUnclippedBoundsInRoot().bottom <=
-                    node(AUDIO_ROUTING_CARD).getUnclippedBoundsInRoot().top,
-            )
-            node(DRIVING_SAFETY_NOTICE_CARD).performScrollTo().assertIsDisplayed()
-            val creditAfterScroll = node(SETTINGS_OMO_CREDIT_CARD)
-                .performScrollTo()
-                .assertIsDisplayed()
-                .assertTextContains(OMO_CREDIT_TITLE)
-                .getUnclippedBoundsInRoot()
-            assertTrue(
-                "Credit outside screen: $creditAfterScroll",
-                creditAfterScroll.left >= 0.dp && creditAfterScroll.right <= 360.dp && creditAfterScroll.bottom <= 640.dp,
-            )
-            assertTrue(
-                "DRIVING_SAFETY_NOTICE_CARD overlaps scrolled credit",
-                node(DRIVING_SAFETY_NOTICE_CARD).getUnclippedBoundsInRoot().bottom <= creditAfterScroll.top,
-            )
+            node(SETTINGS_BACK_BUTTON).performClick()
 
-            node(SCOOTER_PANEL_TOGGLE).performScrollTo().performClick()
-            node(WHEEL_FIELD).assertDoesNotExist()
-            node(BLE_CSC_SWITCH).assertExists()
-            node(HANDLEBAR_REMOTE_SELECTOR).assertExists()
+            node(SETTINGS_ROW_AUDIO_ROUTING).performScrollTo().performClick()
+            node(AUDIO_ROUTING_CARD).performScrollTo().assertIsDisplayed()
+            node(DRIVING_SAFETY_NOTICE_CARD).performScrollTo().assertIsDisplayed()
+            assertTrue(
+                "AUDIO_ROUTING_CARD overlaps DRIVING_SAFETY_NOTICE_CARD",
+                node(AUDIO_ROUTING_CARD).getUnclippedBoundsInRoot().bottom <=
+                    node(DRIVING_SAFETY_NOTICE_CARD).getUnclippedBoundsInRoot().top,
+            )
         }
     }
 
@@ -392,15 +370,17 @@ class SoundV2SettingsAndLineBreakTest {
         }
 
         openSettings()
+        node(DashboardTestTags.SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
         compose.onNodeWithText("세부 조정").performScrollTo().performClick()
         assertFastTicksLeaveIdle(
-            expectedObserved = listOf("DashboardShell", "SoundEngineV2SettingsCard", "ScooterBleAndRemoteCard"),
-            checkedIdle = listOf("DashboardShell", "SoundEngineV2SettingsCard", "ScooterBleAndRemoteCard"),
+            expectedObserved = listOf("DashboardShell", "SoundEngineV2SettingsCard"),
+            checkedIdle = listOf("DashboardShell", "SoundEngineV2SettingsCard"),
         )
+        node(DashboardTestTags.SETTINGS_BACK_BUTTON).performClick()
         openRideTab()
         node(DashboardTestTags.SCOOTER_PANEL_TOGGLE).performScrollTo().performClick()
         assertFastTicksLeaveIdle(
-            expectedObserved = emptyList(),
+            expectedObserved = listOf("ScooterBleAndRemoteCard"),
             checkedIdle = listOf("DashboardShell", "SoundEngineV2SettingsCard", "ScooterBleAndRemoteCard"),
         )
         node(DashboardTestTags.CLOSE_SETTINGS).performClick()

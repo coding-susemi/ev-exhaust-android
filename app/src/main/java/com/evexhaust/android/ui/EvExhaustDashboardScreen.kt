@@ -3,23 +3,11 @@ package com.evexhaust.android.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -27,24 +15,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.evexhaust.android.R
-import com.evexhaust.android.session.RideMode
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -74,91 +53,6 @@ fun EvExhaustDashboardScreen(
             }
         }
         if (showIntro) CockpitIntro()
-    }
-}
-
-@Composable
-private fun DashboardSettings(
-    state: RiderDashboardUiState,
-    actions: DashboardActions,
-    modifier: Modifier,
-    onClose: () -> Unit,
-) {
-    val compact = compactSettings()
-    val compactSound = compact || LocalDensity.current.fontScale > 1.1f
-    val scroll = rememberScrollState()
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                "설정",
-                Modifier.weight(1f),
-                color = CockpitColors.TextPrimary,
-                style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
-                    .withKoreanPhraseWrap(),
-            )
-            if (compact) {
-                IconButton(
-                    onClose,
-                    Modifier.size(48.dp).testTag(DashboardTestTags.CLOSE_SETTINGS)
-                        .semantics { contentDescription = "닫기" },
-                ) {
-                    Text("×", style = MaterialTheme.typography.headlineMedium, color = CockpitColors.TextPrimary)
-                }
-            } else {
-                TextButton(
-                    onClick = onClose,
-                    modifier = Modifier.testTag(DashboardTestTags.CLOSE_SETTINGS).heightIn(min = 48.dp),
-                ) {
-                    Text("닫기", color = CockpitColors.TextSecondary, style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
-        Column(
-            Modifier.weight(1f).drawBehind {
-                if (scroll.maxValue > 0) {
-                    val x = size.width + 8.dp.toPx()
-                    val track = (size.height - 20.dp.toPx()).coerceAtLeast(0f)
-                    val length = track * size.height / (size.height + scroll.maxValue)
-                    val y = (track - length) * scroll.value / scroll.maxValue
-                    drawLine(MainInstruments.steel, Offset(x, y), Offset(x, y + length), 2.dp.toPx(), StrokeCap.Round)
-                    if (scroll.canScrollForward) {
-                        val tip = Offset(x, size.height - 5.dp.toPx())
-                        for (side in -1..1 step 2) {
-                            drawLine(CockpitColors.TextPrimary, tip + Offset(side * 4.dp.toPx(), -4.dp.toPx()), tip, 2.dp.toPx())
-                        }
-                    }
-                }
-            }.verticalScroll(scroll).padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (!compactSound) SettingsSection("출력 조정") { OutputSettings(state, actions) }
-            SoundEngineV2SettingsCard(state.toSoundEngineV2Slice(), actions, compactSound) {
-                OutputSettings(state, actions)
-            }
-            AudioAndColorSettings(state.toPresetAndTuningSlice(), actions)
-            ScooterBleAndRemoteCard(state.toScooterConnectionSlice(), actions)
-            if (state.notificationPermissionDenied) NotificationPermissionBanner(actions)
-            val tunnel = state.telemetry.simulatorTunnelStale
-            SettingsSection("시뮬레이터") {
-                SettingsKey(
-                    if (tunnel) "터널 끊김 해제" else "터널 테스트",
-                    onClick = { actions.onSimulatorTunnelToggle(!tunnel) },
-                    modifier = Modifier.fillMaxWidth().testTag(DashboardTestTags.SIMULATOR_TUNNEL_BUTTON),
-                    selected = tunnel,
-                    enabled = state.selectedMode == RideMode.SIMULATOR,
-                    role = Role.Button,
-                )
-            }
-            SettingsDisclosure("고급 설정", "삼성 오디오 라우팅 · 안전") {
-                AudioRoutingSamsungCard(state.toAudioRoutingSlice(), actions)
-                DrivingSafetyNoticeCard()
-            }
-            OmoCreditSettingsCard()
-        }
     }
 }
 

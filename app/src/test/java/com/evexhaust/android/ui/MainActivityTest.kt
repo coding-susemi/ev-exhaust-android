@@ -122,6 +122,7 @@ class MainActivityTest {
             with(DashboardTestTags) {
                 fun tap(tag: String) = composeRule.onNodeWithTag(tag).performScrollTo().performClick()
                 composeRule.onNodeWithTag(SETTINGS_BUTTON).performClick()
+                tap(SETTINGS_ROW_SOUND_ENGINE)
                 composeRule.onNodeWithTag(shiftFeelTag(ShiftFeelMode.SPORTY)).assertIsSelected()
                 for (mode in ShiftFeelMode.entries) {
                     tap(shiftFeelTag(mode)).assertIsSelected()
@@ -139,6 +140,8 @@ class MainActivityTest {
                 composeRule.onNodeWithText("세부 조정").performScrollTo().performClick()
                 tap(IGNITION_CEREMONY_SWITCH).assertIsOff()
                 tap(speakerProfileTag(SpeakerProfile.CAR_AUDIO)).assertIsSelected()
+                composeRule.onNodeWithTag(SETTINGS_BACK_BUTTON).performClick()
+                tap(SETTINGS_ROW_RIDE_BLE)
                 tap(BLE_CSC_SWITCH).assertIsOn()
                 tap(BLE_SCAN_BUTTON)
                 composeRule.onNodeWithTag(BLE_CONNECTION_STATUS).assertTextContains("스캔 중")
@@ -200,6 +203,7 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             with(DashboardTestTags) {
                 composeRule.onNodeWithTag(SETTINGS_BUTTON).performClick()
+                composeRule.onNodeWithTag(SETTINGS_ROW_RIDE_BLE).performScrollTo().performClick()
                 composeRule.onNodeWithTag(BLE_CSC_SWITCH).performScrollTo().performClick()
                 composeRule.onNodeWithTag(BLE_PERMISSION_REQUEST_BUTTON).performScrollTo().performClick()
                 scenario.onActivity { activity ->
@@ -235,7 +239,9 @@ class MainActivityTest {
             composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_OMO_CREDIT_CARD)
                 .performScrollTo()
                 .assertIsDisplayed()
-            composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
+            composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_AUDIO_ROUTING)
+                .performScrollTo()
+                .performClick()
 
             composeRule.onNodeWithTag(DashboardTestTags.OPEN_SOUND_SETTINGS_BUTTON)
                 .performScrollTo()
@@ -260,7 +266,7 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
-            composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
+            composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_AUDIO_ROUTING).performScrollTo().performClick()
             composeRule.onNodeWithTag(DashboardTestTags.outputDeviceChipTag(41))
                 .performScrollTo()
                 .assertIsDisplayed()
@@ -338,7 +344,7 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_BUTTON).performClick()
-            composeRule.onNodeWithText("고급 설정").performScrollTo().performClick()
+            composeRule.onNodeWithTag(DashboardTestTags.SETTINGS_ROW_AUDIO_ROUTING).performScrollTo().performClick()
             composeRule.onNodeWithTag(DashboardTestTags.USB_HEADSET_TOGGLE_SWITCH)
                 .performScrollTo()
                 .assertIsOn()

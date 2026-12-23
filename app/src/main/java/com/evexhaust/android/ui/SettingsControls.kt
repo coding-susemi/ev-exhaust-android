@@ -27,8 +27,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
@@ -136,13 +139,13 @@ internal fun SettingsSwitch(
 }
 
 @Composable
-private fun SettingsChevron(rotation: Float) {
+internal fun SettingsChevron(rotation: Float, tint: Color = CockpitColors.TextSecondary) {
     Canvas(Modifier.size(14.dp)) {
         rotate(rotation) {
             val tip = center + Offset(0f, 2.dp.toPx())
             for (side in listOf(-1, 1)) {
                 val end = tip + Offset(side * 4.dp.toPx(), -4.dp.toPx())
-                drawLine(CockpitColors.TextSecondary, tip, end, 2.dp.toPx(), StrokeCap.Round)
+                drawLine(tint, tip, end, 2.dp.toPx(), StrokeCap.Round)
             }
         }
     }
@@ -235,5 +238,21 @@ internal fun SettingsDisclosure(
             SettingsChevron(if (expanded) 180f else 0f)
         }
         if (expanded) content()
+    }
+}
+
+internal fun Modifier.settingsScrollbar(scroll: ScrollState): Modifier = drawBehind {
+    if (scroll.maxValue > 0) {
+        val x = size.width + 8.dp.toPx()
+        val track = (size.height - 20.dp.toPx()).coerceAtLeast(0f)
+        val length = track * size.height / (size.height + scroll.maxValue)
+        val y = (track - length) * scroll.value / scroll.maxValue
+        drawLine(MainInstruments.steel, Offset(x, y), Offset(x, y + length), 2.dp.toPx(), StrokeCap.Round)
+        if (scroll.canScrollForward) {
+            val tip = Offset(x, size.height - 5.dp.toPx())
+            for (side in -1..1 step 2) {
+                drawLine(CockpitColors.TextPrimary, tip + Offset(side * 4.dp.toPx(), -4.dp.toPx()), tip, 2.dp.toPx())
+            }
+        }
     }
 }
