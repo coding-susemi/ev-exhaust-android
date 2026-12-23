@@ -36,7 +36,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.compositeOver
@@ -68,8 +67,8 @@ internal const val OMO_CREDIT_SUBTITLE = "omo.dev · coding-susemi 독립 제작
 internal val OmoEmblemShape = CutCornerShape(topEnd = 6.dp, bottomStart = 6.dp, topStart = 1.dp, bottomEnd = 1.dp)
 internal val OmoArrowBadgeShape = CutCornerShape(topEnd = 5.dp, bottomStart = 5.dp, topStart = 1.dp, bottomEnd = 1.dp)
 
-private val IntroOmoMarkTint = Color(0xFFD2FF78)
-private val IntroOmoMetallicText = Color(0xFFA2B3BE)
+private val IntroOmoContainerColor = Color(0xFF101B27)
+private val IntroOmoPrefixColor = Color(0xFFBCCBD9)
 private val OmoEmblemObsidianTop = Color(0xFF0A1116)
 private val OmoEmblemObsidianBottom = Color(0xFF060B10)
 private const val LightCardGradientTintAlpha = 0.13f
@@ -132,78 +131,42 @@ internal fun IntroOmoWatermark(
     modifier: Modifier = Modifier,
 ) {
     val neonAccent = CockpitNightOledExtendedColors.accent
+    val container = IntroOmoContainerColor.copy(alpha = 0.88f)
+    val border = neonAccent.copy(alpha = 0.30f)
+
     Row(
         modifier = modifier
             .navigationBarsPadding()
-            .padding(horizontal = CockpitSpacing.lg, vertical = 22.dp)
+            .padding(horizontal = CockpitSpacing.lg, vertical = 24.dp)
             .graphicsLayer { this.alpha = alpha().coerceIn(0f, 1f) }
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xB304080E), Color.Transparent),
-                        center = center,
-                        radius = size.width * 0.68f,
-                    ),
-                    radius = size.width * 0.68f,
-                    center = center,
-                )
-            }
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .clip(CircleShape)
+            .background(container)
+            .border(1.dp, border, CircleShape)
+            .padding(horizontal = 13.dp, vertical = 7.dp)
             .testTag(DashboardTestTags.INTRO_OMO_WATERMARK),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .drawBehind {
-                    val glowRadius = size.minDimension * 0.72f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                neonAccent.copy(alpha = 0.34f),
-                                neonAccent.copy(alpha = 0.09f),
-                                Color.Transparent,
-                            ),
-                            center = center,
-                            radius = glowRadius,
-                        ),
-                        radius = glowRadius,
-                        center = center,
-                    )
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_omo_mark),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = IntroOmoMarkTint,
-            )
-        }
+        Icon(
+            painter = painterResource(id = R.drawable.ic_omo_mark),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = neonAccent,
+        )
         Text(
             text = buildAnnotatedString {
-                withStyle(SpanStyle(color = IntroOmoMetallicText, fontWeight = FontWeight.Medium)) {
+                withStyle(SpanStyle(color = IntroOmoPrefixColor, fontWeight = FontWeight.Medium)) {
                     append("BUILT WITH ")
                 }
-                withStyle(
-                    SpanStyle(
-                        color = neonAccent,
-                        fontWeight = FontWeight.Bold,
-                        shadow = Shadow(
-                            color = neonAccent.copy(alpha = 0.48f),
-                            offset = Offset.Zero,
-                            blurRadius = 10f,
-                        ),
-                    ),
-                ) {
+                withStyle(SpanStyle(color = neonAccent, fontWeight = FontWeight.Bold)) {
                     append("OmO")
                 }
             },
             style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
-                letterSpacing = 0.14.em,
+                lineHeight = 16.sp,
+                letterSpacing = 0.12.em,
             ),
             maxLines = 1,
         )
