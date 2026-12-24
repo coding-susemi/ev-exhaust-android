@@ -45,6 +45,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class EvExhaustContainerConfig(
@@ -113,7 +114,6 @@ class EvExhaustAppContainer(
     val handlebarRemoteMode: StateFlow<HandlebarRemoteMode> = mutableHandlebarRemoteMode.asStateFlow()
 
     private val odometerLock = Any()
-    private var odometerSessionGen: Long = 0L
     private var persistedBaseOdometerKm: Double = 0.0
     private var persistedSessionTripKm: Double = 0.0
     private var latestObservedTripKm: Double = 0.0
@@ -133,19 +133,21 @@ class EvExhaustAppContainer(
             rideSessionCoordinator.telemetry.collect { syncPlayerControlFromCoordinator() }
         }
         appScope.launch {
-            preferencesRepository.odometerKm.collect { storedKm ->
-                synchronized(odometerLock) {
-                    if (storedKm.isFinite() && storedKm.toDouble() > persistedBaseOdometerKm) {
-                        persistedBaseOdometerKm = storedKm.toDouble()
-                    }
-                    recomputeLiveOdometerLocked()
-                }
+            val initialStored = try {
+                preferencesRepository.odometerKm.first()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                0f
             }
-        }
-        appScope.launch {
+            synchronized(odometerLock) {
+                if (initialStored.isFinite() && initialStored.toDouble() > persistedBaseOdometerKm) {
+                    persistedBaseOdometerKm = initialStored.toDouble()
+                }
+                recomputeLiveOdometerLocked()
+            }
             rideSessionCoordinator.telemetry.collect { telemetry ->
                 var deltaToFlush = 0.0
-                var flushGen = 0L
                 synchronized(odometerLock) {
                     val tripKm = telemetry.tripDistanceKm
                         .takeIf { it.isFinite() }
@@ -153,7 +155,6 @@ class EvExhaustAppContainer(
                         ?.toDouble()
                         ?: 0.0
                     if (tripKm + ODOMETER_RESET_EPSILON_KM < persistedSessionTripKm) {
-                        odometerSessionGen += 1L
                         persistedSessionTripKm = 0.0
                     }
                     latestObservedTripKm = tripKm
@@ -162,20 +163,25 @@ class EvExhaustAppContainer(
                     lastOdometerRunning = telemetry.isRunning
                     if (pending >= ODOMETER_FLUSH_STEP_KM || (stoppedNow && pending >= ODOMETER_MIN_STOP_FLUSH_KM)) {
                         deltaToFlush = pending
-                        flushGen = odometerSessionGen
                     }
                     recomputeLiveOdometerLocked()
                 }
                 if (deltaToFlush > 0.0) {
-                    val newPersistedTotal = preferencesRepository.addOdometerDistanceKm(deltaToFlush.toFloat())
-                    synchronized(odometerLock) {
-                        if (odometerSessionGen == flushGen) {
+                    val newPersistedTotal = try {
+                        preferencesRepository.addOdometerDistanceKm(deltaToFlush.toFloat())
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    if (newPersistedTotal != null) {
+                        synchronized(odometerLock) {
                             persistedSessionTripKm += deltaToFlush
+                            if (newPersistedTotal.isFinite() && newPersistedTotal.toDouble() > persistedBaseOdometerKm) {
+                                persistedBaseOdometerKm = newPersistedTotal.toDouble()
+                            }
+                            recomputeLiveOdometerLocked()
                         }
-                        if (newPersistedTotal.isFinite() && newPersistedTotal.toDouble() > persistedBaseOdometerKm) {
-                            persistedBaseOdometerKm = newPersistedTotal.toDouble()
-                        }
-                        recomputeLiveOdometerLocked()
                     }
                 }
             }
@@ -399,7 +405,7 @@ class EvExhaustAppContainer(
     companion object {
         private const val ODOMETER_FLUSH_STEP_KM = 0.1
         private const val ODOMETER_MIN_STOP_FLUSH_KM = 0.001
-        private const val ODOMETER_RESET_EPSILON_KM = 0.001
+        private const val ODOMETER_RESET_EPSILON_KM = 0.0001
 
         fun createDefault(
             context: Context,

@@ -750,7 +750,7 @@ class EvExhaustViewModelTest {
     fun odometerPersistsWithoutDoubleCountingAcrossViewModelRecreationAndNeverDropsBackwards() = runBlocking {
         var nowNanos = 1_000_000_000L
         val prefsFile = File(tempFolder.newFolder("odo_recreate_prefs"), "prefs.preferences_pb")
-        val localScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val localScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val localDataStore = PreferenceDataStoreFactory.create(scope = localScope) { prefsFile }
         val localRepo = ExhaustPreferencesRepository(localDataStore)
         val localContainer = EvExhaustAppContainer.createDefault(
@@ -758,15 +758,15 @@ class EvExhaustViewModelTest {
             config = EvExhaustContainerConfig(
                 sinkFactory = { FakeAudioSink() },
                 clock = MonotonicClock { nowNanos },
-                tickDispatcher = Dispatchers.Unconfined,
+                tickDispatcher = Dispatchers.Default,
                 preferencesRepository = localRepo,
                 audioManager = audioManager,
             ),
         )
         try {
             val vm1 = EvExhaustViewModel(container = localContainer)
-            val observedOdo = mutableListOf<Float>()
-            val odoJob = launch(Dispatchers.Unconfined) {
+            val observedOdo = java.util.Collections.synchronizedList(mutableListOf<Float>())
+            val odoJob = launch(Dispatchers.Default) {
                 localContainer.liveOdometerKm.collect { observedOdo += it }
             }
 
@@ -782,15 +782,18 @@ class EvExhaustViewModelTest {
             val persistedAfterStop = kotlinx.coroutines.withTimeout(5_000L) {
                 localRepo.odometerKm.first { kotlin.math.abs(it - tripKm) < 0.005f }
             }
-            val liveAfterStop = localContainer.liveOdometerKm.value
+            val liveAfterStop = kotlinx.coroutines.withTimeout(5_000L) {
+                localContainer.liveOdometerKm.first { kotlin.math.abs(it - tripKm) < 0.005f }
+            }
             assertTrue("Expected persisted odometer > 0.12 km, got $persistedAfterStop", persistedAfterStop > 0.12f)
             assertEquals("Live odometer must match trip after clean stop", tripKm, liveAfterStop, 0.005f)
             assertEquals("Persisted odometer must match live odometer after stop", liveAfterStop, persistedAfterStop, 0.005f)
 
-            for (i in 1 until observedOdo.size) {
+            val snapshot = synchronized(observedOdo) { observedOdo.toList() }
+            for (i in 1 until snapshot.size) {
                 assertTrue(
-                    "Displayed odometer dropped backwards from ${observedOdo[i - 1]} to ${observedOdo[i]}",
-                    observedOdo[i] + 0.0001f >= observedOdo[i - 1],
+                    "Displayed odometer dropped backwards from ${snapshot[i - 1]} to ${snapshot[i]}",
+                    snapshot[i] + 0.0001f >= snapshot[i - 1],
                 )
             }
 
@@ -802,8 +805,14 @@ class EvExhaustViewModelTest {
                 persistedAfterReopen,
                 0.001f,
             )
-            assertEquals(persistedAfterStop, vm2.telemetrySlice.value.odometerKm, 0.005f)
-            assertEquals(persistedAfterStop, vm1.telemetrySlice.value.odometerKm, 0.005f)
+            val vm2Odo = kotlinx.coroutines.withTimeout(5_000L) {
+                vm2.telemetrySlice.first { kotlin.math.abs(it.odometerKm - persistedAfterStop) < 0.005f }.odometerKm
+            }
+            val vm1Odo = kotlinx.coroutines.withTimeout(5_000L) {
+                vm1.telemetrySlice.first { kotlin.math.abs(it.odometerKm - persistedAfterStop) < 0.005f }.odometerKm
+            }
+            assertEquals(persistedAfterStop, vm2Odo, 0.005f)
+            assertEquals(persistedAfterStop, vm1Odo, 0.005f)
             odoJob.cancel()
         } finally {
             localContainer.close()

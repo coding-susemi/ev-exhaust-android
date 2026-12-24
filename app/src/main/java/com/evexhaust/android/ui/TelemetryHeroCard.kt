@@ -978,15 +978,19 @@ internal fun TelemetryStatus(
         Chip(motion, slice.motionState == MotionState.STALE_FALLBACK, DashboardTestTags.MOTION_STATE_PILL, Modifier.weight(0.31f), true)
         Chip(slice.routeStatusLabel, blocked, DashboardTestTags.ROUTE_STATUS_CHIP, Modifier.weight(0.69f), false)
         if (inline) {
-            ClusterModeSwitchButton(
-                label = "계기판 모드",
-                toLandscape = true,
-                onClick = onClusterMode,
-                testTag = DashboardTestTags.CLUSTER_MODE_BUTTON,
-                compactIconOnly = true,
-            )
-            Spacer(Modifier.width(2.dp))
-            SettingsGear(onSettings)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ClusterModeSwitchButton(
+                    label = "계기판 모드",
+                    toLandscape = true,
+                    onClick = onClusterMode,
+                    testTag = DashboardTestTags.CLUSTER_MODE_BUTTON,
+                    compactIconOnly = true,
+                )
+                SettingsGear(onSettings)
+            }
         }
     }
 }
