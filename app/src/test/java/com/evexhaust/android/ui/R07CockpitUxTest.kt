@@ -314,6 +314,9 @@ class R07CockpitUxTest {
                 onToggleIdleEngineSound = { enabled ->
                     state = state.copy(preferences = state.preferences.copy(idleEngineSoundEnabled = enabled))
                 },
+                onVirtualShiftEnabledChange = { enabled ->
+                    state = state.copy(preferences = state.preferences.copy(virtualShiftEnabled = enabled))
+                },
             ),
         )
 
@@ -330,21 +333,37 @@ class R07CockpitUxTest {
             .assertTextContains("정차 배기음")
             .assertTextContains("OFF")
             .assertIsOff()
+        val shiftNode = composeRule.onNodeWithTag(DashboardTestTags.MAIN_VIRTUAL_SHIFT_SWITCH)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("기어 변속")
+            .assertTextContains("기어 변속")
+            .assertTextContains("ON")
+            .assertIsOn()
         val switchBounds = switchNode.getUnclippedBoundsInRoot()
+        val shiftBounds = shiftNode.getUnclippedBoundsInRoot()
         assertTrue(
-            "Stationary exhaust toggle must span full width of IDLE_ENGINE_ROW: switch=$switchBounds row=$rowBounds",
-            switchBounds.width >= rowBounds.width - 2.dp,
+            "Paired switches must span IDLE_ENGINE_ROW cleanly with >= 8dp gap: idle=$switchBounds shift=$shiftBounds row=$rowBounds",
+            switchBounds.left <= rowBounds.left + 2.dp &&
+                shiftBounds.right >= rowBounds.right - 2.dp &&
+                shiftBounds.left - switchBounds.right >= 8.dp &&
+                switchBounds.height >= 48.dp &&
+                shiftBounds.height >= 48.dp,
         )
-        val offBitmap = composeRule.onNodeWithTag(DashboardTestTags.IDLE_ENGINE_ROW).captureToImage().asAndroidBitmap()
+        val idleOffBitmap = switchNode.captureToImage().asAndroidBitmap()
+        val shiftOnBitmap = shiftNode.captureToImage().asAndroidBitmap()
 
         switchNode.performClick()
+        shiftNode.performClick()
         composeRule.waitForIdle()
         switchNode.assertIsOn().assertTextContains("ON")
-        val onBitmap = composeRule.onNodeWithTag(DashboardTestTags.IDLE_ENGINE_ROW).captureToImage().asAndroidBitmap()
-        val offLed = sampleRegionAverageColor(offBitmap, 0.02f, 0.11f, 0.20f, 0.80f)
-        val onLed = sampleRegionAverageColor(onBitmap, 0.02f, 0.11f, 0.20f, 0.80f)
-        val offTrack = sampleRegionAverageColor(offBitmap, 0.72f, 0.88f, 0.25f, 0.75f)
-        val onTrack = sampleRegionAverageColor(onBitmap, 0.72f, 0.88f, 0.25f, 0.75f)
+        shiftNode.assertIsOff().assertTextContains("OFF")
+        val idleOnBitmap = switchNode.captureToImage().asAndroidBitmap()
+        val shiftOffBitmap = shiftNode.captureToImage().asAndroidBitmap()
+
+        val offLed = sampleRegionAverageColor(idleOffBitmap, 0.03f, 0.14f, 0.25f, 0.75f)
+        val onLed = sampleRegionAverageColor(idleOnBitmap, 0.03f, 0.14f, 0.25f, 0.75f)
+        val offTrack = sampleRegionAverageColor(idleOffBitmap, 0.65f, 0.94f, 0.25f, 0.75f)
+        val onTrack = sampleRegionAverageColor(idleOnBitmap, 0.65f, 0.94f, 0.25f, 0.75f)
         assertTrue(
             "ON LED indicator must brighten in green accent channel: off=$offLed on=$onLed",
             onLed.second > offLed.second + 18,
@@ -353,6 +372,80 @@ class R07CockpitUxTest {
             "ON switch track must illuminate distinctly from calm OFF track: off=$offTrack on=$onTrack",
             onTrack.second > offTrack.second + 25,
         )
+        val shiftOnTrack = sampleRegionAverageColor(shiftOnBitmap, 0.65f, 0.94f, 0.25f, 0.75f)
+        val shiftOffTrack = sampleRegionAverageColor(shiftOffBitmap, 0.65f, 0.94f, 0.25f, 0.75f)
+        assertTrue(
+            "Virtual shift ON track must illuminate distinctly from OFF track: on=$shiftOnTrack off=$shiftOffTrack",
+            shiftOnTrack.second > shiftOffTrack.second + 25,
+        )
+    }
+
+    @Test
+    fun hybridGearShiftSlotShowsDirectDriveAndExtinguishesLedsWhenVirtualShiftDisabled() {
+        var state by mutableStateOf(r07SimState(running = true, gear = 4))
+        composeRule.mainClock.autoAdvance = false
+        try {
+            mountR07Dynamic(
+                stateProvider = { state },
+                reducedMotionProvider = { false },
+            )
+            composeRule.mainClock.advanceTimeBy(300L)
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag(DashboardTestTags.GEAR_READOUT, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .assertTextContains("G4")
+            assertEquals(
+                "G4 / 4단",
+                composeRule.onNodeWithTag(DashboardTestTags.GEAR_SHIFT_LEDS, useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                    .config[SemanticsProperties.StateDescription],
+            )
+            val activeSlotBitmap = composeRule.onNodeWithTag(DashboardTestTags.GEAR_SHIFT_SLOT, useUnmergedTree = true)
+                .captureToImage()
+                .asAndroidBitmap()
+            val activeLedsGreen = sampleRegionAverageColor(activeSlotBitmap, 0.15f, 0.85f, 0.70f, 0.98f).second
+
+            composeRule.runOnUiThread {
+                state = state.copy(preferences = state.preferences.copy(virtualShiftEnabled = false))
+            }
+            composeRule.mainClock.advanceTimeBy(300L)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(DashboardTestTags.GEAR_READOUT, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .assertTextContains("직결")
+            assertEquals(
+                "변속 꺼짐 (직결)",
+                composeRule.onNodeWithTag(DashboardTestTags.GEAR_SHIFT_LEDS, useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                    .config[SemanticsProperties.StateDescription],
+            )
+            val directSlotBitmap = composeRule.onNodeWithTag(DashboardTestTags.GEAR_SHIFT_SLOT, useUnmergedTree = true)
+                .captureToImage()
+                .asAndroidBitmap()
+            val directLedsGreen = sampleRegionAverageColor(directSlotBitmap, 0.15f, 0.85f, 0.70f, 0.98f).second
+            assertTrue(
+                "Direct-drive OFF state must extinguish all 4 gear LEDs: active=$activeLedsGreen direct=$directLedsGreen",
+                activeLedsGreen > directLedsGreen + 20,
+            )
+
+            composeRule.runOnUiThread {
+                state = state.copy(telemetry = state.telemetry.copy(currentGear = 2))
+            }
+            composeRule.mainClock.advanceTimeBy(48L)
+            composeRule.waitForIdle()
+            val afterGearChangeBitmap = composeRule.onNodeWithTag(DashboardTestTags.GEAR_SHIFT_SLOT, useUnmergedTree = true)
+                .captureToImage()
+                .asAndroidBitmap()
+            val directAvg = sampleRegionAverageColor(directSlotBitmap, 0.10f, 0.90f, 0.05f, 0.75f).second
+            val afterAvg = sampleRegionAverageColor(afterGearChangeBitmap, 0.10f, 0.90f, 0.05f, 0.75f).second
+            assertTrue(
+                "Gear shift flash must remain disabled while virtualShiftEnabled=false: before=$directAvg after=$afterAvg",
+                kotlin.math.abs(afterAvg - directAvg) <= 3,
+            )
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
     }
 
     @Test

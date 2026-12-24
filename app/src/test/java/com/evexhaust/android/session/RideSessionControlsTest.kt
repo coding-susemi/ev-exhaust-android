@@ -257,6 +257,60 @@ class RideSessionControlsTest {
         coordinator.stop()
     }
 
+    @Test
+    fun disabledVirtualShiftIgnoresManualShiftAndNeverFiresDeferredShiftOnReenable() {
+        var nowNanos = 1_000_000_000L
+        val dispatcher = StandardTestDispatcher()
+        val scope = TestScope(dispatcher)
+        val coordinator = createCoordinator(scope, dispatcher) { nowNanos }
+
+        coordinator.updateAudioSettings(AudioControlSettings(virtualShiftEnabled = false))
+        assertEquals(SessionError.NONE, coordinator.start(RideMode.SIMULATOR))
+        coordinator.setSimulatorTargetKmh(10f)
+        repeat(40) {
+            nowNanos += STEP_20MS_NANOS
+            coordinator.stepOnce(nowNanos)
+        }
+        renderRms(coordinator.synthEngine, blocks = 20)
+
+        coordinator.triggerManualShift(+1)
+        coordinator.triggerManualShift(+1)
+        assertEquals(0L, coordinator.telemetry.value.manualShiftSeq)
+        assertEquals(0, coordinator.telemetry.value.manualShiftDelta)
+        assertEquals(1, coordinator.telemetry.value.currentGear)
+        val offSnapshot = coordinator.telemetry.value.audioSettings.toLiveSnapshot(
+            motion = coordinator.telemetry.value.motionTelemetry,
+            masterOutputEnabled = true,
+            manualShiftSeq = 9L,
+            manualShiftDelta = +1,
+        )
+        assertFalse(offSnapshot.virtualShiftEnabled)
+        assertEquals(0, offSnapshot.manualShiftDelta)
+
+        coordinator.updateAudioSettings(AudioControlSettings(virtualShiftEnabled = true))
+        renderRms(coordinator.synthEngine, blocks = 10)
+        nowNanos += STEP_20MS_NANOS
+        val afterReenable = coordinator.stepOnce(nowNanos)
+        assertEquals(0L, afterReenable.manualShiftSeq)
+        assertEquals(1, afterReenable.currentGear)
+
+        coordinator.triggerManualShift(+1)
+        assertEquals(1L, coordinator.telemetry.value.manualShiftSeq)
+        assertEquals(+1, coordinator.telemetry.value.manualShiftDelta)
+        coordinator.updateAudioSettings(AudioControlSettings(virtualShiftEnabled = false))
+        assertEquals(0, coordinator.telemetry.value.manualShiftDelta)
+        renderRms(coordinator.synthEngine, blocks = 10)
+        nowNanos += STEP_20MS_NANOS
+        assertEquals(1, coordinator.stepOnce(nowNanos).currentGear)
+
+        coordinator.updateAudioSettings(AudioControlSettings(virtualShiftEnabled = true))
+        renderRms(coordinator.synthEngine, blocks = 10)
+        nowNanos += STEP_20MS_NANOS
+        assertEquals(1, coordinator.stepOnce(nowNanos).currentGear)
+
+        coordinator.stop()
+    }
+
     private fun createCoordinator(
         scope: TestScope,
         dispatcher: TestDispatcher,

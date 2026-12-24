@@ -189,7 +189,7 @@ class RideSessionCoordinator(
         val clampedDelta = delta.coerceIn(-1, 1)
         if (clampedDelta == 0) return
         synchronized(lock) {
-            if (!isRunning) return
+            if (!isRunning || !controlState.audioSettings.virtualShiftEnabled) return
             manualShiftSeq += 1L
             manualShiftDelta = clampedDelta
             pushControlLocked()
@@ -203,6 +203,9 @@ class RideSessionCoordinator(
         var bleObserverToCancel: Job? = null
         synchronized(lock) {
             controlState = controlState.copy(audioSettings = settings)
+            if (!settings.virtualShiftEnabled) {
+                manualShiftDelta = 0
+            }
             compositeBleGpsSpeedSource.setWheelCircumferenceM(sanitizedWheelCircumferenceM(settings))
             if (isRunning && activeMode == RideMode.GPS_RIDE && dependencies.bleCscAdapter != null) {
                 val desiredAddress = activeBleTargetAddressLocked(settings)

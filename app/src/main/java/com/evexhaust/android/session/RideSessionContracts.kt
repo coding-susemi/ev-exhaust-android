@@ -93,7 +93,7 @@ data class AudioControlSettings(
         speakerProfile = speakerProfile,
         isTakeoffActive = motion.isTakeoffActive,
         manualShiftSeq = manualShiftSeq,
-        manualShiftDelta = manualShiftDelta,
+        manualShiftDelta = if (virtualShiftEnabled) manualShiftDelta else 0,
         ignitionTriggerSeq = ignitionTriggerSeq,
         takeoffTriggerSeq = takeoffTriggerSeq,
         outdoorMaxLoudnessEnabled = outdoorMaxLoudnessEnabled,

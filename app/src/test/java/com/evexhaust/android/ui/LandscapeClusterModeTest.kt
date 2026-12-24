@@ -14,7 +14,12 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -70,6 +75,7 @@ class LandscapeClusterModeTest {
         isClusterMode: Boolean = true,
         volume: Float = 0.8f,
         muted: Boolean = false,
+        virtualShiftEnabled: Boolean = true,
     ): RiderDashboardUiState {
         val motion = if (isRunning) {
             MotionTelemetry.stopped(SpeedSourceKind.GPS_IMU, 1_000_000_000L).copy(
@@ -109,6 +115,7 @@ class LandscapeClusterModeTest {
                 userVolume = volume,
                 accentPreset = accent,
                 peakSpeedKmh = SoundPeak.DEFAULT_KMH,
+                virtualShiftEnabled = virtualShiftEnabled,
             ),
             bleConnectionState = BleCscConnectionState.Connected("AA:BB:CC:DD:EE:FF"),
             isClusterMode = isClusterMode,
@@ -149,6 +156,7 @@ class LandscapeClusterModeTest {
         var exitCount = 0
         var toggleIgnitionCount = 0
         var muteCount = 0
+        var shiftToggleCount = 0
         var lastVolume = state.preferences.userVolume
         var selectedPreset = state.preferences.preset
 
@@ -176,6 +184,10 @@ class LandscapeClusterModeTest {
                                 onSelectPreset = { p ->
                                     selectedPreset = p
                                     state = state.copy(preferences = state.preferences.copy(preset = p))
+                                },
+                                onVirtualShiftEnabledChange = { enabled ->
+                                    shiftToggleCount += 1
+                                    state = state.copy(preferences = state.preferences.copy(virtualShiftEnabled = enabled))
                                 },
                             ),
                         )
@@ -211,6 +223,16 @@ class LandscapeClusterModeTest {
         assertTrue("Volume buttons >= 48dp", volDown.height >= 48.dp && volMute.height >= 48.dp && volUp.height >= 48.dp)
         assertTrue("Volume button gaps >= 10dp", volMute.left - volDown.right >= 9.5.dp && volUp.left - volMute.right >= 9.5.dp)
 
+        val clusterShiftBounds = compose.onNodeWithTag(CLUSTER_VIRTUAL_SHIFT_SWITCH)
+            .assertIsDisplayed()
+            .assertIsOn()
+            .getUnclippedBoundsInRoot()
+        val waveformBounds = compose.onNodeWithTag(CLUSTER_WAVEFORM_BAY).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Cluster shift switch >= 48dp: $clusterShiftBounds", clusterShiftBounds.height >= 48.dp)
+        assertTrue("Cluster shift sits cleanly below waveform: $waveformBounds vs $clusterShiftBounds", clusterShiftBounds.top >= waveformBounds.bottom)
+        assertTrue("Cluster shift separated from volume buttons >= 8dp: $clusterShiftBounds vs $volDown", volDown.top - clusterShiftBounds.bottom >= 8.dp)
+        assertSingleLineNoClip(CLUSTER_VIRTUAL_SHIFT_SWITCH, "기어 변속")
+
         saveCaptureIfRequested("landscape-riding-neon-green-1.0x.png", 1600, 720)
 
         compose.runOnUiThread {
@@ -219,7 +241,27 @@ class LandscapeClusterModeTest {
         compose.waitForIdle()
         assertSingleLineNoClip(GENERAL_MODE_BUTTON, "일반 모드")
         assertSingleLineNoClip(CLUSTER_PRESET_BUTTON, "SF EV 터빈")
+        assertSingleLineNoClip(CLUSTER_VIRTUAL_SHIFT_SWITCH, "기어 변속")
         saveCaptureIfRequested("landscape-riding-neon-green-1.3x.png", 1600, 720)
+
+        compose.onNodeWithTag(CLUSTER_VIRTUAL_SHIFT_SWITCH).performClick()
+        compose.waitForIdle()
+        assertEquals(1, shiftToggleCount)
+        compose.onNodeWithTag(CLUSTER_VIRTUAL_SHIFT_SWITCH).assertIsOff().assertTextContains("OFF")
+        compose.onNodeWithTag(GEAR_READOUT, useUnmergedTree = true).assertIsDisplayed().assertTextContains("직결")
+        compose.onNodeWithTag(GEAR_SHIFT_LEDS, useUnmergedTree = true)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "변속 꺼짐 (직결)"))
+        saveCaptureIfRequested("landscape-riding-shift-off-1.3x.png", 1600, 720)
+
+        compose.runOnUiThread { scale = 1.0f }
+        compose.waitForIdle()
+        saveCaptureIfRequested("landscape-riding-shift-off-1.0x.png", 1600, 720)
+
+        compose.onNodeWithTag(CLUSTER_VIRTUAL_SHIFT_SWITCH).performClick()
+        compose.waitForIdle()
+        assertEquals(2, shiftToggleCount)
+        compose.onNodeWithTag(CLUSTER_VIRTUAL_SHIFT_SWITCH).assertIsOn().assertTextContains("ON")
+        compose.onNodeWithTag(GEAR_READOUT, useUnmergedTree = true).assertTextContains("G3")
 
         compose.runOnUiThread {
             scale = 1.0f
@@ -282,6 +324,9 @@ class LandscapeClusterModeTest {
                             actions = DashboardActions(
                                 onEnterClusterMode = { state = state.copy(isClusterMode = true) },
                                 onExitClusterMode = { state = state.copy(isClusterMode = false) },
+                                onVirtualShiftEnabledChange = { enabled ->
+                                    state = state.copy(preferences = state.preferences.copy(virtualShiftEnabled = enabled))
+                                },
                             ),
                         )
                     }
@@ -300,7 +345,24 @@ class LandscapeClusterModeTest {
         }
         compose.waitForIdle()
         assertSingleLineNoClip(CLUSTER_MODE_BUTTON, "계기판 모드")
+        assertSingleLineNoClip(IDLE_ENGINE_SOUND_SWITCH, "정차 배기음")
+        assertSingleLineNoClip(MAIN_VIRTUAL_SHIFT_SWITCH, "기어 변속")
         saveCaptureIfRequested("portrait-home-riding-1.3x.png", 720, 1600)
+
+        compose.onNodeWithTag(MAIN_VIRTUAL_SHIFT_SWITCH).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(MAIN_VIRTUAL_SHIFT_SWITCH).assertIsOff().assertTextContains("OFF")
+        compose.onNodeWithTag(GEAR_READOUT, useUnmergedTree = true).assertTextContains("직결")
+        saveCaptureIfRequested("portrait-home-shift-off-1.3x.png", 720, 1600)
+
+        compose.runOnUiThread { scale = 1.0f }
+        compose.waitForIdle()
+        saveCaptureIfRequested("portrait-home-shift-off-1.0x.png", 720, 1600)
+
+        compose.onNodeWithTag(MAIN_VIRTUAL_SHIFT_SWITCH).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(MAIN_VIRTUAL_SHIFT_SWITCH).assertIsOn().assertTextContains("ON")
+        compose.onNodeWithTag(GEAR_READOUT, useUnmergedTree = true).assertTextContains("G3")
 
         compose.onNodeWithTag(CLUSTER_MODE_BUTTON).performClick()
         compose.waitForIdle()

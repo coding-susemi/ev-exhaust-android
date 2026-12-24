@@ -449,7 +449,16 @@ class Settings1RowHubTest {
             }
         }
 
-        mount(fontScale = 1.0f)
+        var state by mutableStateOf(fixtureState())
+        mountDynamic(
+            stateProvider = { state },
+            fontScaleProvider = { 1.0f },
+            actions = DashboardActions(
+                onVirtualShiftEnabledChange = { enabled ->
+                    state = state.copy(preferences = state.preferences.copy(virtualShiftEnabled = enabled))
+                },
+            ),
+        )
         snap("10-main-cockpit-untouched-1.0x.png")
         compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
         snap("01-settings-hub-1.0x.png")
@@ -457,7 +466,11 @@ class Settings1RowHubTest {
         snap("03-settings-bottom-credit-1.0x.png")
 
         compose.onNodeWithTag(SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
+        compose.onNodeWithTag(VIRTUAL_SHIFT_SWITCH).assertTextContains("기어 변속 (e-Shift)")
         snap("04-settings-subpage-sound-1.0x.png")
+        compose.onNodeWithTag(VIRTUAL_SHIFT_SWITCH).performScrollTo().performClick()
+        snap("04b-settings-subpage-sound-off-1.0x.png")
+        compose.onNodeWithTag(VIRTUAL_SHIFT_SWITCH).performScrollTo().performClick()
         compose.onNodeWithTag(SETTINGS_BACK_BUTTON).performClick()
 
         compose.onNodeWithTag(SETTINGS_ROW_ACCENT_COLOR).performScrollTo().performClick()
@@ -506,10 +519,19 @@ class Settings1RowHubTest {
                 onOutdoorMaxLoudnessEnabledChange = { enabled ->
                     state = state.copy(preferences = state.preferences.copy(outdoorMaxLoudnessEnabled = enabled))
                 },
+                onVirtualShiftEnabledChange = { enabled ->
+                    state = state.copy(preferences = state.preferences.copy(virtualShiftEnabled = enabled))
+                },
             ),
         )
         compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
         snap("02-settings-hub-1.3x.png")
+        compose.onNodeWithTag(SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
+        snap("04c-settings-subpage-sound-1.3x.png")
+        compose.onNodeWithTag(VIRTUAL_SHIFT_SWITCH).performScrollTo().performClick()
+        snap("04d-settings-subpage-sound-off-1.3x.png")
+        compose.onNodeWithTag(VIRTUAL_SHIFT_SWITCH).performScrollTo().performClick()
+        compose.onNodeWithTag(SETTINGS_BACK_BUTTON).performClick()
         compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).performScrollTo().performClick()
         compose.onNodeWithTag("r05_boost").performScrollTo().performClick()
         snap("05-settings-subpage-output-1.3x.png")

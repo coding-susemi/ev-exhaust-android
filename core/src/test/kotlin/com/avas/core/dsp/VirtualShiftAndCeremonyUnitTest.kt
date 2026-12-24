@@ -3,6 +3,7 @@ package com.avas.core.dsp
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SynthControlSnapshot
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -530,5 +531,82 @@ class VirtualShiftAndCeremonyUnitTest {
         assertEquals(0f, chassis.processSample(Float.MIN_VALUE, turbine), 0f)
         repeat(frames(500)) { chassis.processSample(0f, turbine) }
         assertEquals(0f, chassis.processSample(0f, turbine), 0f)
+    }
+
+    @Test
+    fun disabledVirtualShiftBypassesTorqueCutTransientsAndBlocksDeferredManualShifts() {
+        val shift = VirtualShiftEngine()
+        repeat(frames(140)) { shift.processSample(18f, SoundPeak.DEFAULT_KMH, shiftFeelMode = ShiftFeelMode.HARD) }
+        assertEquals(2, shift.currentGear)
+        shift.processSample(18f, SoundPeak.DEFAULT_KMH, manualShiftSeq = 1L, manualShiftDelta = +1, shiftFeelMode = ShiftFeelMode.HARD)
+        assertEquals(3, shift.currentGear)
+        repeat(frames(10)) { shift.processSample(18f, SoundPeak.DEFAULT_KMH, manualShiftSeq = 1L, manualShiftDelta = +1, shiftFeelMode = ShiftFeelMode.HARD) }
+        assertTrue("Expected active shift torque cut before bypass", shift.torqueCutGain < 0.9f)
+
+        shift.bypass(manualShiftSeq = 5L)
+        assertEquals(1, shift.currentGear)
+        assertEquals(1f, shift.torqueCutGain, 0f)
+        assertEquals(0f, shift.transientSample, 0f)
+        assertEquals(0f, shift.mixedImpact, 0f)
+
+        repeat(frames(50)) {
+            shift.processSample(10f, SoundPeak.DEFAULT_KMH, manualShiftSeq = 5L, manualShiftDelta = +1)
+            assertEquals(1, shift.currentGear)
+            assertEquals(1f, shift.torqueCutGain, 0f)
+            assertEquals(0f, shift.transientSample, 0f)
+        }
+
+        val engineOff = ExhaustSynthEngine()
+        val engineRef = ExhaustSynthEngine()
+        val bufOff = FloatArray(480)
+        val bufRef = FloatArray(480)
+        var manualSeq = 0L
+        var prevRpm = 0f
+        for (step in 0 until 60) {
+            val speed = 6f + step * 1.0f
+            if (step % 5 == 0) manualSeq++
+            val offSnapshot = SynthControlSnapshot(
+                speedKmh = speed,
+                peakSpeedKmh = SoundPeak.DEFAULT_KMH,
+                throttleLoad = 0.65f,
+                preset = turbine,
+                isExhaustMotionAudible = true,
+                masterOutputEnabled = true,
+                virtualShiftEnabled = false,
+                shiftFeelMode = ShiftFeelMode.HARD,
+                manualShiftSeq = manualSeq,
+                manualShiftDelta = +1,
+            )
+            val refSnapshot = offSnapshot.copy(manualShiftSeq = 0L, manualShiftDelta = 0)
+            engineOff.updateControl(offSnapshot)
+            engineRef.updateControl(refSnapshot)
+            engineOff.renderBlockFloat(bufOff, bufOff.size)
+            engineRef.renderBlockFloat(bufRef, bufRef.size)
+            assertArrayEquals("Manual shift while OFF altered rendered audio at step=$step", bufRef, bufOff, 0f)
+            assertEquals(1, engineOff.currentGear)
+            if (step >= 10) {
+                assertTrue("Expected monotonic continuous EV RPM curve at speed=$speed: prev=$prevRpm cur=${engineOff.currentRpm}", engineOff.currentRpm >= prevRpm - 1f)
+            }
+            prevRpm = engineOff.currentRpm
+        }
+
+        engineOff.updateControl(
+            SynthControlSnapshot(
+                speedKmh = 10f,
+                peakSpeedKmh = SoundPeak.DEFAULT_KMH,
+                throttleLoad = 0.4f,
+                preset = turbine,
+                isExhaustMotionAudible = true,
+                masterOutputEnabled = true,
+                virtualShiftEnabled = true,
+                shiftFeelMode = ShiftFeelMode.HARD,
+                manualShiftSeq = manualSeq,
+                manualShiftDelta = +1,
+            ),
+        )
+        repeat(10) {
+            engineOff.renderBlockFloat(bufOff, bufOff.size)
+            assertEquals(1, engineOff.currentGear)
+        }
     }
 }

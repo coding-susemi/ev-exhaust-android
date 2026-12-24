@@ -517,21 +517,24 @@ internal fun HybridGearShiftSlot(
     diameter: Dp,
     accent: Color,
     reducedMotion: Boolean,
+    virtualShiftEnabled: Boolean = true,
 ) {
     val gear = currentGear.coerceIn(1, 4)
+    val slotState = if (virtualShiftEnabled) gear else 0
     val frameWidth = (diameter * 0.225f).coerceIn(50.dp, 64.dp)
     val frameHeight = (diameter * 0.082f).coerceIn(19.dp, 24.dp)
     val ledsHeight = (diameter * 0.028f).coerceIn(6.5.dp, 8.dp)
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val gearFontSp = (frameHeight.value * 0.66f / fontScale).coerceIn(9.5f, 15f).sp
+    val directFontSp = (frameHeight.value * 0.56f / fontScale).coerceIn(8.5f, 13f).sp
 
     var previousGear by remember { mutableIntStateOf(gear) }
     val shiftFlash = remember { Animatable(0f) }
-    LaunchedEffect(gear, reducedMotion) {
+    LaunchedEffect(gear, virtualShiftEnabled, reducedMotion) {
         val gearChanged = gear != previousGear
         previousGear = gear
         when {
-            reducedMotion -> if (shiftFlash.value != 0f) shiftFlash.snapTo(0f)
+            !virtualShiftEnabled || reducedMotion -> if (shiftFlash.value != 0f) shiftFlash.snapTo(0f)
             gearChanged -> {
                 shiftFlash.snapTo(1f)
                 shiftFlash.animateTo(0f, animationSpec = tween(260, easing = FastOutSlowInEasing))
@@ -541,11 +544,11 @@ internal fun HybridGearShiftSlot(
             }
         }
     }
-    val flash = shiftFlash.value
+    val flash = if (virtualShiftEnabled) shiftFlash.value else 0f
 
     val ledAlphas = listOf(1, 2, 3, 4).map { index ->
         animateFloatAsState(
-            targetValue = if (index <= gear) 1f else 0f,
+            targetValue = if (virtualShiftEnabled && index <= gear) 1f else 0f,
             animationSpec = tween(durationMillis = if (reducedMotion) 0 else 160),
             label = "gearLed$index",
         ).value
@@ -583,21 +586,33 @@ internal fun HybridGearShiftSlot(
                     )
                     onDrawBehind {
                         drawPath(outerPath, bodyBrush)
-                        drawPath(outerPath, accent.copy(alpha = 0.14f + 0.24f * flash))
-                        val rimColor = lerp(GearSlotSteelRim, accent, 0.58f + 0.42f * flash)
+                        if (virtualShiftEnabled) {
+                            drawPath(outerPath, accent.copy(alpha = 0.14f + 0.24f * flash))
+                        }
+                        val rimColor = if (virtualShiftEnabled) {
+                            lerp(GearSlotSteelRim, accent, 0.58f + 0.42f * flash)
+                        } else {
+                            GearSlotSteelRim.copy(alpha = 0.72f)
+                        }
                         drawPath(
                             outerPath,
                             color = rimColor,
                             style = Stroke(width = strokePx, join = StrokeJoin.Miter),
                         )
                         drawLine(
-                            color = Color.White.copy(alpha = 0.26f + 0.18f * flash),
+                            color = Color.White.copy(
+                                alpha = if (virtualShiftEnabled) 0.26f + 0.18f * flash else 0.14f,
+                            ),
                             start = Offset(cut + strokePx, strokePx * 1.35f),
                             end = Offset(w - cut - strokePx, strokePx * 1.35f),
                             strokeWidth = strokePx * 0.8f,
                         )
                         drawLine(
-                            color = accent.copy(alpha = 0.65f + 0.35f * flash),
+                            color = if (virtualShiftEnabled) {
+                                accent.copy(alpha = 0.65f + 0.35f * flash)
+                            } else {
+                                GearSlotSteelRim.copy(alpha = 0.55f)
+                            },
                             start = Offset(cut + strokePx, h - strokePx * 1.35f),
                             end = Offset(w - cut - strokePx, h - strokePx * 1.35f),
                             strokeWidth = strokePx,
@@ -607,27 +622,30 @@ internal fun HybridGearShiftSlot(
             contentAlignment = Alignment.Center,
         ) {
             AnimatedContent(
-                targetState = gear,
+                targetState = slotState,
                 modifier = Modifier.fillMaxWidth().clipToBounds(),
                 transitionSpec = {
                     if (reducedMotion) {
                         EnterTransition.None togetherWith ExitTransition.None
-                    } else {
+                    } else if (initialState > 0 && targetState > 0) {
                         val dir = if (targetState > initialState) 1 else -1
                         (slideInVertically(tween(180, easing = FastOutSlowInEasing)) { dir * it / 2 } +
                             fadeIn(tween(160)) +
                             scaleIn(tween(180), initialScale = 0.86f)) togetherWith
                             (slideOutVertically(tween(150, easing = FastOutSlowInEasing)) { -dir * it / 2 } +
                                 fadeOut(tween(120)))
+                    } else {
+                        fadeIn(tween(150)) togetherWith fadeOut(tween(120))
                     }
                 },
                 contentAlignment = Alignment.Center,
                 label = "gearShiftDigit",
-            ) { displayedGear ->
+            ) { displayedState ->
+                val isDirect = displayedState == 0
                 Text(
-                    text = "G$displayedGear",
+                    text = if (isDirect) "직결" else "G$displayedState",
                     modifier = Modifier.fillMaxWidth().then(
-                        if (displayedGear == gear) {
+                        if (displayedState == slotState) {
                             Modifier.testTag(DashboardTestTags.GEAR_READOUT)
                         } else {
                             Modifier
@@ -635,16 +653,20 @@ internal fun HybridGearShiftSlot(
                     ),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.titleMedium.withTabularNumerals().copy(
-                        fontWeight = FontWeight.Black,
-                        fontSize = gearFontSp,
+                        fontWeight = if (isDirect) FontWeight.Bold else FontWeight.Black,
+                        fontSize = if (isDirect) directFontSp else gearFontSp,
                         lineHeight = 1.12.em,
-                        shadow = Shadow(
-                            color = accent.copy(alpha = 0.42f + 0.30f * flash),
-                            offset = Offset.Zero,
-                            blurRadius = 6f,
-                        ),
+                        shadow = if (isDirect) {
+                            null
+                        } else {
+                            Shadow(
+                                color = accent.copy(alpha = 0.42f + 0.30f * flash),
+                                offset = Offset.Zero,
+                                blurRadius = 6f,
+                            )
+                        },
                     ),
-                    color = lerp(accent, Color.White, 0.15f + 0.30f * flash),
+                    color = if (isDirect) Color(0xFF9AB0C0) else lerp(accent, Color.White, 0.15f + 0.30f * flash),
                     maxLines = 1,
                     softWrap = false,
                 )
@@ -655,7 +677,9 @@ internal fun HybridGearShiftSlot(
                 .width(frameWidth)
                 .height(ledsHeight)
                 .testTag(DashboardTestTags.GEAR_SHIFT_LEDS)
-                .semantics { stateDescription = "G$gear / 4단" },
+                .semantics {
+                    stateDescription = if (virtualShiftEnabled) "G$gear / 4단" else "변속 꺼짐 (직결)"
+                },
         ) {
             val radius = (size.height * 0.38f).coerceIn(1.9.dp.toPx(), 2.6.dp.toPx())
             val pitch = (radius * 3.4f).coerceAtMost((size.width - radius * 3.5f) / 3f)
@@ -728,6 +752,7 @@ internal fun SpeedReadout(
             diameter = diameter,
             accent = extended.accent,
             reducedMotion = reducedMotion,
+            virtualShiftEnabled = slice.virtualShiftEnabled,
         )
         Spacer(Modifier.height(if (diameter < 220.dp) 1.5.dp else 2.5.dp))
         Text(

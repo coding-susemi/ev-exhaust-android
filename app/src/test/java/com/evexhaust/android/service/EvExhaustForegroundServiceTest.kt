@@ -351,6 +351,14 @@ class EvExhaustForegroundServiceTest {
 
             nowNanos += 200_000_000L
             callback.onSkipToNext()
+            assertEquals(0L, localContainer.telemetry.value.manualShiftSeq)
+            assertEquals(0, localContainer.telemetry.value.manualShiftDelta)
+
+            localContainer.updateAudioSettings(
+                localContainer.telemetry.value.audioSettings.copy(virtualShiftEnabled = true),
+            )
+            nowNanos += 200_000_000L
+            callback.onSkipToNext()
             assertEquals(1L, localContainer.telemetry.value.manualShiftSeq)
             assertEquals(+1, localContainer.telemetry.value.manualShiftDelta)
             assertEquals(ExhaustPreset.SF_HEAVY_GLIDER, localContainer.telemetry.value.audioSettings.preset)

@@ -46,8 +46,8 @@ internal fun SoundEngineV2SettingsCard(
             outputSettings()
         } else {
             SettingsSwitchRow(
-                label = "가상 다단 변속 (e-Shift)",
-                caption = if (slice.virtualShiftEnabled) "" else "속도에 따라 4단까지 변속해요.",
+                label = "기어 변속 (e-Shift)",
+                caption = if (slice.virtualShiftEnabled) "" else "변속 없이 연속 EV 사운드로 출력해요.",
                 checked = slice.virtualShiftEnabled,
                 tag = DashboardTestTags.VIRTUAL_SHIFT_SWITCH,
                 onChange = actions.onVirtualShiftEnabledChange,

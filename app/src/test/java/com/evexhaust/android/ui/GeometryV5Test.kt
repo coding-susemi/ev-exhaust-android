@@ -164,14 +164,23 @@ class GeometryV5Test {
 
     @Test fun cockpitLabelsAndFiveRowsRespectKoreanGrid() = with(DashboardTestTags) {
         dashboard()
-        val labels = mapOf("hud_peak" to "60 피크", "hud_launch_face" to "출발", "hud_phone_face" to "폰 출력",
-            "hud_limit" to "80 상한", "mode_selector" to "시뮬레이터", IDLE_ENGINE_SOUND_SWITCH to "정차 배기음")
+        val labels = mapOf(
+            "hud_peak" to "60 피크",
+            "hud_launch_face" to "출발",
+            "hud_phone_face" to "폰 출력",
+            "hud_limit" to "80 상한",
+            "mode_selector" to "시뮬레이터",
+            IDLE_ENGINE_SOUND_SWITCH to "정차 배기음",
+            MAIN_VIRTUAL_SHIFT_SWITCH to "기어 변속",
+        )
         for ((cell, text) in labels) assertEquals(cell, "PASS", label(cell, text))
         val hud = Rect(bounds("hud_peak").topLeft, bounds("hud_limit").bottomRight)
-        val rows = listOf(target("preset_selector"), target("mode_selector"), bounds(VOLUME_MUTE_ROW), target(IDLE_ENGINE_SOUND_SWITCH))
+        val rows = listOf(target("preset_selector"), target("mode_selector"), bounds(VOLUME_MUTE_ROW), bounds(IDLE_ENGINE_ROW))
         assertEquals("PASS", grid(listOf(hud) + rows))
         for ((a, b) in rows.zipWithNext()) assertEquals("PASS", clearance(b.top - a.bottom))
-        // Material's tagged 24dp rail does not describe its dispatch height. Straddle both 48dp edges.
+        val idleTarget = target(IDLE_ENGINE_SOUND_SWITCH)
+        val shiftTarget = target(MAIN_VIRTUAL_SHIFT_SWITCH)
+        assertEquals("PASS", clearance(shiftTarget.left - idleTarget.right))
         val rail = bounds(VOLUME_SLIDER)
         val taps = listOf(-48.5f, -47.5f, 47.5f, 48.5f).map { tap(rail.center + Offset(it, it)) }
         println("EV5 sliderLayoutPx=$rail edgeTaps=$taps")

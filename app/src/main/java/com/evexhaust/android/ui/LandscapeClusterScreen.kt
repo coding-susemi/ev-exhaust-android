@@ -191,6 +191,7 @@ internal fun LandscapeClusterScreen(
                     slice = slice,
                     motionState = motionState,
                     actions = actions,
+                    compact = compactHeight,
                     modifier = Modifier.width(sideWidth).fillMaxHeight(),
                 )
             }
@@ -741,6 +742,7 @@ private fun ClusterRightControlBay(
     slice: CockpitTelemetrySlice,
     motionState: CockpitMotionState,
     actions: DashboardActions,
+    compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val extended = LocalCockpitExtendedColors.current
@@ -779,6 +781,7 @@ private fun ClusterRightControlBay(
             isSafetyMuted = slice.isSafetyMuted,
             accent = extended.accent,
             cyan = cyan,
+            compact = compact,
         )
 
         ClusterPresetDropdownKey(
@@ -792,9 +795,21 @@ private fun ClusterRightControlBay(
             level = if (motionState.reducedMotion) audioLevel else motionState.audioSpringLevel.coerceAtLeast(audioLevel * 0.6f),
             phaseDeg = if (motionState.reducedMotion) 0f else motionState.gyroAngleDeg,
             cyan = cyan,
+            compact = compact,
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        CockpitTogglePlate(
+            label = "기어 변속",
+            checked = state.isVirtualShiftEnabled,
+            testTag = DashboardTestTags.CLUSTER_VIRTUAL_SHIFT_SWITCH,
+            onCheckedChange = actions.onVirtualShiftEnabledChange,
+            modifier = Modifier.fillMaxWidth(),
+            height = CockpitSpacing.controlTargetMin,
+            compact = false,
+            animLabelPrefix = "clusterShift",
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -862,11 +877,12 @@ private fun ClusterSourceBadge(
     isSafetyMuted: Boolean,
     accent: Color,
     cyan: Color,
+    compact: Boolean,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(30.dp)
+            .height(if (compact) 24.dp else 26.dp)
             .testTag(DashboardTestTags.CLUSTER_SOURCE_BADGE)
             .clip(BadgeCutShape)
             .background(Brush.verticalGradient(listOf(Color(0xFF0F2430), Color(0xFF08141D))))
@@ -1029,11 +1045,12 @@ private fun ClusterWaveformBay(
     level: Float,
     phaseDeg: Float,
     cyan: Color,
+    compact: Boolean,
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(36.dp)
+            .height(if (compact) 22.dp else 28.dp)
             .testTag(DashboardTestTags.CLUSTER_WAVEFORM_BAY),
         contentAlignment = Alignment.Center,
     ) {
@@ -1046,7 +1063,7 @@ private fun ClusterWaveformBay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 11.dp, vertical = 6.dp)
+                .padding(horizontal = 11.dp, vertical = if (compact) 4.dp else 5.dp)
                 .background(Color(0xFF050B13).copy(alpha = 0.76f)),
             contentAlignment = Alignment.Center,
         ) {

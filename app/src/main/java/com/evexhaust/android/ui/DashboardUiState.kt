@@ -119,6 +119,9 @@ data class RiderDashboardUiState(
     val isIdleEngineSoundEnabled: Boolean
         get() = preferences.idleEngineSoundEnabled
 
+    val isVirtualShiftEnabled: Boolean
+        get() = preferences.virtualShiftEnabled
+
     val activeOutputBoostMultiplier: Float
         get() = preferences.outputBoostMultiplier
 
@@ -133,6 +136,7 @@ data class CockpitTelemetrySlice(
     val decelOverrun: Float = 0f,
     val currentRpm: Float = 0f,
     val currentGear: Int = 1,
+    val virtualShiftEnabled: Boolean = true,
     val motionState: MotionState = MotionState.STOPPED_MUTED,
     val activePreset: ExhaustPreset = ExhaustPreset.SF_EV_TURBINE,
     val isRunning: Boolean = false,
@@ -170,6 +174,7 @@ data class PresetAndTuningSlice(
     val activeHighSpeedTaper: HighSpeedTaperMode = HighSpeedTaperMode.GENTLE_PLATEAU,
     val accentPreset: CockpitAccentPreset = ExhaustPreferences.DEFAULT_ACCENT_PRESET,
     val idleEngineSoundEnabled: Boolean = false,
+    val virtualShiftEnabled: Boolean = true,
     val outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
     val outdoorMaxLoudnessEnabled: Boolean = false,
     val speakerProfile: SpeakerProfile = SpeakerProfile.COMPACT_EXTERNAL,
@@ -228,6 +233,7 @@ fun RiderDashboardUiState.toCockpitTelemetrySlice(): CockpitTelemetrySlice = Coc
     decelOverrun = telemetry.motionTelemetry.decelOverrun,
     currentRpm = telemetry.currentRpm,
     currentGear = telemetry.currentGear,
+    virtualShiftEnabled = preferences.virtualShiftEnabled,
     motionState = telemetry.motionTelemetry.motionState,
     activePreset = activePreset,
     isRunning = isRunning,
@@ -268,6 +274,7 @@ fun RiderDashboardUiState.toPresetAndTuningSlice(): PresetAndTuningSlice = Prese
     activeHighSpeedTaper = activeHighSpeedTaper,
     accentPreset = activeAccentPreset,
     idleEngineSoundEnabled = isIdleEngineSoundEnabled,
+    virtualShiftEnabled = isVirtualShiftEnabled,
     outputBoostMultiplier = activeOutputBoostMultiplier,
     outdoorMaxLoudnessEnabled = activeOutdoorMaxLoudnessEnabled,
     speakerProfile = preferences.speakerProfile,
@@ -424,6 +431,7 @@ object DashboardTestTags {
     const val SIMULATOR_PANEL_TOGGLE = "simulator_panel_toggle"
     const val ACCENT_COLOR_SELECTOR = "accent_color_selector"
     const val IDLE_ENGINE_SOUND_SWITCH = "idle_engine_sound_switch"
+    const val MAIN_VIRTUAL_SHIFT_SWITCH = "main_virtual_shift_switch"
     const val OUTPUT_BOOST_CARD = "output_boost_card"
     const val OUTPUT_BOOST_VALUE_TEXT = "output_boost_value_text"
     const val OUTPUT_BOOST_SLIDER = "output_boost_slider"
@@ -473,6 +481,7 @@ object DashboardTestTags {
     const val CLUSTER_TRIP_BANK = "cluster_trip_bank"
     const val CLUSTER_SOURCE_BADGE = "cluster_source_badge"
     const val CLUSTER_PRESET_BUTTON = "cluster_preset_button"
+    const val CLUSTER_VIRTUAL_SHIFT_SWITCH = "cluster_virtual_shift_switch"
     const val CLUSTER_WAVEFORM_BAY = "cluster_waveform_bay"
     const val CLUSTER_VOLUME_DOWN_BUTTON = "cluster_volume_down_button"
     const val CLUSTER_MUTE_BUTTON = "cluster_mute_button"

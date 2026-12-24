@@ -410,4 +410,79 @@ class MainActivityTest {
             }
         }
     }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ko-rKR-w360dp-h800dp-xhdpi")
+    fun virtualShiftToggleSyncsAcrossMainSettingsLandscapeAndPersistsRestart() {
+        with(DashboardTestTags) {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(MAIN_VIRTUAL_SHIFT_SWITCH)
+                    .assertIsDisplayed()
+                    .assertIsOn()
+                    .performClick()
+                composeRule.waitForIdle()
+
+                composeRule.onNodeWithTag(MAIN_VIRTUAL_SHIFT_SWITCH).assertIsOff()
+                assertFalse(container.telemetry.value.audioSettings.virtualShiftEnabled)
+                assertFalse(runBlocking { container.preferencesRepository.preferences.first() }.virtualShiftEnabled)
+
+                composeRule.onNodeWithTag(SETTINGS_BUTTON).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithTag(SETTINGS_ROW_SOUND_ENGINE)
+                    .performScrollTo()
+                    .assertTextContains("직결", substring = true)
+                    .performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(VIRTUAL_SHIFT_SWITCH)
+                    .performScrollTo()
+                    .assertIsOff()
+                    .assertTextContains("기어 변속 (e-Shift)")
+                    .performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(VIRTUAL_SHIFT_SWITCH).assertIsOn()
+                composeRule.onNodeWithTag(CLOSE_SETTINGS).performClick()
+                composeRule.waitForIdle()
+
+                composeRule.onNodeWithTag(MAIN_VIRTUAL_SHIFT_SWITCH).assertIsOn()
+                assertTrue(container.telemetry.value.audioSettings.virtualShiftEnabled)
+
+                composeRule.onNodeWithTag(CLUSTER_MODE_BUTTON).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(CLUSTER_VIRTUAL_SHIFT_SWITCH)
+                    .assertIsDisplayed()
+                    .assertIsOn()
+                    .performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(CLUSTER_VIRTUAL_SHIFT_SWITCH).assertIsOff()
+                composeRule.onNodeWithTag(GEAR_READOUT, useUnmergedTree = true).assertTextContains("직결")
+                assertFalse(container.telemetry.value.audioSettings.virtualShiftEnabled)
+                assertFalse(runBlocking { container.preferencesRepository.preferences.first() }.virtualShiftEnabled)
+
+                composeRule.onNodeWithTag(GENERAL_MODE_BUTTON).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(MAIN_VIRTUAL_SHIFT_SWITCH).assertIsOff()
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use {
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(MAIN_VIRTUAL_SHIFT_SWITCH).assertIsDisplayed().assertIsOff()
+                assertFalse(container.telemetry.value.audioSettings.virtualShiftEnabled)
+
+                composeRule.onNodeWithTag(CLUSTER_MODE_BUTTON).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(CLUSTER_VIRTUAL_SHIFT_SWITCH).assertIsDisplayed().assertIsOff()
+                composeRule.onNodeWithTag(GEAR_READOUT, useUnmergedTree = true).assertTextContains("직결")
+
+                composeRule.onNodeWithTag(GENERAL_MODE_BUTTON).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(SETTINGS_BUTTON).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(VIRTUAL_SHIFT_SWITCH).performScrollTo().assertIsOff()
+            }
+        }
+    }
 }
