@@ -184,6 +184,7 @@ internal fun SettingsMenuGroup(
         modifier = modifier.fillMaxWidth(),
         shape = SettingsGroupShape,
         color = CockpitColors.Surface,
+        contentColor = CockpitColors.TextPrimary,
         border = BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke.copy(alpha = 0.85f)),
     ) {
         Column(Modifier.fillMaxWidth().background(groupGradient).padding(6.dp)) {

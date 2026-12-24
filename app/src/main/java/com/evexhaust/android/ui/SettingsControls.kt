@@ -203,7 +203,8 @@ internal fun SettingsSection(
     Surface(
         modifier.fillMaxWidth(),
         shape = CockpitShapes.cutCard,
-        color = CockpitColors.Surface,
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = CockpitColors.TextPrimary,
         border = BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke.copy(alpha = 0.78f)),
     ) {
         val compact = compactSettings()

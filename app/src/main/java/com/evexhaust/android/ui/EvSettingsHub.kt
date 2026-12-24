@@ -103,6 +103,7 @@ private fun SettingsTopBarActionButton(
             .semantics { contentDescription = description },
         shape = SettingsTopBarActionShape,
         color = CockpitColors.SurfaceElevated,
+        contentColor = CockpitColors.TextPrimary,
         border = BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke.copy(alpha = 0.78f)),
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
