@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,12 +20,17 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-private val SettingsIconTileShape = RoundedCornerShape(10.dp)
+internal val SettingsIconTileShape = CutCornerShape(
+    topEnd = 6.dp,
+    bottomStart = 6.dp,
+    topStart = 1.dp,
+    bottomEnd = 1.dp,
+)
 
 @Composable
 internal fun SettingsMenuIconTile(page: EvSettingsPage, tint: Color) {
     val fill = tint.copy(alpha = 0.14f).compositeOver(CockpitColors.SurfaceElevated)
-    val border = tint.copy(alpha = 0.30f)
+    val border = tint.copy(alpha = 0.45f)
     Box(
         modifier = Modifier
             .size(36.dp)

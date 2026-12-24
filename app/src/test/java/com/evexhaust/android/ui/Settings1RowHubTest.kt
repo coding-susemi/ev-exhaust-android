@@ -10,11 +10,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -526,5 +531,36 @@ class Settings1RowHubTest {
         }
         snap("14-settings-hub-outdoor-on-360dp-1.3x.png")
         }
+    }
+
+    @Test
+    fun settingsHubAndHeaderUseCyberpunkAngularChamferShapes() = with(DashboardTestTags) {
+        val density = Density(2f, 1f)
+        val probeSize = Size(200f, 96f)
+        assertEquals(CockpitShapes.cutCard, SettingsGroupShape)
+        assertEquals(CockpitShapes.control, SettingsRowShape)
+        assertEquals(CockpitShapes.control, SettingsTopBarActionShape)
+        assertEquals(OmoEmblemShape, SettingsIconTileShape)
+        val angularShapes: List<Shape> = listOf(
+            SettingsGroupShape,
+            SettingsRowShape,
+            SettingsTopBarActionShape,
+            SettingsIconTileShape,
+        )
+        angularShapes.forEach { shape ->
+            assertTrue("Expected CutCornerShape for $shape", shape is CutCornerShape)
+            val outline = shape.createOutline(probeSize, LayoutDirection.Ltr, density)
+            assertTrue("Expected angular Outline.Generic for $shape, got $outline", outline is Outline.Generic)
+        }
+
+        mount(fontScale = 1.3f)
+        compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
+        val closeHub = compose.onNodeWithTag(CLOSE_SETTINGS).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Hub close action must be >= 48dp: $closeHub", closeHub.width >= 48.dp && closeHub.height >= 48.dp)
+        compose.onNodeWithTag(SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
+        val backSub = compose.onNodeWithTag(SETTINGS_BACK_BUTTON).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val closeSub = compose.onNodeWithTag(CLOSE_SETTINGS).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Subpage back action must be >= 48dp: $backSub", backSub.width >= 48.dp && backSub.height >= 48.dp)
+        assertTrue("Subpage close action must be >= 48dp: $closeSub", closeSub.width >= 48.dp && closeSub.height >= 48.dp)
     }
 }

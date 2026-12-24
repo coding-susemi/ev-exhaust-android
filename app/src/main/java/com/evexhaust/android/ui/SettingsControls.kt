@@ -199,9 +199,12 @@ internal fun SettingsSection(
     trailing: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val extended = LocalCockpitExtendedColors.current
     Surface(
-        modifier.fillMaxWidth(), shape = CockpitShapes.cutCard,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier.fillMaxWidth(),
+        shape = CockpitShapes.cutCard,
+        color = CockpitColors.Surface,
+        border = BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke.copy(alpha = 0.78f)),
     ) {
         val compact = compactSettings()
         Column(
@@ -225,6 +228,7 @@ internal fun SettingsDisclosure(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clip(CockpitShapes.control)
                 .semantics { stateDescription = if (expanded) "펼쳐짐" else "접힘" }
                 .clickable(role = Role.Button) { expanded = !expanded },
             horizontalArrangement = Arrangement.spacedBy(8.dp),

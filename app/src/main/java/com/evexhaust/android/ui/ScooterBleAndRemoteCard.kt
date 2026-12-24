@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -156,6 +157,7 @@ private fun BleWheelSensor(slice: ScooterConnectionSlice, actions: DashboardActi
                 if (candidate.address != slice.bleCscDeviceAddress) key(candidate.address) {
                     Column(
                         modifier = Modifier.fillMaxWidth().heightIn(min = CockpitSpacing.controlTargetMin)
+                            .clip(CockpitShapes.control)
                             .testTag(DashboardTestTags.bleCandidateTag(candidate.address))
                             .clickable(role = Role.Button, onClickLabel = "센서 선택") {
                                 actions.onSelectBleDevice(candidate.address, candidate.name)

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -41,7 +41,8 @@ import com.evexhaust.android.session.RideMode
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val SettingsRowShape = RoundedCornerShape(10.dp)
+internal val SettingsGroupShape = CockpitShapes.cutCard
+internal val SettingsRowShape = CockpitShapes.control
 private val SoundTileTint = Color(0xFF38BDF8)
 private val OutputTileTint = Color(0xFFF5A623)
 private val BleTileTint = Color(0xFF00F392)
@@ -171,21 +172,29 @@ internal fun SettingsMenuGroup(
     onSelect: (EvSettingsPage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val extended = LocalCockpitExtendedColors.current
+    val groupGradient = Brush.verticalGradient(
+        colors = listOf(
+            extended.accent.copy(alpha = 0.06f),
+            CockpitColors.SurfaceElevated.copy(alpha = 0.18f),
+            Color.Transparent,
+        ),
+    )
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = CockpitShapes.card,
+        shape = SettingsGroupShape,
         color = CockpitColors.Surface,
-        border = BorderStroke(CockpitSpacing.hairline, CockpitColors.OutlineSubtle),
+        border = BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke.copy(alpha = 0.85f)),
     ) {
-        Column(Modifier.fillMaxWidth().padding(6.dp)) {
+        Column(Modifier.fillMaxWidth().background(groupGradient).padding(6.dp)) {
             items.forEachIndexed { index, spec ->
                 SettingsMenuRow(spec = spec, onClick = { onSelect(spec.page) })
                 if (index < items.lastIndex) {
-                    Box(Modifier.fillMaxWidth().height(9.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().height(10.dp), contentAlignment = Alignment.Center) {
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 56.dp, end = 10.dp),
                             thickness = CockpitSpacing.hairline,
-                            color = CockpitColors.OutlineSubtle,
+                            color = extended.cutCornerStroke.copy(alpha = 0.35f),
                         )
                     }
                 }

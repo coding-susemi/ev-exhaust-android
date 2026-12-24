@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -86,6 +85,32 @@ internal fun DashboardSettings(
     }
 }
 
+internal val SettingsTopBarActionShape = CockpitShapes.control
+
+@Composable
+private fun SettingsTopBarActionButton(
+    onClick: () -> Unit,
+    tag: String,
+    description: String,
+    icon: @Composable () -> Unit,
+) {
+    val extended = LocalCockpitExtendedColors.current
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .size(CockpitSpacing.controlTargetMin)
+            .testTag(tag)
+            .semantics { contentDescription = description },
+        shape = SettingsTopBarActionShape,
+        color = CockpitColors.SurfaceElevated,
+        border = BorderStroke(CockpitSpacing.hairline, extended.cutCornerStroke.copy(alpha = 0.78f)),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            icon()
+        }
+    }
+}
+
 @Composable
 private fun SettingsTopBar(
     page: EvSettingsPage,
@@ -96,14 +121,12 @@ private fun SettingsTopBar(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        IconButton(
+        SettingsTopBarActionButton(
             onClick = if (isHub) onClose else onBack,
-            modifier = Modifier
-                .size(CockpitSpacing.controlTargetMin)
-                .testTag(if (isHub) DashboardTestTags.CLOSE_SETTINGS else DashboardTestTags.SETTINGS_BACK_BUTTON)
-                .semantics { contentDescription = if (isHub) "닫기" else "설정 목록으로" },
+            tag = if (isHub) DashboardTestTags.CLOSE_SETTINGS else DashboardTestTags.SETTINGS_BACK_BUTTON,
+            description = if (isHub) "닫기" else "설정 목록으로",
         ) {
             SettingsBackArrow()
         }
@@ -122,12 +145,10 @@ private fun SettingsTopBar(
             autoSize = TextAutoSize.StepBased(14.sp, 20.sp),
         )
         if (!isHub) {
-            IconButton(
+            SettingsTopBarActionButton(
                 onClick = onClose,
-                modifier = Modifier
-                    .size(CockpitSpacing.controlTargetMin)
-                    .testTag(DashboardTestTags.CLOSE_SETTINGS)
-                    .semantics { contentDescription = "닫기" },
+                tag = DashboardTestTags.CLOSE_SETTINGS,
+                description = "닫기",
             ) {
                 SettingsCloseCross()
             }
