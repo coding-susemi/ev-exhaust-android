@@ -73,6 +73,10 @@ class RideSessionCoordinator(
     private var takeoffTriggerSeq: Long = 0L
     private var manualShiftSeq: Long = 0L
     private var manualShiftDelta: Int = 0
+    private var sessionTripDistanceKm: Float = 0f
+    private var sessionMaxSpeedKmh: Float = 0f
+    private var sessionElapsedNanos: Long = 0L
+    private var lastStepNanos: Long? = null
 
     private val _telemetry = MutableStateFlow(buildUiTelemetry())
     val telemetry: StateFlow<RideUiTelemetry> = _telemetry.asStateFlow()
@@ -102,6 +106,7 @@ class RideSessionCoordinator(
             ignitionArmedForSession = false
             wasTakeoffActive = false
             manualShiftDelta = 0
+            lastStepNanos = null
             val disconnectBle = bleConnectAttempted ||
                 connectedBleAddress != null ||
                 dependencies.bleCscAdapter?.isConnected == true ||
@@ -143,6 +148,19 @@ class RideSessionCoordinator(
         }
         val motion = motionStateEngine.update(source.tick(nowNanos))
         lastMotionTelemetry = motion
+        val prevNanos = lastStepNanos
+        lastStepNanos = nowNanos
+        if (prevNanos != null && nowNanos > prevNanos) {
+            val dtNanos = (nowNanos - prevNanos).coerceAtMost(MAX_STEP_DELTA_NANOS)
+            sessionElapsedNanos += dtNanos
+            val speedKmh = if (motion.speedKmh.isFinite()) motion.speedKmh.coerceAtLeast(0f) else 0f
+            if (speedKmh > sessionMaxSpeedKmh) {
+                sessionMaxSpeedKmh = speedKmh
+            }
+            if (speedKmh > TRIP_MIN_SPEED_KMH) {
+                sessionTripDistanceKm += (speedKmh * (dtNanos / NANOS_PER_SECOND) / SECONDS_PER_HOUR).toFloat()
+            }
+        }
         if (motion.isTakeoffActive && !wasTakeoffActive) {
             takeoffTriggerSeq += 1L
         }
@@ -270,6 +288,10 @@ class RideSessionCoordinator(
             source.start { }
             isRunning = true
             wasTakeoffActive = false
+            sessionTripDistanceKm = 0f
+            sessionMaxSpeedKmh = 0f
+            sessionElapsedNanos = 0L
+            lastStepNanos = dependencies.clock.nowNanos()
             ignitionArmedForSession = !controlState.isSafetyMuted
             tickJob = scope.launch(tickDispatcher) {
                 while (isActive) {
@@ -450,12 +472,20 @@ class RideSessionCoordinator(
         ignitionTriggerSeq = ignitionTriggerSeq,
         takeoffTriggerSeq = takeoffTriggerSeq,
         bleCscConnected = isRunning && activeMode == RideMode.GPS_RIDE && isBleConfiguredAndConnectedLocked(),
+        tripDistanceKm = sessionTripDistanceKm,
+        maxSpeedKmh = sessionMaxSpeedKmh,
+        rideElapsedSeconds = sessionElapsedNanos / NANOS_PER_SECOND_LONG,
     )
 
     companion object {
         const val TICK_HZ = 50
         const val TICK_INTERVAL_MS = 20L
         private const val IGNITION_MAX_SPEED_KMH = 2.0f
+        private const val TRIP_MIN_SPEED_KMH = 0.2f
+        private const val MAX_STEP_DELTA_NANOS = 5_000_000_000L
+        private const val NANOS_PER_SECOND_LONG = 1_000_000_000L
+        private const val NANOS_PER_SECOND = 1_000_000_000.0
+        private const val SECONDS_PER_HOUR = 3_600.0
 
         private fun sanitizedWheelCircumferenceM(settings: AudioControlSettings): Float =
             WheelCircumferencePreset.sanitizeMm(settings.wheelCircumferenceMm) / 1000f

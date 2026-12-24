@@ -36,9 +36,11 @@ fun EvExhaustDashboardScreen(
 ) {
     LocalCockpitRecompositionObserver.current?.invoke("DashboardShell")
     var settings by rememberSaveable { mutableStateOf(false) }
+    val clusterActive = state.isClusterMode && !settings
     BackHandler(enabled = settings) { settings = false }
+    BackHandler(enabled = clusterActive) { actions.onExitClusterMode() }
     Box(modifier.fillMaxSize().background(Color(0xFF060910)).semantics { testTagsAsResourceId = true }) {
-        if (!settings) {
+        if (!settings && !clusterActive) {
             Image(
                 painterResource(R.drawable.cockpit_bg_carbon), contentDescription = null,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
@@ -46,10 +48,15 @@ fun EvExhaustDashboardScreen(
         }
         Scaffold(containerColor = Color.Transparent) { innerPadding ->
             val content = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp, vertical = 4.dp)
-            if (settings) {
-                DashboardSettings(state, actions, content.imePadding()) { settings = false }
-            } else {
-                MainCockpit(state, telemetryState, actions, content) { settings = true }
+            when {
+                settings -> DashboardSettings(state, actions, content.imePadding()) { settings = false }
+                clusterActive -> LandscapeClusterScreen(
+                    state = state,
+                    telemetryState = telemetryState,
+                    actions = actions,
+                    modifier = Modifier.fillMaxSize().padding(innerPadding),
+                )
+                else -> MainCockpit(state, telemetryState, actions, content) { settings = true }
             }
         }
         if (showIntro) CockpitIntro()

@@ -62,6 +62,39 @@ class RideSessionCoordinatorTest {
     }
 
     @Test
+    fun simulatorTripMaxAndDurationAccumulateFromRealTicksAndResetOnRestart() {
+        var nowNanos = 1_000_000_000L
+        val dispatcher = StandardTestDispatcher()
+        val scope = TestScope(dispatcher)
+        val coordinator = createCoordinator(scope, dispatcher) { nowNanos }
+
+        assertEquals(SessionError.NONE, coordinator.start(RideMode.SIMULATOR))
+        coordinator.setSimulatorTargetKmh(36f)
+        repeat(250) {
+            nowNanos += STEP_20MS_NANOS
+            coordinator.stepOnce(nowNanos)
+        }
+
+        val live = coordinator.telemetry.value
+        assertEquals(5L, live.rideElapsedSeconds)
+        assertTrue("Expected positive max speed, got ${live.maxSpeedKmh}", live.maxSpeedKmh > 25f)
+        assertTrue("Expected positive trip distance, got ${live.tripDistanceKm}", live.tripDistanceKm > 0.02f)
+
+        coordinator.stop()
+        val parked = coordinator.telemetry.value
+        assertEquals(live.rideElapsedSeconds, parked.rideElapsedSeconds)
+        assertEquals(live.maxSpeedKmh, parked.maxSpeedKmh, 0.001f)
+        assertEquals(live.tripDistanceKm, parked.tripDistanceKm, 0.0001f)
+
+        assertEquals(SessionError.NONE, coordinator.start(RideMode.SIMULATOR))
+        val restarted = coordinator.telemetry.value
+        assertEquals(0L, restarted.rideElapsedSeconds)
+        assertEquals(0f, restarted.maxSpeedKmh, 0.001f)
+        assertEquals(0f, restarted.tripDistanceKm, 0.0001f)
+        coordinator.stop()
+    }
+
+    @Test
     fun gpsRideHappyPathTransitionsToMovingDrivesSynthAndUnregistersOnStop() {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         val shadowLm = shadowOf(locationManager)

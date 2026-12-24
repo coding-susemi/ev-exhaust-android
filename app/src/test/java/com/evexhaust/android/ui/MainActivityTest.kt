@@ -5,9 +5,11 @@ import android.app.Application
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -373,6 +375,39 @@ class MainActivityTest {
             composeRule.onNodeWithTag(DashboardTestTags.outputDeviceChipTag(45))
                 .performScrollTo()
                 .assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun clusterModeToggleAppliesSensorLandscapeAndKeepScreenOnAndRestoresOnExit() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            composeRule.waitForIdle()
+            var initialOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            scenario.onActivity { activity ->
+                initialOrientation = activity.requestedOrientation
+                val hasKeepOn = (activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
+                assertFalse("Keep screen on must be off in portrait general mode", hasKeepOn)
+            }
+
+            composeRule.onNodeWithTag(DashboardTestTags.CLUSTER_MODE_BUTTON).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(DashboardTestTags.LANDSCAPE_CLUSTER_SCREEN).assertIsDisplayed()
+
+            scenario.onActivity { activity ->
+                assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
+                val hasKeepOn = (activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
+                assertTrue("Keep screen on must be active in landscape cluster mode", hasKeepOn)
+            }
+
+            composeRule.onNodeWithTag(DashboardTestTags.GENERAL_MODE_BUTTON).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(DashboardTestTags.TELEMETRY_HERO_CARD).assertIsDisplayed()
+
+            scenario.onActivity { activity ->
+                assertEquals(initialOrientation, activity.requestedOrientation)
+                val hasKeepOn = (activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
+                assertFalse("Keep screen on must be cleared after returning to general mode", hasKeepOn)
+            }
         }
     }
 }

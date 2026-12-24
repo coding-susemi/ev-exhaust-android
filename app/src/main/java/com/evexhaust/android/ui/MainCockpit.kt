@@ -80,7 +80,14 @@ internal fun MainCockpit(
             panel.fillMaxSize().padding(bottom = bottom),
             verticalArrangement = Arrangement.spacedBy(MainInstruments.blockGap),
         ) {
-            TelemetryStatus(telemetryState, simulator, full, inlineStatus, onSettings)
+            TelemetryStatus(
+                telemetryState = telemetryState,
+                simulator = simulator,
+                full = full,
+                inline = inlineStatus,
+                onSettings = onSettings,
+                onClusterMode = actions.onEnterClusterMode,
+            )
             if (alerts) {
                 Column(
                     Modifier.heightIn(max = alertLimit).verticalScroll(rememberScrollState()),

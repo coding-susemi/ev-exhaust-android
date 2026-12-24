@@ -3,14 +3,18 @@ package com.evexhaust.android
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
@@ -29,6 +33,9 @@ class MainActivity : ComponentActivity() {
     private val viewModel: EvExhaustViewModel by viewModels {
         EvExhaustViewModel.Factory(container)
     }
+
+    private var savedNonClusterOrientation: Int = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    private var clusterWindowModeApplied: Boolean = false
 
     private val permissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -52,6 +59,14 @@ class MainActivity : ComponentActivity() {
             val shellState by viewModel.slowShellState.collectAsStateWithLifecycle()
             val telemetryState = viewModel.telemetrySlice.collectAsStateWithLifecycle()
             val actions = remember(viewModel) { buildDashboardActions() }
+            LaunchedEffect(shellState.isClusterMode) {
+                applyClusterWindowMode(shellState.isClusterMode)
+            }
+            DisposableEffect(Unit) {
+                onDispose {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
             EvExhaustTheme(
                 accentPreset = shellState.activeAccentPreset,
             ) {
@@ -78,9 +93,29 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        applyClusterWindowMode(false)
         viewModel.attachServiceStarter(null)
         viewModel.attachSoundSettingsOpener(null)
         super.onDestroy()
+    }
+
+    private fun applyClusterWindowMode(enabled: Boolean) {
+        if (enabled) {
+            if (!clusterWindowModeApplied) {
+                if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+                    savedNonClusterOrientation = requestedOrientation
+                }
+                clusterWindowModeApplied = true
+            }
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            if (clusterWindowModeApplied) {
+                requestedOrientation = savedNonClusterOrientation
+                clusterWindowModeApplied = false
+            }
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     private fun bindActivityHooks() {
@@ -130,6 +165,8 @@ class MainActivity : ComponentActivity() {
         onDisconnectBleDevice = viewModel::onDisconnectBleDevice,
         onWheelCircumferenceMmChange = viewModel::onWheelCircumferenceMmChange,
         onHandlebarRemoteModeChange = viewModel::onHandlebarRemoteModeChange,
+        onEnterClusterMode = viewModel::onEnterClusterMode,
+        onExitClusterMode = viewModel::onExitClusterMode,
     )
 
     private fun requestRuntimePermissions() {

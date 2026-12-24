@@ -52,6 +52,8 @@ data class RiderDashboardUiState(
     val blePermissionDenied: Boolean = false,
     val bleScanCandidates: List<BleCscDeviceCandidate> = emptyList(),
     val bleConnectionState: BleCscConnectionState = BleCscConnectionState.Disconnected,
+    val isClusterMode: Boolean = false,
+    val persistedSessionTripKm: Float = 0f,
 ) {
     val isRunning: Boolean
         get() = telemetry.isRunning || serviceLifecycleState is ServiceLifecycleState.Running
@@ -145,6 +147,12 @@ data class CockpitTelemetrySlice(
     val activeVolumeMode: VolumeMode = VolumeMode.DAY,
     val isMasterOutputEnabled: Boolean = false,
     val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
+    val selectedMode: RideMode = RideMode.GPS_RIDE,
+    val bleCscConnected: Boolean = false,
+    val tripDistanceKm: Float = 0f,
+    val maxSpeedKmh: Float = 0f,
+    val rideElapsedSeconds: Long = 0L,
+    val odometerKm: Float = 0f,
 )
 
 @Immutable
@@ -239,6 +247,17 @@ fun RiderDashboardUiState.toCockpitTelemetrySlice(): CockpitTelemetrySlice = Coc
     activeVolume = activeVolume,
     activeVolumeMode = activeVolumeMode,
     isMasterOutputEnabled = telemetry.isMasterOutputEnabled,
+    selectedMode = selectedMode,
+    bleCscConnected = telemetry.bleCscConnected || bleConnectionState is BleCscConnectionState.Connected,
+    tripDistanceKm = telemetry.tripDistanceKm.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f,
+    maxSpeedKmh = telemetry.maxSpeedKmh.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f,
+    rideElapsedSeconds = telemetry.rideElapsedSeconds.coerceAtLeast(0L),
+    odometerKm = (
+        (preferences.odometerKm.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f) +
+            ((telemetry.tripDistanceKm.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f) -
+                (persistedSessionTripKm.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f))
+                .coerceAtLeast(0f)
+        ),
 )
 
 fun RiderDashboardUiState.toRiderDockSlice(): RiderDockSlice = RiderDockSlice(
@@ -343,6 +362,8 @@ data class DashboardActions(
     val onDisconnectBleDevice: () -> Unit = {},
     val onWheelCircumferenceMmChange: (Int) -> Unit = {},
     val onHandlebarRemoteModeChange: (HandlebarRemoteMode) -> Unit = {},
+    val onEnterClusterMode: () -> Unit = {},
+    val onExitClusterMode: () -> Unit = {},
 )
 
 object DashboardTestTags {
@@ -450,6 +471,17 @@ object DashboardTestTags {
     const val SETTINGS_OMO_CREDIT_DIVIDER = "settings_omo_credit_divider"
     const val SETTINGS_OMO_CREDIT_EMBLEM = "settings_omo_credit_emblem"
     const val SETTINGS_OMO_CREDIT_ARROW = "settings_omo_credit_arrow"
+    const val CLUSTER_MODE_BUTTON = "cluster_mode_button"
+    const val GENERAL_MODE_BUTTON = "general_mode_button"
+    const val LANDSCAPE_CLUSTER_SCREEN = "landscape_cluster_screen"
+    const val CLUSTER_SHIFT_BAR = "cluster_shift_bar"
+    const val CLUSTER_TRIP_BANK = "cluster_trip_bank"
+    const val CLUSTER_SOURCE_BADGE = "cluster_source_badge"
+    const val CLUSTER_PRESET_BUTTON = "cluster_preset_button"
+    const val CLUSTER_WAVEFORM_BAY = "cluster_waveform_bay"
+    const val CLUSTER_VOLUME_DOWN_BUTTON = "cluster_volume_down_button"
+    const val CLUSTER_MUTE_BUTTON = "cluster_mute_button"
+    const val CLUSTER_VOLUME_UP_BUTTON = "cluster_volume_up_button"
 
     fun presetCardTag(preset: ExhaustPreset): String = "preset_${preset.name}"
     fun taperChipTag(mode: HighSpeedTaperMode): String = "taper_${mode.name}"

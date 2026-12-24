@@ -15,6 +15,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -199,7 +201,7 @@ fun TelemetryHeroCard(
 }
 
 @Composable
-private fun GaugeCallouts(diameter: Dp) {
+internal fun GaugeCallouts(diameter: Dp) {
     Spacer(Modifier.size(diameter).drawWithCache {
         val steel = MainInstruments.steel
         val unit = size.height / 800f
@@ -326,13 +328,14 @@ private fun GyroHudWithFlankingMeters(
 }
 
 @Composable
-private fun GaugeIgnitionDialOverlay(
+internal fun GaugeIgnitionDialOverlay(
     isEngineOn: Boolean,
     compact: Boolean,
     gaugeSize: Dp,
     standbyPulseProvider: () -> Float,
     onToggleIgnition: () -> Unit,
     centerOnly: Boolean,
+    showStandbyGlyph: Boolean = true,
 ) {
     val extended = LocalCockpitExtendedColors.current
     val haptic = LocalHapticFeedback.current
@@ -356,7 +359,7 @@ private fun GaugeIgnitionDialOverlay(
         contentAlignment = Alignment.Center,
     ) {
         if (centerOnly) Box(button)
-        if (!isEngineOn) {
+        if (!isEngineOn && showStandbyGlyph) {
             val glyphSize = if (compact) {
                 (gaugeSize * 0.27f).coerceIn(48.dp, 60.dp)
             } else {
@@ -509,7 +512,7 @@ private val GearLedInactive = Color(0xFF1B2E3E)
 private val GearLedInactiveRim = Color(0xFF5C7E96)
 
 @Composable
-private fun HybridGearShiftSlot(
+internal fun HybridGearShiftSlot(
     currentGear: Int,
     diameter: Dp,
     accent: Color,
@@ -697,20 +700,31 @@ private fun HybridGearShiftSlot(
 }
 
 @Composable
-private fun SpeedReadout(
+internal fun SpeedReadout(
     telemetryState: State<CockpitTelemetrySlice>,
     diameter: Dp,
     reducedMotion: Boolean = false,
+    integerSpeed: Boolean = false,
+    standby: Boolean = false,
 ) {
     val slice = telemetryState.value
-    val speed = remember(slice.speedKmh) { String.format(Locale.US, "%.1f", slice.speedKmh.coerceAtLeast(0f)) }
-    val rpm = if (slice.currentRpm.isFinite()) slice.currentRpm.roundToInt().coerceAtLeast(0) else 0
+    val displayedSpeed = if (standby) 0f else slice.speedKmh.coerceAtLeast(0f)
+    val speed = remember(displayedSpeed, integerSpeed) {
+        if (integerSpeed) {
+            String.format(Locale.US, "%d", displayedSpeed.roundToInt())
+        } else {
+            String.format(Locale.US, "%.1f", displayedSpeed)
+        }
+    }
+    val rpm = if (standby) 0 else if (slice.currentRpm.isFinite()) slice.currentRpm.roundToInt().coerceAtLeast(0) else 0
     val rpmText = remember(rpm) { String.format(Locale.US, "%,d RPM", rpm) }
+    val gear = if (standby) 1 else slice.currentGear
     val extended = LocalCockpitExtendedColors.current
+    val cyan = resolveGyroSecondaryColor(extended.bezelAccent)
     val width = diameter * 0.41f
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         HybridGearShiftSlot(
-            currentGear = slice.currentGear,
+            currentGear = gear,
             diameter = diameter,
             accent = extended.accent,
             reducedMotion = reducedMotion,
@@ -729,15 +743,159 @@ private fun SpeedReadout(
             "km/h", color = CockpitColors.TextSecondary,
             softWrap = false,
             style = MaterialTheme.typography.titleMedium.copy(lineHeight = 1.1.em),
-            autoSize = TextAutoSize.StepBased(5.sp, 15.sp), modifier = Modifier.height(diameter * 0.054f), maxLines = 1,
+            autoSize = TextAutoSize.StepBased(5.sp, 15.sp), modifier = Modifier.height(diameter * 0.052f), maxLines = 1,
+        )
+        Spacer(
+            Modifier
+                .size(diameter * 0.24f, if (diameter < 220.dp) 3.dp else 4.dp)
+                .drawWithCache {
+                    val brush = Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        0.28f to cyan.copy(alpha = 0.72f),
+                        0.50f to extended.accent.copy(alpha = 0.88f),
+                        0.72f to cyan.copy(alpha = 0.72f),
+                        1f to Color.Transparent,
+                    )
+                    val arcPath = Path().apply {
+                        moveTo(size.width * 0.06f, size.height * 0.35f)
+                        quadraticTo(size.width * 0.50f, size.height * 0.92f, size.width * 0.94f, size.height * 0.35f)
+                    }
+                    val stroke = Stroke(width = 1.15.dp.toPx(), cap = StrokeCap.Round)
+                    onDrawBehind {
+                        drawPath(path = arcPath, brush = brush, style = stroke)
+                    }
+                },
         )
         Text(
-            rpmText, Modifier.size(diameter * 0.34f, diameter * 0.064f).testTag(DashboardTestTags.RPM_READOUT),
-            color = MainInstruments.output, style = MaterialTheme.typography.titleMedium.withTabularNumerals().copy(
+            rpmText, Modifier.size(diameter * 0.36f, diameter * 0.064f).testTag(DashboardTestTags.RPM_READOUT),
+            color = if (standby) Color(0xFF58DCFF) else MainInstruments.output,
+            style = MaterialTheme.typography.titleMedium.withTabularNumerals().copy(
                 fontWeight = FontWeight.Bold, lineHeight = 1.1.em,
             ),
             autoSize = TextAutoSize.StepBased(5.sp, 16.sp), maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
         )
+    }
+}
+
+@Composable
+internal fun ClusterModeSwitchButton(
+    label: String,
+    toLandscape: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    compactIconOnly: Boolean = false,
+) {
+    val extended = LocalCockpitExtendedColors.current
+    val fillBrush = Brush.verticalGradient(
+        colors = listOf(
+            lerp(extended.accent, Color.White, 0.16f),
+            extended.accent,
+            lerp(extended.accent, Color(0xFF060913), 0.14f),
+        ),
+    )
+    val rimBrush = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.85f),
+            lerp(extended.accent, Color.White, 0.35f),
+        ),
+    )
+    val contentColor = Color(0xFF060913)
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .height(CockpitSpacing.controlTargetMin)
+            .then(if (compactIconOnly) Modifier.width(CockpitSpacing.controlTargetMin) else Modifier)
+            .testTag(testTag)
+            .semantics { contentDescription = label },
+        shape = CockpitShapes.control,
+        color = Color.Transparent,
+        border = BorderStroke(1.3.dp, rimBrush),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(fillBrush)
+                .padding(horizontal = if (compactIconOnly) 0.dp else 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compactIconOnly) 0.dp else 5.dp, Alignment.CenterHorizontally),
+        ) {
+            OrientationSwitchIcon(
+                toLandscape = toLandscape,
+                tint = contentColor,
+                modifier = Modifier.size(if (compactIconOnly) 22.dp else 17.dp),
+            )
+            if (!compactIconOnly) {
+                Text(
+                    text = label,
+                    color = contentColor,
+                    style = MaterialTheme.typography.labelLarge.withKoreanPhraseWrap().copy(
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-0.02).em,
+                        lineHeight = 1.25.em,
+                    ),
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp),
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrientationSwitchIcon(
+    toLandscape: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(width = 2.0f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val topArc = Path().apply {
+            moveTo(3f * u, 10.5f * u)
+            lineTo(3f * u, 7.5f * u)
+            quadraticTo(3f * u, 3f * u, 7.5f * u, 3f * u)
+            lineTo(11f * u, 3f * u)
+        }
+        drawPath(topArc, tint, style = stroke)
+        val topArrow = Path().apply {
+            moveTo(8.5f * u, 1.2f * u)
+            lineTo(11f * u, 3f * u)
+            lineTo(8.5f * u, 5.2f * u)
+        }
+        drawPath(topArrow, tint, style = stroke)
+        val botArc = Path().apply {
+            moveTo(21f * u, 13.5f * u)
+            lineTo(21f * u, 16.5f * u)
+            quadraticTo(21f * u, 21f * u, 16.5f * u, 21f * u)
+            lineTo(13f * u, 21f * u)
+        }
+        drawPath(botArc, tint, style = stroke)
+        val botArrow = Path().apply {
+            moveTo(15.5f * u, 18.8f * u)
+            lineTo(13f * u, 21f * u)
+            lineTo(15.5f * u, 22.8f * u)
+        }
+        drawPath(botArrow, tint, style = stroke)
+        if (toLandscape) {
+            drawRect(
+                color = tint,
+                topLeft = Offset(5.5f * u, 8.5f * u),
+                size = Size(13f * u, 7f * u),
+                style = stroke,
+            )
+            drawLine(tint, Offset(15.5f * u, 11f * u), Offset(15.5f * u, 13f * u), 1.8f * u, StrokeCap.Round)
+        } else {
+            drawRect(
+                color = tint,
+                topLeft = Offset(8.5f * u, 5.5f * u),
+                size = Size(7f * u, 13f * u),
+                style = stroke,
+            )
+            drawLine(tint, Offset(11f * u, 15.5f * u), Offset(13f * u, 15.5f * u), 1.8f * u, StrokeCap.Round)
+        }
     }
 }
 
@@ -747,6 +905,7 @@ internal fun TelemetryStatus(
     simulator: Boolean,
     full: Boolean = false,
     inline: Boolean = false,
+    onClusterMode: () -> Unit = {},
     onSettings: () -> Unit,
 ) {
     val slice = telemetryState.value
@@ -757,19 +916,30 @@ internal fun TelemetryStatus(
         else -> slice.motionState.toKoreanLabel()
     }
     val blocked = slice.isSafetyMuted || (slice.routeVerificationState == RouteVerificationState.BLOCKED_UNVERIFIED_OR_MISMATCH && !slice.isPhoneSpeakerPreviewActive)
-    if (!inline) Row(Modifier.fillMaxWidth().padding(start = CockpitSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
+    if (!inline) Row(
+        Modifier.fillMaxWidth().padding(start = CockpitSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         val mode = if (simulator) "SIM" else "GPS"
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(color = MainInstruments.brand)) { append("EV EXHAUST") }
-                withStyle(SpanStyle(color = CockpitColors.TextSecondary, fontSize = 0.8.em)) { append("  //  ") }
+                withStyle(SpanStyle(color = CockpitColors.TextSecondary, fontSize = 0.8.em)) { append(" // ") }
                 withStyle(SpanStyle(fontSize = if (full) 0.85.em else 1.em)) {
                     append(if (slice.isRunning) "LIVE" else mode)
                 }
             },
             modifier = Modifier.weight(1f), color = CockpitColors.TextPrimary,
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black, lineHeight = 1.15.em),
-            autoSize = TextAutoSize.StepBased(12.sp, if (full) 24.sp else 20.sp), maxLines = 1, softWrap = false,
+            autoSize = TextAutoSize.StepBased(9.sp, if (full) 22.sp else 18.sp), maxLines = 1, softWrap = false,
+        )
+        ClusterModeSwitchButton(
+            label = "계기판 모드",
+            toLandscape = true,
+            onClick = onClusterMode,
+            testTag = DashboardTestTags.CLUSTER_MODE_BUTTON,
+            modifier = Modifier.width(114.dp),
         )
         SettingsGear(onSettings)
     }
@@ -807,6 +977,15 @@ internal fun TelemetryStatus(
         }
         Chip(motion, slice.motionState == MotionState.STALE_FALLBACK, DashboardTestTags.MOTION_STATE_PILL, Modifier.weight(0.31f), true)
         Chip(slice.routeStatusLabel, blocked, DashboardTestTags.ROUTE_STATUS_CHIP, Modifier.weight(0.69f), false)
-        if (inline) SettingsGear(onSettings)
+        if (inline) {
+            ClusterModeSwitchButton(
+                label = "계기판 모드",
+                toLandscape = true,
+                onClick = onClusterMode,
+                testTag = DashboardTestTags.CLUSTER_MODE_BUTTON,
+                compactIconOnly = true,
+            )
+            SettingsGear(onSettings)
+        }
     }
 }

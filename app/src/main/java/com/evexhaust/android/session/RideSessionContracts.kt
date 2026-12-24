@@ -220,4 +220,7 @@ data class RideUiTelemetry(
     val ignitionTriggerSeq: Long = 0L,
     val takeoffTriggerSeq: Long = 0L,
     val bleCscConnected: Boolean = false,
+    val tripDistanceKm: Float = 0f,
+    val maxSpeedKmh: Float = 0f,
+    val rideElapsedSeconds: Long = 0L,
 )
