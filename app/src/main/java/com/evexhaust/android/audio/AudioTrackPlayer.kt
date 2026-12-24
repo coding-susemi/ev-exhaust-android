@@ -222,6 +222,7 @@ class AudioTrackPlayer(
         const val LOUDNESS_BOOST_MB_PER_X = 350f
         const val EXTERNAL_LOUDNESS_BOOST_MB = 350
         const val COMPACT_EXTERNAL_MAX_LOUDNESS_GAIN_MB = 300
+        const val COMPACT_EXTERNAL_OUTDOOR_MAX_LOUDNESS_GAIN_MB = AndroidAudioTrackSink.MAX_LOUDNESS_GAIN_MB
         private const val AUDIO_THREAD_NAME = "ev-exhaust-audio-track"
         private const val STOP_JOIN_TIMEOUT_MS = 1_500L
 
@@ -241,11 +242,15 @@ class AudioTrackPlayer(
                 SpeakerProfile.CAR_AUDIO -> baseGainMb
                 SpeakerProfile.HEADPHONES_HELMET -> 0
                 SpeakerProfile.COMPACT_EXTERNAL -> {
-                    val normalized = (baseGainMb.toFloat() / AndroidAudioTrackSink.MAX_LOUDNESS_GAIN_MB.toFloat())
-                        .coerceIn(0f, 1f)
-                    (normalized * COMPACT_EXTERNAL_MAX_LOUDNESS_GAIN_MB)
-                        .roundToInt()
-                        .coerceIn(0, COMPACT_EXTERNAL_MAX_LOUDNESS_GAIN_MB)
+                    if (snapshot.outdoorMaxLoudnessEnabled) {
+                        baseGainMb.coerceIn(0, COMPACT_EXTERNAL_OUTDOOR_MAX_LOUDNESS_GAIN_MB)
+                    } else {
+                        val normalized = (baseGainMb.toFloat() / AndroidAudioTrackSink.MAX_LOUDNESS_GAIN_MB.toFloat())
+                            .coerceIn(0f, 1f)
+                        (normalized * COMPACT_EXTERNAL_MAX_LOUDNESS_GAIN_MB)
+                            .roundToInt()
+                            .coerceIn(0, COMPACT_EXTERNAL_MAX_LOUDNESS_GAIN_MB)
+                    }
                 }
             }
         }

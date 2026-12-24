@@ -352,10 +352,91 @@ class Settings1RowHubTest {
     }
 
     @Test
-    fun renderAndCapture10xSettingsHubAndSubPages() {
-        val writePng = System.getenv("EV_SETTINGS_HUB_CAPTURE_AFTER") == "1"
+    fun outdoorMaxLoudnessUiTogglesUpdatesHubSummaryShowsHelmetNoticeAndFitsAt360dp13x() {
         with(DashboardTestTags) {
-        val outDir = File("C:/Users/USER/orca/projects/ev-exhaust-android/artifacts/visual-qa/ev-settings-1row-hub-20261223/after")
+            var state by mutableStateOf(fixtureState())
+            val toggledValues = mutableListOf<Boolean>()
+            RuntimeEnvironment.setFontScale(1.3f)
+            mountDynamic(
+                stateProvider = { state },
+                fontScaleProvider = { 1.3f },
+                actions = DashboardActions(
+                    onOutdoorMaxLoudnessEnabledChange = { enabled ->
+                        toggledValues.add(enabled)
+                        state = state.copy(preferences = state.preferences.copy(outdoorMaxLoudnessEnabled = enabled))
+                    },
+                ),
+            )
+
+            compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
+            compose.onNodeWithTag(SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).assertTextContains("80% · 2.0× · 60", substring = true)
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).performScrollTo().performClick()
+
+            val cardBounds = compose.onNodeWithTag(OUTDOOR_MAX_LOUDNESS_CARD).assertIsDisplayed().getUnclippedBoundsInRoot()
+            val switchBounds = compose.onNodeWithTag(OUTDOOR_MAX_LOUDNESS_SWITCH).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("Switch height must be >= 48dp: ${switchBounds.height}", switchBounds.height >= 48.dp)
+            assertTrue("Card must fit within 360dp width: $cardBounds", cardBounds.left >= 0.dp && cardBounds.right <= 360.dp)
+            compose.onNodeWithTag(OUTDOOR_MAX_LOUDNESS_HELMET_NOTICE).assertDoesNotExist()
+
+            compose.onNodeWithTag(OUTDOOR_MAX_LOUDNESS_SWITCH).performClick()
+            compose.waitForIdle()
+            assertEquals(listOf(true), toggledValues)
+            compose.onNodeWithTag(OUTDOOR_MAX_LOUDNESS_HELMET_NOTICE).assertDoesNotExist()
+
+            compose.onNodeWithTag(SETTINGS_BACK_BUTTON).performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).assertTextContains("80% · 2.0× · 야외", substring = true)
+            compose.onNodeWithTag(SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
+
+            compose.runOnUiThread {
+                state = state.copy(preferences = state.preferences.copy(speakerProfile = SpeakerProfile.HEADPHONES_HELMET))
+            }
+            compose.waitForIdle()
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).assertTextContains("80% · 2.0× · 보호", substring = true)
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).performScrollTo().performClick()
+            compose.onNodeWithTag(OUTDOOR_MAX_LOUDNESS_HELMET_NOTICE).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ko-rKR-w390dp-h844dp-xhdpi")
+    fun outdoorMaxLoudnessOutputSubPageFitsCleanlyAt390dp13x() {
+        val writePng = System.getenv("EV_OUTDOOR_CAPTURE_AFTER") == "1"
+        val outDir = File("C:/Users/USER/orca/projects/ev-exhaust-android/artifacts/visual-qa/ev-outdoor-loudness-v1-20261224/after")
+        with(DashboardTestTags) {
+            var state by mutableStateOf(
+                fixtureState().copy(
+                    preferences = fixtureState().preferences.copy(outdoorMaxLoudnessEnabled = true),
+                ),
+            )
+            RuntimeEnvironment.setFontScale(1.3f)
+            mountDynamic(stateProvider = { state }, fontScaleProvider = { 1.3f })
+            compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
+            compose.onNodeWithTag(SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).performScrollTo().performClick()
+            val switchBounds = compose.onNodeWithTag(OUTDOOR_MAX_LOUDNESS_SWITCH).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("390dp switch height >= 48dp", switchBounds.height >= 48.dp)
+            assertTrue("390dp switch width fits viewport", switchBounds.right <= 390.dp)
+            if (writePng) {
+                compose.waitForIdle()
+                val bmp = compose.onNodeWithTag("hub_root").captureToImage().asAndroidBitmap()
+                outDir.mkdirs()
+                FileOutputStream(File(outDir, "11-settings-subpage-output-outdoor-on-390dp-1.3x.png")).use { s ->
+                    assertTrue(bmp.compress(Bitmap.CompressFormat.PNG, 100, s))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun renderAndCapture10xSettingsHubAndSubPages() {
+        val writePng = System.getenv("EV_SETTINGS_HUB_CAPTURE_AFTER") == "1" || System.getenv("EV_OUTDOOR_CAPTURE_AFTER") == "1"
+        with(DashboardTestTags) {
+        val outDir = File(
+            System.getenv("EV_SETTINGS_HUB_CAPTURE_DIR")
+                ?: "C:/Users/USER/orca/projects/ev-exhaust-android/artifacts/visual-qa/ev-settings-1row-hub-20261223/after",
+        )
         fun snap(name: String) {
             compose.waitForIdle()
             val bmp = compose.onNodeWithTag("hub_root").captureToImage().asAndroidBitmap()
@@ -398,9 +479,12 @@ class Settings1RowHubTest {
 
     @Test
     fun renderAndCapture13xSettingsHubAndOutputSubPage() {
-        val writePng = System.getenv("EV_SETTINGS_HUB_CAPTURE_AFTER") == "1"
+        val writePng = System.getenv("EV_SETTINGS_HUB_CAPTURE_AFTER") == "1" || System.getenv("EV_OUTDOOR_CAPTURE_AFTER") == "1"
         with(DashboardTestTags) {
-        val outDir = File("C:/Users/USER/orca/projects/ev-exhaust-android/artifacts/visual-qa/ev-settings-1row-hub-20261223/after")
+        val outDir = File(
+            System.getenv("EV_SETTINGS_HUB_CAPTURE_DIR")
+                ?: "C:/Users/USER/orca/projects/ev-exhaust-android/artifacts/visual-qa/ev-settings-1row-hub-20261223/after",
+        )
         fun snap(name: String) {
             compose.waitForIdle()
             val bmp = compose.onNodeWithTag("hub_root").captureToImage().asAndroidBitmap()
@@ -413,12 +497,34 @@ class Settings1RowHubTest {
             }
         }
 
-        mount(fontScale = 1.3f)
+        var state by mutableStateOf(fixtureState())
+        RuntimeEnvironment.setFontScale(1.3f)
+        mountDynamic(
+            stateProvider = { state },
+            fontScaleProvider = { 1.3f },
+            actions = DashboardActions(
+                onOutdoorMaxLoudnessEnabledChange = { enabled ->
+                    state = state.copy(preferences = state.preferences.copy(outdoorMaxLoudnessEnabled = enabled))
+                },
+            ),
+        )
         compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
         snap("02-settings-hub-1.3x.png")
         compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).performScrollTo().performClick()
         compose.onNodeWithTag("r05_boost").performScrollTo().performClick()
         snap("05-settings-subpage-output-1.3x.png")
+        compose.onNodeWithTag(OUTDOOR_MAX_LOUDNESS_SWITCH).performScrollTo().performClick()
+        snap("12-settings-subpage-output-outdoor-on-360dp-1.3x.png")
+        compose.runOnUiThread {
+            state = state.copy(preferences = state.preferences.copy(speakerProfile = SpeakerProfile.HEADPHONES_HELMET))
+        }
+        compose.onNodeWithTag(OUTDOOR_MAX_LOUDNESS_HELMET_NOTICE).performScrollTo()
+        snap("13-settings-subpage-output-helmet-limit-360dp-1.3x.png")
+        compose.onNodeWithTag(SETTINGS_BACK_BUTTON).performClick()
+        compose.runOnUiThread {
+            state = state.copy(preferences = state.preferences.copy(speakerProfile = SpeakerProfile.COMPACT_EXTERNAL))
+        }
+        snap("14-settings-hub-outdoor-on-360dp-1.3x.png")
         }
     }
 }

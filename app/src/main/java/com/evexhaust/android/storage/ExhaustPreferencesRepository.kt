@@ -57,6 +57,7 @@ data class ExhaustPreferences(
     val wheelCircumferenceMm: Int = WheelCircumferencePreset.DEFAULT_MM,
     val handlebarRemoteMode: HandlebarRemoteMode = HandlebarRemoteMode.PRESET_SWITCH,
     val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
+    val outdoorMaxLoudnessEnabled: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_USER_VOLUME = 0.8f
@@ -215,6 +216,12 @@ class ExhaustPreferencesRepository(
         }
     }
 
+    suspend fun setOutdoorMaxLoudnessEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.OUTDOOR_MAX_LOUDNESS_ENABLED] = enabled
+        }
+    }
+
     private fun Preferences.toExhaustPreferences(): ExhaustPreferences {
         val preset = parseEnum(this[Keys.PRESET], ExhaustPreset.SF_EV_TURBINE)
         val volumeMode = parseEnum(this[Keys.VOLUME_MODE], VolumeMode.DAY)
@@ -262,6 +269,7 @@ class ExhaustPreferencesRepository(
                 ?.takeIf { it in WheelCircumferencePreset.MIN_MM..WheelCircumferencePreset.MAX_MM }
                 ?: WheelCircumferencePreset.DEFAULT_MM,
             handlebarRemoteMode = parseEnum(this[Keys.HANDLEBAR_REMOTE_MODE], HandlebarRemoteMode.PRESET_SWITCH),
+            outdoorMaxLoudnessEnabled = this[Keys.OUTDOOR_MAX_LOUDNESS_ENABLED] ?: false,
         )
     }
 
@@ -299,6 +307,7 @@ class ExhaustPreferencesRepository(
         val BLE_CSC_DEVICE_NAME = stringPreferencesKey("ble_csc_device_name")
         val WHEEL_CIRCUMFERENCE_MM = intPreferencesKey("wheel_circumference_mm")
         val HANDLEBAR_REMOTE_MODE = stringPreferencesKey("handlebar_remote_mode")
+        val OUTDOOR_MAX_LOUDNESS_ENABLED = booleanPreferencesKey("outdoor_max_loudness_enabled")
     }
 
     companion object {

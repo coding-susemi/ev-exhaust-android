@@ -536,6 +536,62 @@ class AudioTrackPlayerTest {
     }
 
     @Test
+    fun outdoorMaxLoudnessUnlocksCompactExternalTo1400MbAndKeepsHeadphonesHelmetAtZeroMb() {
+        val btDevice = createTestAudioDevice(715, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Compact Outdoor BT")
+        val sink = FakeAudioSink()
+        val player = AudioTrackPlayer(engine, routingController) { sink }
+        activePlayer = player
+
+        player.updateControl(
+            audibleRidingSnapshot().copy(
+                speakerProfileEnabled = true,
+                speakerProfile = SpeakerProfile.COMPACT_EXTERNAL,
+                outputBoostMultiplier = 5.0f,
+                outdoorMaxLoudnessEnabled = false,
+            ),
+        )
+        routingController.start()
+        player.start()
+        sink.fakeRouting.emitRoutingChanged(btDevice)
+        assertEquals(300, sink.appliedBoostGainsMb.last())
+
+        val outdoorCompactCases = listOf(1.0f to 0, 2.0f to 350, 3.0f to 700, 4.0f to 1050, 5.0f to 1400, 9.0f to 1400)
+        for ((multiplier, expectedGainMb) in outdoorCompactCases) {
+            player.updateControl(
+                audibleRidingSnapshot().copy(
+                    speakerProfileEnabled = true,
+                    speakerProfile = SpeakerProfile.COMPACT_EXTERNAL,
+                    outputBoostMultiplier = multiplier,
+                    outdoorMaxLoudnessEnabled = true,
+                ),
+            )
+            assertEquals("Outdoor COMPACT_EXTERNAL gain at ${multiplier}x", expectedGainMb, sink.appliedBoostGainsMb.last())
+        }
+
+        for (multiplier in listOf(1.0f, 2.0f, 5.0f, 9.0f)) {
+            player.updateControl(
+                audibleRidingSnapshot().copy(
+                    speakerProfileEnabled = true,
+                    speakerProfile = SpeakerProfile.HEADPHONES_HELMET,
+                    outputBoostMultiplier = multiplier,
+                    outdoorMaxLoudnessEnabled = true,
+                ),
+            )
+            assertEquals("HEADPHONES_HELMET must stay 0 mB even in outdoor mode at ${multiplier}x", 0, sink.appliedBoostGainsMb.last())
+        }
+
+        player.updateControl(
+            audibleRidingSnapshot().copy(
+                speakerProfileEnabled = true,
+                speakerProfile = SpeakerProfile.COMPACT_EXTERNAL,
+                outputBoostMultiplier = 5.0f,
+                outdoorMaxLoudnessEnabled = false,
+            ),
+        )
+        assertEquals(300, sink.appliedBoostGainsMb.last())
+    }
+
+    @Test
     fun monoSinkFallbackStillRendersMonoBlocksCleanly() {
         val btDevice = createTestAudioDevice(720, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Mono BT")
         val monoConfig = AudioTrackConfig(channelMask = AudioFormat.CHANNEL_OUT_MONO)

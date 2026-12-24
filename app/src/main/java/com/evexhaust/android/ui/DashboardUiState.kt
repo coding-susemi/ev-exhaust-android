@@ -119,6 +119,9 @@ data class RiderDashboardUiState(
 
     val activeOutputBoostMultiplier: Float
         get() = preferences.outputBoostMultiplier
+
+    val activeOutdoorMaxLoudnessEnabled: Boolean
+        get() = preferences.outdoorMaxLoudnessEnabled
 }
 
 @Immutable
@@ -160,6 +163,8 @@ data class PresetAndTuningSlice(
     val accentPreset: CockpitAccentPreset = ExhaustPreferences.DEFAULT_ACCENT_PRESET,
     val idleEngineSoundEnabled: Boolean = false,
     val outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
+    val outdoorMaxLoudnessEnabled: Boolean = false,
+    val speakerProfile: SpeakerProfile = SpeakerProfile.COMPACT_EXTERNAL,
     val isUserMuted: Boolean = false,
 )
 
@@ -250,6 +255,8 @@ fun RiderDashboardUiState.toPresetAndTuningSlice(): PresetAndTuningSlice = Prese
     accentPreset = activeAccentPreset,
     idleEngineSoundEnabled = isIdleEngineSoundEnabled,
     outputBoostMultiplier = activeOutputBoostMultiplier,
+    outdoorMaxLoudnessEnabled = activeOutdoorMaxLoudnessEnabled,
+    speakerProfile = preferences.speakerProfile,
     isUserMuted = telemetry.isUserMuted,
 )
 
@@ -323,6 +330,7 @@ data class DashboardActions(
     val onToggleSimulatorPanel: () -> Unit = {},
     val onToggleIdleEngineSound: (Boolean) -> Unit = {},
     val onOutputBoostMultiplierChange: (Float) -> Unit = {},
+    val onOutdoorMaxLoudnessEnabledChange: (Boolean) -> Unit = {},
     val onVirtualShiftEnabledChange: (Boolean) -> Unit = {},
     val onShiftFeelModeChange: (ShiftFeelMode) -> Unit = {},
     val onIgnitionCeremonyEnabledChange: (Boolean) -> Unit = {},
@@ -403,6 +411,9 @@ object DashboardTestTags {
     const val OUTPUT_BOOST_CARD = "output_boost_card"
     const val OUTPUT_BOOST_VALUE_TEXT = "output_boost_value_text"
     const val OUTPUT_BOOST_SLIDER = "output_boost_slider"
+    const val OUTDOOR_MAX_LOUDNESS_CARD = "outdoor_max_loudness_card"
+    const val OUTDOOR_MAX_LOUDNESS_SWITCH = "outdoor_max_loudness_switch"
+    const val OUTDOOR_MAX_LOUDNESS_HELMET_NOTICE = "outdoor_max_loudness_helmet_notice"
     const val SOUND_ENGINE_V2_CARD = "sound_engine_v2_card"
     const val VIRTUAL_SHIFT_SWITCH = "virtual_shift_switch"
     const val IGNITION_CEREMONY_SWITCH = "ignition_ceremony_switch"

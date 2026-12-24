@@ -68,6 +68,7 @@ class ExhaustPreferencesRepositoryTest {
             assertFalse(loaded.idleEngineSoundEnabled)
             assertEquals(60, loaded.peakSpeedKmh)
             assertEquals(2.0f, loaded.outputBoostMultiplier, 0.0001f)
+            assertFalse(loaded.outdoorMaxLoudnessEnabled)
         } finally {
             scope.cancel()
         }
@@ -93,6 +94,7 @@ class ExhaustPreferencesRepositoryTest {
             writerRepo.setAccentPreset(CockpitAccentPreset.CRIMSON_RED)
             writerRepo.setIdleEngineSound(true)
             writerRepo.setOutputBoostMultiplier(3.5f)
+            writerRepo.setOutdoorMaxLoudnessEnabled(true)
 
             val written = writerRepo.preferences.first()
             assertEquals(ExhaustPreset.SF_HYPER_ION, written.preset)
@@ -105,6 +107,7 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(CockpitAccentPreset.CRIMSON_RED, written.accentPreset)
             assertTrue(written.idleEngineSoundEnabled)
             assertEquals(3.5f, written.outputBoostMultiplier, 0.0001f)
+            assertTrue(written.outdoorMaxLoudnessEnabled)
         } finally {
             writerScope.cancel()
         }
@@ -126,6 +129,7 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(CockpitAccentPreset.CRIMSON_RED, reloaded.accentPreset)
             assertTrue(reloaded.idleEngineSoundEnabled)
             assertEquals(3.5f, reloaded.outputBoostMultiplier, 0.0001f)
+            assertTrue(reloaded.outdoorMaxLoudnessEnabled)
         } finally {
             readerScope.cancel()
         }

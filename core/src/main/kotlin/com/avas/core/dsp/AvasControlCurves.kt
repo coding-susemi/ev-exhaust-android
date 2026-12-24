@@ -16,6 +16,7 @@ import kotlin.math.tanh
  */
 internal object AvasControlCurves {
     const val IDLE_SPEED_GAIN_FLOOR = 0.40f
+    const val OUTDOOR_IDLE_SPEED_GAIN_FLOOR = 0.82f
     const val VOLUME_CURVE_EXP = 1.35f
     const val MAKEUP_DRIVE_BOOST = 2.00f
     const val MAKEUP_DRIVE_NORMAL = 1.0f
@@ -33,7 +34,41 @@ internal object AvasControlCurves {
             else -> 0.5 * (1.0 - cos(PI * progress))
         }
 
-    fun computeSpeedGain(speedKmh: Float, taperMode: HighSpeedTaperMode): Float {
+    fun computeSpeedGain(
+        speedKmh: Float,
+        taperMode: HighSpeedTaperMode,
+        outdoorMaxLoudness: Boolean = false,
+    ): Float {
+        if (outdoorMaxLoudness) {
+            if (speedKmh <= 2f) {
+                val frac = (speedKmh / 2f).coerceIn(0f, 1f)
+                return OUTDOOR_IDLE_SPEED_GAIN_FLOOR + 0.04f * frac
+            }
+            if (speedKmh <= 5f) {
+                val frac = (speedKmh - 2f) / 3f
+                return 0.86f + 0.06f * frac
+            }
+            if (speedKmh <= 10f) {
+                val frac = (speedKmh - 5f) / 5f
+                return 0.92f + 0.04f * frac
+            }
+            if (speedKmh <= 25f) {
+                val frac = (speedKmh - 10f) / 15f
+                return 0.96f + 0.04f * frac
+            }
+            val over = speedKmh - 25f
+            return when (taperMode) {
+                HighSpeedTaperMode.GENTLE_PLATEAU -> {
+                    val frac = (over / 55f).coerceIn(0f, 1f)
+                    1.00f - 0.02f * frac
+                }
+                HighSpeedTaperMode.STANDARD_TAPER -> {
+                    val frac = (over / 55f).coerceIn(0f, 1f)
+                    1.00f - 0.06f * frac
+                }
+                HighSpeedTaperMode.NONE -> 1.00f
+            }
+        }
         if (speedKmh <= 2f) {
             val frac = (speedKmh / 2f).coerceIn(0f, 1f)
             return 0.42f + 0.14f * frac

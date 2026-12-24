@@ -393,6 +393,11 @@ class EvExhaustViewModel(
         viewModelScope.launch { container.preferencesRepository.setOutputBoostMultiplier(snapped) }
     }
 
+    fun onOutdoorMaxLoudnessEnabledChange(enabled: Boolean) {
+        updateAudioPreferences { copy(outdoorMaxLoudnessEnabled = enabled) }
+        viewModelScope.launch { container.preferencesRepository.setOutdoorMaxLoudnessEnabled(enabled) }
+    }
+
     fun onPeakSpeedChange(speed: Int) {
         if (speed !in SoundPeak.rangeKmh) return
         viewModelScope.launch { container.preferencesRepository.setPeakSpeedKmh(speed) }
@@ -529,6 +534,7 @@ class EvExhaustViewModel(
             speakerProfileEnabled = true,
             chassisResonanceEnabled = true,
             speakerProfile = speakerProfile,
+            outdoorMaxLoudnessEnabled = outdoorMaxLoudnessEnabled,
             bleCscEnabled = bleCscEnabled,
             bleCscDeviceAddress = bleCscDeviceAddress,
             wheelCircumferenceMm = wheelCircumferenceMm,

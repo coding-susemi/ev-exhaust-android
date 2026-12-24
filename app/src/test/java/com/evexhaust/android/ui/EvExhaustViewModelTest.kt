@@ -715,6 +715,37 @@ class EvExhaustViewModelTest {
         assertFalse(container.audioTrackPlayer.isOutputGateOpen)
     }
 
+    @Test
+    fun outdoorMaxLoudnessTogglePersistsAndUpdatesLiveAudioTrackLoudnessPolicy() = runBlocking {
+        val btSpeaker = createTestAudioDevice(80, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "JBL Outdoor")
+        shadowOf(audioManager).setOutputDevices(listOf(btSpeaker))
+        val viewModel = EvExhaustViewModel(container = container)
+
+        assertFalse(viewModel.uiState.value.activeOutdoorMaxLoudnessEnabled)
+        viewModel.onSelectMode(RideMode.SIMULATOR)
+        viewModel.onOutputBoostMultiplierChange(5.0f)
+        viewModel.onSpeakerProfileChange(SpeakerProfile.COMPACT_EXTERNAL)
+        viewModel.onToggleStartStop()
+        fakeSink.fakeRouting.emitRoutingChanged(btSpeaker)
+        assertEquals(300, fakeSink.appliedBoostGainsMb.last())
+
+        viewModel.onOutdoorMaxLoudnessEnabledChange(true)
+        assertTrue(viewModel.uiState.value.activeOutdoorMaxLoudnessEnabled)
+        assertTrue(container.preferencesRepository.preferences.first().outdoorMaxLoudnessEnabled)
+        assertEquals(1400, fakeSink.appliedBoostGainsMb.last())
+
+        viewModel.onSpeakerProfileChange(SpeakerProfile.HEADPHONES_HELMET)
+        assertEquals(0, fakeSink.appliedBoostGainsMb.last())
+
+        viewModel.onSpeakerProfileChange(SpeakerProfile.COMPACT_EXTERNAL)
+        assertEquals(1400, fakeSink.appliedBoostGainsMb.last())
+
+        viewModel.onOutdoorMaxLoudnessEnabledChange(false)
+        assertFalse(viewModel.uiState.value.activeOutdoorMaxLoudnessEnabled)
+        assertFalse(container.preferencesRepository.preferences.first().outdoorMaxLoudnessEnabled)
+        assertEquals(300, fakeSink.appliedBoostGainsMb.last())
+    }
+
     companion object {
         private const val STEP_20MS_NANOS = 20_000_000L
     }

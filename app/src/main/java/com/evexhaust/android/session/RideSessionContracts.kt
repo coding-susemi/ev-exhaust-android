@@ -63,6 +63,7 @@ data class AudioControlSettings(
     val bleCscDeviceAddress: String? = null,
     val wheelCircumferenceMm: Int = WheelCircumferencePreset.DEFAULT_MM,
     val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
+    val outdoorMaxLoudnessEnabled: Boolean = false,
 ) {
     fun toLiveSnapshot(
         motion: MotionTelemetry,
@@ -95,6 +96,7 @@ data class AudioControlSettings(
         manualShiftDelta = manualShiftDelta,
         ignitionTriggerSeq = ignitionTriggerSeq,
         takeoffTriggerSeq = takeoffTriggerSeq,
+        outdoorMaxLoudnessEnabled = outdoorMaxLoudnessEnabled,
     )
 
     fun toSilencedSnapshot(
@@ -125,6 +127,7 @@ data class AudioControlSettings(
         manualShiftDelta = 0,
         ignitionTriggerSeq = ignitionTriggerSeq,
         takeoffTriggerSeq = takeoffTriggerSeq,
+        outdoorMaxLoudnessEnabled = outdoorMaxLoudnessEnabled,
     )
 
     companion object {
@@ -140,6 +143,7 @@ data class AudioControlSettings(
             chassisResonanceEnabled = config.chassisResonanceEnabled,
             speakerProfileEnabled = config.speakerProfileEnabled,
             speakerProfile = config.speakerProfile,
+            outdoorMaxLoudnessEnabled = config.outdoorMaxLoudnessEnabled,
         )
     }
 }

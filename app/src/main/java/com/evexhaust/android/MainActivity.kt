@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
         onToggleSimulatorPanel = viewModel::onToggleSimulatorPanel,
         onToggleIdleEngineSound = viewModel::onToggleIdleEngineSound,
         onOutputBoostMultiplierChange = viewModel::onOutputBoostMultiplierChange,
+        onOutdoorMaxLoudnessEnabledChange = viewModel::onOutdoorMaxLoudnessEnabledChange,
         onVirtualShiftEnabledChange = viewModel::onVirtualShiftEnabledChange,
         onShiftFeelModeChange = viewModel::onShiftFeelModeChange,
         onIgnitionCeremonyEnabledChange = viewModel::onIgnitionCeremonyEnabledChange,

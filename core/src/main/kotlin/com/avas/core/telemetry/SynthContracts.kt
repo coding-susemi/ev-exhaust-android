@@ -97,6 +97,7 @@ data class SynthConfig(
     val speakerProfileEnabled: Boolean = false,
     val speakerProfile: SpeakerProfile = SpeakerProfile.CAR_AUDIO,
     val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
+    val outdoorMaxLoudnessEnabled: Boolean = false,
 )
 
 data class SynthControlSnapshot(
@@ -123,4 +124,8 @@ data class SynthControlSnapshot(
     val ignitionTriggerSeq: Long = 0L,
     val takeoffTriggerSeq: Long = 0L,
     val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
-)
+    val outdoorMaxLoudnessEnabled: Boolean = false,
+) {
+    fun isOutdoorLoudnessActive(): Boolean =
+        outdoorMaxLoudnessEnabled && !(speakerProfileEnabled && speakerProfile == SpeakerProfile.HEADPHONES_HELMET)
+}

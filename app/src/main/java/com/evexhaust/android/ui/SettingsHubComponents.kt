@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.avas.core.telemetry.ShiftFeelMode
+import com.avas.core.telemetry.SpeakerProfile
 import com.evexhaust.android.audio.RouteVerificationState
 import com.evexhaust.android.sensors.BleCscConnectionState
 import com.evexhaust.android.session.RideMode
@@ -72,13 +73,34 @@ internal fun buildPrimarySettingsRows(state: RiderDashboardUiState): List<Settin
     } else {
         "${(state.activeVolume.coerceIn(0f, 1f) * 100f).roundToInt()}%"
     }
-    val outputStatus = String.format(
-        Locale.US,
-        "%s · %.1f× · %d",
-        volumePart,
-        state.activeOutputBoostMultiplier,
-        state.preferences.peakSpeedKmh,
-    )
+    val outdoorLimited = state.activeOutdoorMaxLoudnessEnabled &&
+        state.preferences.speakerProfile == SpeakerProfile.HEADPHONES_HELMET
+    val outputStatus = when {
+        outdoorLimited -> String.format(
+            Locale.US,
+            "%s · %.1f× · 보호",
+            volumePart,
+            state.activeOutputBoostMultiplier,
+        )
+        state.activeOutdoorMaxLoudnessEnabled -> String.format(
+            Locale.US,
+            "%s · %.1f× · 야외",
+            volumePart,
+            state.activeOutputBoostMultiplier,
+        )
+        else -> String.format(
+            Locale.US,
+            "%s · %.1f× · %d",
+            volumePart,
+            state.activeOutputBoostMultiplier,
+            state.preferences.peakSpeedKmh,
+        )
+    }
+    val outputStatusColor = when {
+        outdoorLimited -> CockpitColors.TelemetryAmber
+        state.activeOutdoorMaxLoudnessEnabled -> accent
+        else -> MainInstruments.output
+    }
     return listOf(
         SettingsMenuSpec(
             EvSettingsPage.SOUND_ENGINE, DashboardTestTags.SETTINGS_ROW_SOUND_ENGINE,
@@ -87,7 +109,7 @@ internal fun buildPrimarySettingsRows(state: RiderDashboardUiState): List<Settin
         ),
         SettingsMenuSpec(
             EvSettingsPage.OUTPUT_TUNING, DashboardTestTags.SETTINGS_ROW_OUTPUT_TUNING,
-            EvSettingsPage.OUTPUT_TUNING.title, outputStatus, MainInstruments.output, OutputTileTint,
+            EvSettingsPage.OUTPUT_TUNING.title, outputStatus, outputStatusColor, OutputTileTint,
         ),
         SettingsMenuSpec(
             EvSettingsPage.ACCENT_COLOR, DashboardTestTags.SETTINGS_ROW_ACCENT_COLOR,

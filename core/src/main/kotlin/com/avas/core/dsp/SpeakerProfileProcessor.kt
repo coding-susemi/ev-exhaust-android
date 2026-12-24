@@ -13,7 +13,7 @@ class SpeakerProfileProcessor(sampleRateHz: Int = 48_000) {
     private val bassHigh = BiquadFilter(sampleRateHz).apply { setHighPass(116.0, BUTTERWORTH_Q) }
     private val bassLow = BiquadFilter(sampleRateHz).apply { setLowPass(260.0, BUTTERWORTH_Q) }
 
-    private val eqMix = ProfileFade(sampleRateHz, 7)
+    private val eqMix = ProfileFade(sampleRateHz, 9)
     private val legacy = BiquadFilter(sampleRateHz).apply { setHighPass(75.0, BUTTERWORTH_Q) }
     private val compactHigh = BiquadFilter(sampleRateHz).apply { setHighPass(96.0, BUTTERWORTH_Q) }
     private val compactPeak = BiquadFilter(sampleRateHz).apply { setPeakingEq(205.0, 0.95, -1.0) }
@@ -27,6 +27,12 @@ class SpeakerProfileProcessor(sampleRateHz: Int = 48_000) {
     private val helmetLow = BiquadFilter(sampleRateHz).apply {
         setLowPass(minOf(10_200.0, sampleRateHz * 0.45), BUTTERWORTH_Q)
     }
+    private val outdoorCompactHigh = BiquadFilter(sampleRateHz).apply { setHighPass(92.0, BUTTERWORTH_Q) }
+    private val outdoorCompactPresenceLow = BiquadFilter(sampleRateHz).apply { setPeakingEq(1_150.0, 0.85, 3.8) }
+    private val outdoorCompactPresenceHigh = BiquadFilter(sampleRateHz).apply { setPeakingEq(2_450.0, 0.90, 3.4) }
+    private val outdoorCarHigh = BiquadFilter(sampleRateHz).apply { setHighPass(55.0, BUTTERWORTH_Q) }
+    private val outdoorCarPresenceLow = BiquadFilter(sampleRateHz).apply { setPeakingEq(1_200.0, 0.85, 3.2) }
+    private val outdoorCarPresenceHigh = BiquadFilter(sampleRateHz).apply { setPeakingEq(2_500.0, 0.90, 2.8) }
 
     fun processPreDriveBass(sample: Float, enabled: Boolean, profile: SpeakerProfile): Float {
         val x = clean(sample)
@@ -48,20 +54,29 @@ class SpeakerProfileProcessor(sampleRateHz: Int = 48_000) {
         return flushSubnormal((x + bassMix[1] * bass).toFloat())
     }
 
-    fun processOutputEq(sample: Float, enabled: Boolean, profile: SpeakerProfile, preset: ExhaustPreset): Float {
+    fun processOutputEq(
+        sample: Float,
+        enabled: Boolean,
+        profile: SpeakerProfile,
+        preset: ExhaustPreset,
+        outdoorMaxLoudness: Boolean = false,
+    ): Float {
         val x = clean(sample)
-        // Keep the original filter warm, including during a return to legacy mode.
         val dry = legacy.process(x)
-        if (!enabled && eqMix[LEGACY] == 1.0) return dry
-        val target = if (!enabled) LEGACY else when (profile) {
-            SpeakerProfile.COMPACT_EXTERNAL -> when (preset) {
+        val outdoorActive = outdoorMaxLoudness && !(enabled && profile == SpeakerProfile.HEADPHONES_HELMET)
+        if (!enabled && !outdoorActive && eqMix[LEGACY] == 1.0) return dry
+        val target = when {
+            enabled && profile == SpeakerProfile.HEADPHONES_HELMET -> HELMET
+            outdoorActive && enabled && profile == SpeakerProfile.CAR_AUDIO -> OUTDOOR_CAR
+            outdoorActive -> OUTDOOR_COMPACT
+            !enabled -> LEGACY
+            profile == SpeakerProfile.COMPACT_EXTERNAL -> when (preset) {
                 ExhaustPreset.SF_STEALTH_GLIDE -> GLIDE
                 ExhaustPreset.SF_ORBITAL_WARP -> WARP
                 ExhaustPreset.SF_EV_TURBINE -> TURBINE
                 else -> COMPACT
             }
-            SpeakerProfile.CAR_AUDIO -> CAR
-            SpeakerProfile.HEADPHONES_HELMET -> HELMET
+            else -> CAR
         }
         eqMix.advance(target)
         if (eqMix[LEGACY] == 1.0) {
@@ -69,13 +84,19 @@ class SpeakerProfileProcessor(sampleRateHz: Int = 48_000) {
             return dry
         }
 
-        // Crossfade outputs, not coefficients: even a retarget mid-fade keeps valid filter history.
         val compact = compactPeak.process(compactHigh.process(x))
         val car = carPeak.process(carHigh.process(x))
         val helmet = helmetLow.process(helmetPeak.process(helmetHigh.process(x))) * 0.65f
+        val outdoorCompact = outdoorCompactPresenceHigh.process(
+            outdoorCompactPresenceLow.process(outdoorCompactHigh.process(x)),
+        )
+        val outdoorCar = outdoorCarPresenceHigh.process(
+            outdoorCarPresenceLow.process(outdoorCarHigh.process(x)),
+        )
         val out = eqMix[LEGACY] * dry + eqMix[COMPACT] * compact +
             eqMix[GLIDE] * glide.process(compact) + eqMix[WARP] * warp.process(compact) +
-            eqMix[TURBINE] * turbine.process(compact) + eqMix[CAR] * car + eqMix[HELMET] * helmet
+            eqMix[TURBINE] * turbine.process(compact) + eqMix[CAR] * car + eqMix[HELMET] * helmet +
+            eqMix[OUTDOOR_COMPACT] * outdoorCompact + eqMix[OUTDOOR_CAR] * outdoorCar
         return flushSubnormal(out.toFloat())
     }
 
@@ -106,6 +127,12 @@ class SpeakerProfileProcessor(sampleRateHz: Int = 48_000) {
         helmetHigh.reset()
         helmetPeak.reset()
         helmetLow.reset()
+        outdoorCompactHigh.reset()
+        outdoorCompactPresenceLow.reset()
+        outdoorCompactPresenceHigh.reset()
+        outdoorCarHigh.reset()
+        outdoorCarPresenceLow.reset()
+        outdoorCarPresenceHigh.reset()
     }
 
     // Leave ample headroom for cascaded Float filter outputs even on malformed finite input.
@@ -121,6 +148,8 @@ class SpeakerProfileProcessor(sampleRateHz: Int = 48_000) {
         const val TURBINE = 4
         const val CAR = 5
         const val HELMET = 6
+        const val OUTDOOR_COMPACT = 7
+        const val OUTDOOR_CAR = 8
     }
 }
 

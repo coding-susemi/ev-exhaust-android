@@ -22,6 +22,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     private val virtualShiftEngine = VirtualShiftEngine(sampleRateHz)
     private val chassisResonator = ChassisFormantResonator(sampleRateHz)
     private val speakerProfileProcessor = SpeakerProfileProcessor(sampleRateHz)
+    private val outdoorLoudnessProcessor = OutdoorLoudnessProcessor(sampleRateHz)
     private val ignitionAndTakeoffProcessor = IgnitionAndTakeoffProcessor(sampleRateHz)
 
     private val speedGainSmoother = OnePoleSmoother(SPEED_GAIN_TAU_SEC, sampleRateHz, 0f)
@@ -56,6 +57,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             chassisResonanceEnabled = config.chassisResonanceEnabled,
             speakerProfileEnabled = config.speakerProfileEnabled,
             speakerProfile = config.speakerProfile,
+            outdoorMaxLoudnessEnabled = config.outdoorMaxLoudnessEnabled,
         ),
     )
 
@@ -135,10 +137,15 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         val idleActive = snapshot.idleEngineSoundEnabled && snapshot.masterOutputEnabled &&
             snapshot.speedKmh <= IDLE_MAX_SPEED_KMH
         val exhaustAudible = snapshot.isExhaustMotionAudible || idleActive
+        val outdoorActive = snapshot.isOutdoorLoudnessActive()
         val targetSpeedGain = if (idleActive) {
-            AvasControlCurves.IDLE_SPEED_GAIN_FLOOR
+            if (outdoorActive) {
+                AvasControlCurves.OUTDOOR_IDLE_SPEED_GAIN_FLOOR
+            } else {
+                AvasControlCurves.IDLE_SPEED_GAIN_FLOOR
+            }
         } else {
-            AvasControlCurves.computeSpeedGain(snapshot.speedKmh, snapshot.highSpeedTaperMode)
+            AvasControlCurves.computeSpeedGain(snapshot.speedKmh, snapshot.highSpeedTaperMode, outdoorActive)
         }
         val targetMasterVol = snapshot.volumeMode.gainLinear *
             snapshot.userVolume.pow(AvasControlCurves.VOLUME_CURVE_EXP)
@@ -161,6 +168,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
                 targetSpeedGain,
                 targetMasterVol,
                 targetBoostDrive,
+                outdoorActive,
                 masterGate == 0f,
             )
             stereoSpatializer.processFrame(limited, snapshot.speakerProfileEnabled, snapshot.speakerProfile)
@@ -201,6 +209,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         satDeltaLpf.reset()
         dcBlocker.reset()
         speakerProfileProcessor.reset()
+        outdoorLoudnessProcessor.reset()
         postBoostDcBlocker.reset()
         peakLimiter.reset()
         stereoSpatializer.reset()
@@ -226,6 +235,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         targetSpeedGain: Float,
         targetMasterVol: Float,
         targetBoostDrive: Float,
+        outdoorActive: Boolean,
         muted: Boolean,
     ): Float {
         advancePresetWeights(snapshot.preset)
@@ -272,9 +282,10 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             satDeltaLpf.process(0f)
             dcBlocker.process(0f)
             speakerProfileProcessor.processOutputEq(
-                0f, snapshot.speakerProfileEnabled, snapshot.speakerProfile, snapshot.preset,
+                0f, snapshot.speakerProfileEnabled, snapshot.speakerProfile, snapshot.preset, outdoorActive,
             )
             postBoostDcBlocker.process(0f)
+            outdoorLoudnessProcessor.process(0f, outdoorActive, boostDrive, masterVol)
             peakLimiter.process(0f)
             return 0f
         }
@@ -298,7 +309,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         val dcCleaned = dcBlocker.process(mixed)
         // The disabled profile already applies the original 75 Hz Butterworth high-pass.
         val hpfOut = speakerProfileProcessor.processOutputEq(
-            dcCleaned, snapshot.speakerProfileEnabled, snapshot.speakerProfile, snapshot.preset,
+            dcCleaned, snapshot.speakerProfileEnabled, snapshot.speakerProfile, snapshot.preset, outdoorActive,
         )
         val boosted = if (extraDrive > 1.0f) {
             val extraDriven = hpfOut * extraDrive
@@ -314,7 +325,8 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             postBoostDcBlocker.process(hpfOut)
             hpfOut
         }
-        return peakLimiter.process(boosted)
+        val conditioned = outdoorLoudnessProcessor.process(boosted, outdoorActive, boostDrive, masterVol)
+        return peakLimiter.process(conditioned)
     }
 
     private fun renderBlendedVoices(snapshot: SynthControlSnapshot, progress: Float): Float {
