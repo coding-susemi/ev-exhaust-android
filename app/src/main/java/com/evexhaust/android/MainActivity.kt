@@ -140,6 +140,8 @@ class MainActivity : ComponentActivity() {
         onVolumeChange = viewModel::onVolumeChange,
         onHighSpeedTaperChange = viewModel::onHighSpeedTaperChange,
         onPeakSpeedChange = viewModel::onPeakSpeedChange,
+        onSoundResponseCurveChange = viewModel::onSoundResponseCurveChange,
+        onVolumeFollowsPeakSpeedChange = viewModel::onVolumeFollowsPeakSpeedChange,
         onToggleMute = viewModel::onToggleMute,
         onRequestResume = viewModel::onRequestResume,
         onSelectOutputDevice = viewModel::onSelectOutputDevice,

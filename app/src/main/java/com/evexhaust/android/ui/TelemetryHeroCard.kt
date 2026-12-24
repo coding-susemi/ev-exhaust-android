@@ -234,6 +234,7 @@ private fun GyroHudWithFlankingMeters(
     val gyroSecondary = resolveGyroSecondaryColor(extended.accent)
     val throttleLevel = computeThrottleMeterLevel(
         peakSpeedKmh = slice.peakSpeedKmh,
+        responseCurve = slice.soundResponseCurve,
         speedKmh = slice.speedKmh,
         throttleLoad = slice.throttleLoad,
         currentRpm = slice.currentRpm,
@@ -241,6 +242,7 @@ private fun GyroHudWithFlankingMeters(
     )
     val audioLevel = computeAudioOutputMeterLevel(
         peakSpeedKmh = slice.peakSpeedKmh,
+        responseCurve = slice.soundResponseCurve,
         activeVolume = slice.activeVolume,
         isRunning = slice.isRunning,
         isUserMuted = slice.isUserMuted,

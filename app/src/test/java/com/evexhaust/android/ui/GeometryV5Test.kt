@@ -168,7 +168,7 @@ class GeometryV5Test {
             "hud_peak" to "60 피크",
             "hud_launch_face" to "출발",
             "hud_phone_face" to "폰 출력",
-            "hud_limit" to "80 상한",
+            "hud_limit" to HudTokens.limitLabel,
             "mode_selector" to "시뮬레이터",
             IDLE_ENGINE_SOUND_SWITCH to "정차 배기음",
             MAIN_VIRTUAL_SHIFT_SWITCH to "기어 변속",

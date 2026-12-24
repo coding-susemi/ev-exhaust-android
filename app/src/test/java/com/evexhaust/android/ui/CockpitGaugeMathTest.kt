@@ -2,6 +2,8 @@ package com.evexhaust.android.ui
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SoundResponseCurve
 import com.avas.core.telemetry.VolumeMode
 import com.evexhaust.android.storage.CockpitAccentPreset
 import org.junit.Assert.assertEquals
@@ -39,18 +41,43 @@ class CockpitGaugeMathTest {
 
     @Test
     fun progressEasesIntoThePeakThenSoftensTowardTheCap() {
-        // 0.95 * (1 - (2/3)^1.45) and 0.95 + 0.05 * (1 - (1/2)^1.5).
         assertEquals(0.4222949f, progressAt(20f), 1e-4f)
         assertEquals(0.92f, progressAt(55f), 0.01f)
         assertEquals(0.95f, progressAt(60f), 0.002f)
-        assertEquals(0.9823223f, progressAt(70f), 1e-4f)
+        val plateauMid = (SoundPeak.DEFAULT_KMH + SoundPeak.CAP_KMH) / 2f
+        assertEquals(0.9823223f, progressAt(plateauMid), 1e-4f)
     }
 
     @Test
     fun finiteSpeedsAtOrAboveTheCapFillTheTrack() {
-        for (speed in floatArrayOf(80f, 120f, 140f, Float.MAX_VALUE)) {
+        for (speed in floatArrayOf(SoundPeak.CAP_KMH.toFloat(), 120f, 140f, Float.MAX_VALUE)) {
             assertEquals("speed=$speed", 1f, progressAt(speed), 0f)
         }
+    }
+
+    @Test
+    fun responseCurvesShapeGaugeMetersAndMotionInOrderAtPeak100() {
+        val g = cockpitPeakFeelProgress(30f, 100, SoundResponseCurve.GRADUAL)
+        val b = cockpitPeakFeelProgress(30f, 100, SoundResponseCurve.BALANCED)
+        val r = cockpitPeakFeelProgress(30f, 100, SoundResponseCurve.RESPONSIVE)
+        assertTrue("expected $g < $b < $r", g < b && b < r)
+        assertEquals(0.95f, cockpitPeakFeelProgress(100f, 100, SoundResponseCurve.GRADUAL), 1e-6f)
+        assertEquals(1f, cockpitPeakFeelProgress(SoundPeak.CAP_KMH.toFloat(), 100, SoundResponseCurve.GRADUAL), 0f)
+
+        val motion = CockpitMotionState(initialReducedMotion = false)
+        val gradualSlice = CockpitTelemetrySlice(
+            speedKmh = 30f,
+            peakSpeedKmh = 100,
+            soundResponseCurve = SoundResponseCurve.GRADUAL,
+            isRunning = true,
+        )
+        motion.syncStatic(gradualSlice)
+        val gradualProgress = motion.springProgress
+        val gradualAudio = motion.audioSpringLevel
+        val responsiveSlice = gradualSlice.copy(soundResponseCurve = SoundResponseCurve.RESPONSIVE)
+        motion.syncStatic(responsiveSlice)
+        assertTrue("gradual=$gradualProgress < responsive=${motion.springProgress}", gradualProgress < motion.springProgress)
+        assertTrue("gradualAudio=$gradualAudio < responsiveAudio=${motion.audioSpringLevel}", gradualAudio < motion.audioSpringLevel)
     }
 
     @Test

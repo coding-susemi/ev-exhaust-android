@@ -9,6 +9,7 @@ import com.avas.core.telemetry.MotionTelemetry
 import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SoundResponseCurve
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.SpeedSourceKind
 import com.avas.core.telemetry.SynthConfig
@@ -64,6 +65,8 @@ data class AudioControlSettings(
     val wheelCircumferenceMm: Int = WheelCircumferencePreset.DEFAULT_MM,
     val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
     val outdoorMaxLoudnessEnabled: Boolean = false,
+    val soundResponseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
+    val volumeFollowsPeakSpeed: Boolean = false,
 ) {
     fun toLiveSnapshot(
         motion: MotionTelemetry,
@@ -97,6 +100,8 @@ data class AudioControlSettings(
         ignitionTriggerSeq = ignitionTriggerSeq,
         takeoffTriggerSeq = takeoffTriggerSeq,
         outdoorMaxLoudnessEnabled = outdoorMaxLoudnessEnabled,
+        soundResponseCurve = soundResponseCurve,
+        volumeFollowsPeakSpeed = volumeFollowsPeakSpeed,
     )
 
     fun toSilencedSnapshot(
@@ -128,6 +133,8 @@ data class AudioControlSettings(
         ignitionTriggerSeq = ignitionTriggerSeq,
         takeoffTriggerSeq = takeoffTriggerSeq,
         outdoorMaxLoudnessEnabled = outdoorMaxLoudnessEnabled,
+        soundResponseCurve = soundResponseCurve,
+        volumeFollowsPeakSpeed = volumeFollowsPeakSpeed,
     )
 
     companion object {
@@ -144,6 +151,8 @@ data class AudioControlSettings(
             speakerProfileEnabled = config.speakerProfileEnabled,
             speakerProfile = config.speakerProfile,
             outdoorMaxLoudnessEnabled = config.outdoorMaxLoudnessEnabled,
+            soundResponseCurve = config.soundResponseCurve,
+            volumeFollowsPeakSpeed = config.volumeFollowsPeakSpeed,
         )
     }
 }

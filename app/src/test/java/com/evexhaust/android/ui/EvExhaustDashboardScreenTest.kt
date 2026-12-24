@@ -75,12 +75,12 @@ class EvExhaustDashboardScreenTest {
             composeRule.onNodeWithTag("r05_peak").performClick()
             val field = composeRule.onNodeWithTag(PEAK_FIELD)
             val apply = composeRule.onNodeWithTag(PEAK_APPLY)
-            for (invalid in listOf("", "-1", "19", "76", "80", "45.5", "abc", "9999999999")) {
+            for (invalid in listOf("", "-1", "19", "101", "110", "120", "45.5", "abc", "9999999999")) {
                 field.performScrollTo().performTextReplacement(invalid)
                 apply.assertIsNotEnabled()
                 assertEquals(60, state.preferences.peakSpeedKmh)
             }
-            for (peak in listOf(20, 25, 43, 75)) {
+            for (peak in listOf(20, 40, 80, 100)) {
                 field.performScrollTo().performTextReplacement("$peak")
                 apply.performScrollTo().assertIsEnabled().performClick()
                 field.assertExists()

@@ -528,6 +528,7 @@ private fun ClusterCenterTurbine(
     val throttleLevel = if (active) {
         computeThrottleMeterLevel(
             peakSpeedKmh = slice.peakSpeedKmh,
+            responseCurve = slice.soundResponseCurve,
             speedKmh = slice.speedKmh,
             throttleLoad = slice.throttleLoad,
             currentRpm = slice.currentRpm,
@@ -537,6 +538,7 @@ private fun ClusterCenterTurbine(
     val audioLevel = if (active) {
         computeAudioOutputMeterLevel(
             peakSpeedKmh = slice.peakSpeedKmh,
+            responseCurve = slice.soundResponseCurve,
             activeVolume = slice.activeVolume,
             isRunning = slice.isRunning,
             isUserMuted = slice.isUserMuted,
@@ -719,7 +721,7 @@ private fun ClusterDialCavityAndTipOverlay(
                         )
                     } else {
                         val progress = if (motionState.reducedMotion) {
-                            cockpitPeakFeelProgress(slice.speedKmh, slice.peakSpeedKmh)
+                            cockpitPeakFeelProgress(slice.speedKmh, slice.peakSpeedKmh, slice.soundResponseCurve)
                         } else {
                             motionState.springProgress
                         }
@@ -753,6 +755,7 @@ private fun ClusterRightControlBay(
     val audioLevel = if (active) {
         computeAudioOutputMeterLevel(
             peakSpeedKmh = slice.peakSpeedKmh,
+            responseCurve = slice.soundResponseCurve,
             activeVolume = slice.activeVolume,
             isRunning = slice.isRunning,
             isUserMuted = slice.isUserMuted,

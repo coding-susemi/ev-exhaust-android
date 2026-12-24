@@ -10,6 +10,7 @@ import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HandlebarRemoteMode
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.ShiftFeelMode
+import com.avas.core.telemetry.SoundResponseCurve
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
 import com.avas.core.telemetry.WheelCircumferencePreset
@@ -86,7 +87,7 @@ class ExhaustPreferencesRepositoryTest {
             writerRepo.setPreset(ExhaustPreset.SF_HYPER_ION)
             writerRepo.setVolumeMode(VolumeMode.NIGHT)
             writerRepo.setUserVolume(0.65f)
-            writerRepo.setPeakSpeedKmh(37)
+            writerRepo.setPeakSpeedKmh(100)
             writerRepo.setHighSpeedTaper(HighSpeedTaperMode.STANDARD_TAPER)
             writerRepo.setPreferredDeviceKey("8:JBL Flip 6")
             writerRepo.setSamsungGuideDismissed(true)
@@ -95,6 +96,8 @@ class ExhaustPreferencesRepositoryTest {
             writerRepo.setIdleEngineSound(true)
             writerRepo.setOutputBoostMultiplier(3.5f)
             writerRepo.setOutdoorMaxLoudnessEnabled(true)
+            writerRepo.setSoundResponseCurve(SoundResponseCurve.GRADUAL)
+            writerRepo.setVolumeFollowsPeakSpeed(true)
 
             val written = writerRepo.preferences.first()
             assertEquals(ExhaustPreset.SF_HYPER_ION, written.preset)
@@ -108,6 +111,8 @@ class ExhaustPreferencesRepositoryTest {
             assertTrue(written.idleEngineSoundEnabled)
             assertEquals(3.5f, written.outputBoostMultiplier, 0.0001f)
             assertTrue(written.outdoorMaxLoudnessEnabled)
+            assertEquals(SoundResponseCurve.GRADUAL, written.soundResponseCurve)
+            assertTrue(written.volumeFollowsPeakSpeed)
         } finally {
             writerScope.cancel()
         }
@@ -121,7 +126,7 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(ExhaustPreset.SF_HYPER_ION, reloaded.preset)
             assertEquals(VolumeMode.NIGHT, reloaded.volumeMode)
             assertEquals(0.65f, reloaded.userVolume, 0.0001f)
-            assertEquals(37, reloaded.peakSpeedKmh)
+            assertEquals(100, reloaded.peakSpeedKmh)
             assertEquals(HighSpeedTaperMode.STANDARD_TAPER, reloaded.highSpeedTaper)
             assertEquals("8:JBL Flip 6", reloaded.preferredDeviceKey)
             assertTrue(reloaded.samsungGuideDismissed)
@@ -130,6 +135,10 @@ class ExhaustPreferencesRepositoryTest {
             assertTrue(reloaded.idleEngineSoundEnabled)
             assertEquals(3.5f, reloaded.outputBoostMultiplier, 0.0001f)
             assertTrue(reloaded.outdoorMaxLoudnessEnabled)
+            assertEquals(SoundResponseCurve.GRADUAL, reloaded.soundResponseCurve)
+            assertTrue(reloaded.volumeFollowsPeakSpeed)
+            readerRepo.setPeakSpeedKmh(20)
+            assertEquals(20, readerRepo.preferences.first().peakSpeedKmh)
         } finally {
             readerScope.cancel()
         }
@@ -184,9 +193,10 @@ class ExhaustPreferencesRepositoryTest {
 
             store.edit { raw ->
                 raw[stringPreferencesKey("preset")] = "DEEP_V8"
-                raw[intPreferencesKey("peak_speed_kmh")] = 80
+                raw[intPreferencesKey("peak_speed_kmh")] = 110
                 raw[stringPreferencesKey("volume_mode")] = "UNKNOWN_VOLUME"
                 raw[stringPreferencesKey("high_speed_taper")] = "UNKNOWN_TAPER"
+                raw[stringPreferencesKey("sound_response_curve")] = "UNKNOWN_CURVE"
                 raw[stringPreferencesKey("cockpit_accent_preset")] = "CUSTOM"
                 raw[stringPreferencesKey("cockpit_accent_custom_hex")] = "#FF00AA"
             }
@@ -195,6 +205,7 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(ExhaustPreset.SF_EV_TURBINE, legacy.preset)
             assertEquals(VolumeMode.DAY, legacy.volumeMode)
             assertEquals(HighSpeedTaperMode.GENTLE_PLATEAU, legacy.highSpeedTaper)
+            assertEquals(SoundResponseCurve.RESPONSIVE, legacy.soundResponseCurve)
             assertEquals(CockpitAccentPreset.NEON_GREEN, legacy.accentPreset)
 
             store.edit { raw ->

@@ -274,4 +274,22 @@ class TelemetryContractTest {
         val sanitizedLow = AvasControlCurves.sanitizeSnapshot(lowDelta)
         assertEquals(-1, sanitizedLow.manualShiftDelta)
     }
+
+    @Test
+    fun soundPeakAndResponseCurveContractsExposeExpectedDefaultsAndRange() {
+        assertEquals(60, SoundPeak.DEFAULT_KMH)
+        assertEquals(110, SoundPeak.CAP_KMH)
+        assertEquals(20..100, SoundPeak.rangeKmh)
+        assertEquals(listOf(40, 60, 80, 100), SoundPeak.QUICK_PRESETS)
+        assertEquals(
+            listOf(SoundResponseCurve.RESPONSIVE, SoundResponseCurve.BALANCED, SoundResponseCurve.GRADUAL),
+            SoundResponseCurve.entries,
+        )
+        val config = SynthConfig()
+        assertEquals(SoundResponseCurve.RESPONSIVE, config.soundResponseCurve)
+        assertFalse(config.volumeFollowsPeakSpeed)
+        val snapshot = SynthControlSnapshot()
+        assertEquals(SoundResponseCurve.RESPONSIVE, snapshot.soundResponseCurve)
+        assertFalse(snapshot.volumeFollowsPeakSpeed)
+    }
 }

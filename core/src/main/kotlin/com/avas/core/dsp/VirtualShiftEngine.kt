@@ -2,6 +2,7 @@ package com.avas.core.dsp
 
 import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SoundResponseCurve
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
@@ -39,6 +40,8 @@ class VirtualShiftEngine(sampleRateHz: Int = 48_000) {
 
     private var lastSpeed = 0f
     private var lastPeak = 0
+    private var activeCurve = SoundResponseCurve.RESPONSIVE
+    private var lastCurve = SoundResponseCurve.RESPONSIVE
     private var speedProgress = 0f
     private var ratioRecovery = 0f
     private var tuning = ShiftTuning.SPORTY
@@ -62,9 +65,16 @@ class VirtualShiftEngine(sampleRateHz: Int = 48_000) {
         manualShiftSeq: Long = 0L,
         manualShiftDelta: Int = 0,
         shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
+        responseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
     ): Float {
         val speed = flushSubnormal(AvasControlCurves.sanitizeSpeed(speedKmh))
         val peak = if (peakSpeedKmh in SoundPeak.rangeKmh) peakSpeedKmh else SoundPeak.DEFAULT_KMH
+        if (lastPeak == 0) {
+            activeCurve = responseCurve
+        } else if (responseCurve != activeCurve && elapsed >= duration) {
+            activeCurve = responseCurve
+            beginBlend(0, syncLength)
+        }
         // Keep a pulse on one envelope even if the rider changes the setting mid-shift.
         if (tuning.mode != shiftFeelMode && elapsed >= duration) {
             tuning = when (shiftFeelMode) {
@@ -105,11 +115,12 @@ class VirtualShiftEngine(sampleRateHz: Int = 48_000) {
             }
         }
         // Snapshots normally span a whole render block. Only redo the power curve on a change.
-        if (speed != lastSpeed || peak != lastPeak) {
+        if (speed != lastSpeed || peak != lastPeak || activeCurve != lastCurve) {
             lastSpeed = speed
             lastPeak = peak
+            lastCurve = activeCurve
             val x = (speed / peak).coerceIn(0f, 1f)
-            speedProgress = sfSpeedProgress(speed, peak)
+            speedProgress = sfSpeedProgress(speed, peak, activeCurve)
             // Recover exactly three drops by the knee, independently of shift strength.
             ratioRecovery = smooth((x - 0.08f) / 0.14f) +
                 smooth((x - 0.45f) / 0.25f) + smooth((x - 0.70f) / 0.30f)
@@ -231,6 +242,8 @@ class VirtualShiftEngine(sampleRateHz: Int = 48_000) {
         transientSample = 0f
         lastSpeed = 0f
         lastPeak = 0
+        activeCurve = SoundResponseCurve.RESPONSIVE
+        lastCurve = SoundResponseCurve.RESPONSIVE
         speedProgress = 0f
         ratioRecovery = 0f
         tuning = ShiftTuning.SPORTY

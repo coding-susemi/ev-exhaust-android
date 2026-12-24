@@ -17,6 +17,7 @@ import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SoundResponseCurve
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
 import com.avas.core.telemetry.WheelCircumferencePreset
@@ -59,6 +60,8 @@ data class ExhaustPreferences(
     val handlebarRemoteMode: HandlebarRemoteMode = HandlebarRemoteMode.PRESET_SWITCH,
     val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
     val outdoorMaxLoudnessEnabled: Boolean = false,
+    val soundResponseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
+    val volumeFollowsPeakSpeed: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_USER_VOLUME = 0.8f
@@ -235,6 +238,18 @@ class ExhaustPreferencesRepository(
         }
     }
 
+    suspend fun setSoundResponseCurve(curve: SoundResponseCurve) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SOUND_RESPONSE_CURVE] = curve.name
+        }
+    }
+
+    suspend fun setVolumeFollowsPeakSpeed(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.VOLUME_FOLLOWS_PEAK_SPEED] = enabled
+        }
+    }
+
     suspend fun addOdometerDistanceKm(deltaKm: Float): Float {
         if (!deltaKm.isFinite() || deltaKm <= 0f) return 0f
         var updated = 0f
@@ -294,6 +309,8 @@ class ExhaustPreferencesRepository(
                 ?: WheelCircumferencePreset.DEFAULT_MM,
             handlebarRemoteMode = parseEnum(this[Keys.HANDLEBAR_REMOTE_MODE], HandlebarRemoteMode.PRESET_SWITCH),
             outdoorMaxLoudnessEnabled = this[Keys.OUTDOOR_MAX_LOUDNESS_ENABLED] ?: false,
+            soundResponseCurve = parseEnum(this[Keys.SOUND_RESPONSE_CURVE], SoundResponseCurve.RESPONSIVE),
+            volumeFollowsPeakSpeed = this[Keys.VOLUME_FOLLOWS_PEAK_SPEED] ?: false,
         )
     }
 
@@ -332,6 +349,8 @@ class ExhaustPreferencesRepository(
         val WHEEL_CIRCUMFERENCE_MM = intPreferencesKey("wheel_circumference_mm")
         val HANDLEBAR_REMOTE_MODE = stringPreferencesKey("handlebar_remote_mode")
         val OUTDOOR_MAX_LOUDNESS_ENABLED = booleanPreferencesKey("outdoor_max_loudness_enabled")
+        val SOUND_RESPONSE_CURVE = stringPreferencesKey("sound_response_curve")
+        val VOLUME_FOLLOWS_PEAK_SPEED = booleanPreferencesKey("volume_follows_peak_speed")
         val ODOMETER_KM = floatPreferencesKey("odometer_km")
     }
 

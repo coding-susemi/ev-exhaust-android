@@ -1,12 +1,30 @@
 package com.avas.core.telemetry
 
+import kotlin.math.pow
 import kotlin.math.round
 
 object SoundPeak {
     const val DEFAULT_KMH = 60
-    const val CAP_KMH = 80
-    // Keep the knee clear of takeoff and reserve at least 5 km/h for the plateau.
-    val rangeKmh = 20..(CAP_KMH - 5)
+    const val CAP_KMH = 110
+    val rangeKmh = 20..100
+    val QUICK_PRESETS = listOf(40, 60, 80, 100)
+}
+
+enum class SoundResponseCurve {
+    RESPONSIVE,
+    BALANCED,
+    GRADUAL,
+    ;
+
+    fun apply(unitProgress: Double): Double {
+        if (unitProgress.isNaN()) return 0.0
+        val u = unitProgress.coerceIn(0.0, 1.0)
+        return when (this) {
+            RESPONSIVE -> 1.0 - (1.0 - u).pow(1.45)
+            BALANCED -> u
+            GRADUAL -> u.pow(1.35)
+        }
+    }
 }
 
 object OutputBoost {
@@ -98,6 +116,8 @@ data class SynthConfig(
     val speakerProfile: SpeakerProfile = SpeakerProfile.CAR_AUDIO,
     val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
     val outdoorMaxLoudnessEnabled: Boolean = false,
+    val soundResponseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
+    val volumeFollowsPeakSpeed: Boolean = false,
 )
 
 data class SynthControlSnapshot(
@@ -125,6 +145,8 @@ data class SynthControlSnapshot(
     val takeoffTriggerSeq: Long = 0L,
     val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
     val outdoorMaxLoudnessEnabled: Boolean = false,
+    val soundResponseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
+    val volumeFollowsPeakSpeed: Boolean = false,
 ) {
     fun isOutdoorLoudnessActive(): Boolean =
         outdoorMaxLoudnessEnabled && !(speakerProfileEnabled && speakerProfile == SpeakerProfile.HEADPHONES_HELMET)

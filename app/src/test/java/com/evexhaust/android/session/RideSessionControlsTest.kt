@@ -8,6 +8,7 @@ import com.avas.core.dsp.ExhaustSynthEngine
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MonotonicClock
+import com.avas.core.telemetry.SoundResponseCurve
 import com.avas.core.telemetry.MotionState
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
@@ -307,6 +308,60 @@ class RideSessionControlsTest {
         renderRms(coordinator.synthEngine, blocks = 10)
         nowNanos += STEP_20MS_NANOS
         assertEquals(1, coordinator.stepOnce(nowNanos).currentGear)
+
+        coordinator.stop()
+    }
+
+    @Test
+    fun peak100GradualCurveAndVolumeFollowsPropagateToSessionSnapshotAndEngine() {
+        var nowNanos = 1_000_000_000L
+        val dispatcher = StandardTestDispatcher()
+        val scope = TestScope(dispatcher)
+        val coordinator = createCoordinator(scope, dispatcher) { nowNanos }
+
+        val relaxedSettings = AudioControlSettings(
+            peakSpeedKmh = 100,
+            soundResponseCurve = SoundResponseCurve.GRADUAL,
+            volumeFollowsPeakSpeed = true,
+            virtualShiftEnabled = false,
+        )
+        coordinator.updateAudioSettings(relaxedSettings)
+        assertEquals(SessionError.NONE, coordinator.start(RideMode.SIMULATOR))
+        coordinator.setSimulatorTargetKmh(20f)
+        repeat(80) {
+            nowNanos += STEP_20MS_NANOS
+            coordinator.stepOnce(nowNanos)
+        }
+        val relaxedSnap = coordinator.telemetry.value.audioSettings.toLiveSnapshot(
+            motion = coordinator.telemetry.value.motionTelemetry,
+            masterOutputEnabled = true,
+        )
+        assertEquals(100, relaxedSnap.peakSpeedKmh)
+        assertEquals(SoundResponseCurve.GRADUAL, relaxedSnap.soundResponseCurve)
+        assertTrue(relaxedSnap.volumeFollowsPeakSpeed)
+        val silencedSnap = coordinator.telemetry.value.audioSettings.toSilencedSnapshot()
+        assertEquals(100, silencedSnap.peakSpeedKmh)
+        assertEquals(SoundResponseCurve.GRADUAL, silencedSnap.soundResponseCurve)
+        assertTrue(silencedSnap.volumeFollowsPeakSpeed)
+
+        val relaxedRms = renderRms(coordinator.synthEngine, blocks = 40)
+        val relaxedRpm = coordinator.synthEngine.currentRpm
+
+        coordinator.updateAudioSettings(
+            AudioControlSettings(
+                peakSpeedKmh = 40,
+                soundResponseCurve = SoundResponseCurve.RESPONSIVE,
+                volumeFollowsPeakSpeed = false,
+                virtualShiftEnabled = false,
+            ),
+        )
+        nowNanos += STEP_20MS_NANOS
+        coordinator.stepOnce(nowNanos)
+        val responsiveRms = renderRms(coordinator.synthEngine, blocks = 40)
+        val responsiveRpm = coordinator.synthEngine.currentRpm
+
+        assertTrue("relaxedRms=$relaxedRms must be quieter than responsiveRms=$responsiveRms", relaxedRms < responsiveRms * 0.85f)
+        assertTrue("relaxedRpm=$relaxedRpm must be lower than responsiveRpm=$responsiveRpm", relaxedRpm < responsiveRpm - 300f)
 
         coordinator.stop()
     }

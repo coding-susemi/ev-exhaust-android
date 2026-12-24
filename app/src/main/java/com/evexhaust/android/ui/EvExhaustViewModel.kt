@@ -11,6 +11,7 @@ import com.avas.core.telemetry.MotionTelemetry
 import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SoundResponseCurve
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
 import com.avas.core.telemetry.WheelCircumferencePreset
@@ -417,7 +418,18 @@ class EvExhaustViewModel(
 
     fun onPeakSpeedChange(speed: Int) {
         if (speed !in SoundPeak.rangeKmh) return
+        updateAudioPreferences { copy(peakSpeedKmh = speed) }
         viewModelScope.launch { container.preferencesRepository.setPeakSpeedKmh(speed) }
+    }
+
+    fun onSoundResponseCurveChange(curve: SoundResponseCurve) {
+        updateAudioPreferences { copy(soundResponseCurve = curve) }
+        viewModelScope.launch { container.preferencesRepository.setSoundResponseCurve(curve) }
+    }
+
+    fun onVolumeFollowsPeakSpeedChange(enabled: Boolean) {
+        updateAudioPreferences { copy(volumeFollowsPeakSpeed = enabled) }
+        viewModelScope.launch { container.preferencesRepository.setVolumeFollowsPeakSpeed(enabled) }
     }
 
     fun onVirtualShiftEnabledChange(enabled: Boolean) {
@@ -552,6 +564,8 @@ class EvExhaustViewModel(
             chassisResonanceEnabled = true,
             speakerProfile = speakerProfile,
             outdoorMaxLoudnessEnabled = outdoorMaxLoudnessEnabled,
+            soundResponseCurve = soundResponseCurve,
+            volumeFollowsPeakSpeed = volumeFollowsPeakSpeed,
             bleCscEnabled = bleCscEnabled,
             bleCscDeviceAddress = bleCscDeviceAddress,
             wheelCircumferenceMm = wheelCircumferenceMm,
@@ -570,7 +584,7 @@ class EvExhaustViewModel(
     }
 
     companion object {
-        const val MAX_SIMULATOR_KMH = 80f
+        val MAX_SIMULATOR_KMH = SoundPeak.CAP_KMH.toFloat()
 
         private fun RideUiTelemetry.toSlowTelemetryProjection(): SlowTelemetryProjection =
             SlowTelemetryProjection(

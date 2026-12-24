@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
+import com.avas.core.telemetry.SoundPeak
 import com.evexhaust.android.audio.SafetyAudioState
 import com.evexhaust.android.audio.SafetyMuteReason
 import com.evexhaust.android.session.RideMode
@@ -102,11 +103,12 @@ class SimulatorDialTest {
 
     @Test
     fun focusedRingSupportsKeyboardAndClampsAtZero() {
+        val cap = SoundPeak.CAP_KMH.toFloat()
         mount()
         val ring = compose.onNodeWithTag("simulator_speed_ring")
         ring.performSemanticsAction(SemanticsActions.RequestFocus)
         ring.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
-        ring.assertRangeInfoEquals(ProgressBarRangeInfo(1f, 0f..80f))
+        ring.assertRangeInfoEquals(ProgressBarRangeInfo(1f, 0f..cap))
         ring.performKeyInput { pressKey(Key.DirectionLeft) }
         ring.performKeyInput { pressKey(Key.DirectionLeft) }
         assertEquals(listOf(1f, 0f), speeds)
@@ -114,6 +116,8 @@ class SimulatorDialTest {
 
     @Test
     fun ringTracksArcWithoutFiringIgnitionAndIgnoresTheBottomGap() {
+        val cap = SoundPeak.CAP_KMH.toFloat()
+        val half = cap / 2f
         mount()
         val ring = compose.onNodeWithTag("simulator_speed_ring").assertIsDisplayed()
         ring.performTouchInput {
@@ -126,8 +130,8 @@ class SimulatorDialTest {
             up()
         }
         assertEquals(0f, speeds.first(), 0.01f)
-        assertTrue(speeds.any { it in 39.99f..40.01f })
-        assertEquals(80f, speeds.last(), 0.01f)
+        assertTrue(speeds.any { it in (half - 0.01f)..(half + 0.01f) })
+        assertEquals(cap, speeds.last(), 0.01f)
         assertEquals(0, ignition)
         val samples = speeds.toList()
         ring.performTouchInput { click(Offset(center.x, height * 0.9f)) }
@@ -139,6 +143,7 @@ class SimulatorDialTest {
 
     @Test
     fun throttleDragsBothWaysAndGpsDisablesSimulation() {
+        val cap = SoundPeak.CAP_KMH.toFloat()
         mount()
         val throttle = compose.onNodeWithTag("${DashboardTestTags.THROTTLE_VERTICAL_METER}_rail", useUnmergedTree = true)
         throttle.performTouchInput {
@@ -148,10 +153,10 @@ class SimulatorDialTest {
             moveTo(Offset(center.x, 0f))
             up()
         }
-        assertTrue(speeds.first() in 0f..1f)
+        assertTrue(speeds.first() in 0f..1.5f)
         assertEquals(0f, speeds[1], 0.01f)
-        assertTrue(speeds.any { it in 25f..55f })
-        assertEquals(80f, speeds.last(), 0.01f)
+        assertTrue(speeds.any { it in (cap * 0.30f)..(cap * 0.70f) })
+        assertEquals(cap, speeds.last(), 0.01f)
         throttle.performTouchInput { swipe(center, Offset(center.x, height.toFloat())) }
         assertEquals(0f, speeds.last(), 0.01f)
         val samples = speeds.toList()
@@ -164,12 +169,13 @@ class SimulatorDialTest {
 
     @Test
     fun accessibleProgressIsClampedAndReflectsTheUpdatedTarget() {
+        val cap = SoundPeak.CAP_KMH.toFloat()
         mount()
         val ring = compose.onNodeWithTag("simulator_speed_ring")
-        ring.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(95f)) }
-        ring.assertRangeInfoEquals(ProgressBarRangeInfo(80f, 0f..80f))
+        ring.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(cap + 25f)) }
+        ring.assertRangeInfoEquals(ProgressBarRangeInfo(cap, 0f..cap))
         ring.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(-1f)) }
-        ring.assertRangeInfoEquals(ProgressBarRangeInfo(0f, 0f..80f))
-        assertEquals(listOf(80f, 0f), speeds)
+        ring.assertRangeInfoEquals(ProgressBarRangeInfo(0f, 0f..cap))
+        assertEquals(listOf(cap, 0f), speeds)
     }
 }

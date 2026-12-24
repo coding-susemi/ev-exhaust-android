@@ -283,8 +283,8 @@ class R05DashboardTest {
         val fontSizeAt100 = latestFontSize
         assertEquals("Changing peakSpeedKmh must trigger exactly one recomputation", 2, recomputes)
         assertTrue(
-            "Wider 3-digit peak label must shrink unified row fontSize: at100=$fontSizeAt100 vs at60=$fontSizeAt60",
-            fontSizeAt100 < fontSizeAt60 && fontSizeAt100 >= HudTokens.minRowFontSize.value,
+            "3-digit peak label must keep unified row fontSize bounded: at100=$fontSizeAt100 vs at60=$fontSizeAt60",
+            fontSizeAt100 <= fontSizeAt60 && fontSizeAt100 >= HudTokens.minRowFontSize.value,
         )
 
         peak = SoundPeak.rangeKmh.first
@@ -299,7 +299,7 @@ class R05DashboardTest {
         RuntimeEnvironment.setFontScale(1.3f)
         val harness = mountDashboard(matchedSimulationState(), 1.3f)
         val initialSp = assertHudRowFontSizeParity(
-            listOf("60 피크", "출발", "폰 출력", "80 상한"),
+            listOf("60 피크", "출발", "폰 출력", HudTokens.limitLabel),
             "DynamicPeak-60 360x800@1.3x",
         )
 
@@ -308,22 +308,13 @@ class R05DashboardTest {
             preferences = harness.state.preferences.copy(peakSpeedKmh = peakMax),
         )
         composeRule.waitForIdle()
-        assertHudRowFontSizeParity(
-            listOf("$peakMax 피크", "출발", "폰 출력", "80 상한"),
+        val widePeakSp = assertHudRowFontSizeParity(
+            listOf("$peakMax 피크", "출발", "폰 출력", HudTokens.limitLabel),
             "DynamicPeak-$peakMax 360x800@1.3x",
         )
-
-        harness.state = harness.state.copy(
-            preferences = harness.state.preferences.copy(peakSpeedKmh = 100),
-        )
-        composeRule.waitForIdle()
-        val widePeakSp = assertHudRowFontSizeParity(
-            listOf("100 피크", "출발", "폰 출력", "80 상한"),
-            "DynamicPeak-100 360x800@1.3x",
-        )
         assertTrue(
-            "3-digit 100 피크 must shrink all 4 HUD texts together: $widePeakSp < $initialSp",
-            widePeakSp < initialSp,
+            "3-digit $peakMax 피크 must stay unified and legible: $widePeakSp vs $initialSp",
+            widePeakSp <= initialSp && widePeakSp >= HudTokens.minRowFontSize.value,
         )
 
         val peakMin = SoundPeak.rangeKmh.first
@@ -332,7 +323,7 @@ class R05DashboardTest {
         )
         composeRule.waitForIdle()
         val restoredSp = assertHudRowFontSizeParity(
-            listOf("$peakMin 피크", "출발", "폰 출력", "80 상한"),
+            listOf("$peakMin 피크", "출발", "폰 출력", HudTokens.limitLabel),
             "DynamicPeak-$peakMin 360x800@1.3x",
         )
         assertEquals(initialSp, restoredSp, 0.0f)
@@ -350,7 +341,7 @@ class R05DashboardTest {
             peakBounds.bottom <= launchBounds.top,
         )
         assertHudRowFontSizeParity(
-            listOf("60 피크", "80 상한"),
+            listOf("60 피크", HudTokens.limitLabel),
             "StackedPlates 280x640@1.3x",
         )
         assertHudRowFontSizeParity(
@@ -464,7 +455,7 @@ class R05DashboardTest {
                 Triple("60 피크", ComposeColor(0xFFFFBD23).toArgb(), peakRect),
                 Triple("출발", accent.toArgb(), launchRect),
                 Triple("폰 출력", CockpitColors.TextPrimary.toArgb(), phoneRect),
-                Triple("80 상한", ComposeColor(0xFFF4F8FF).toArgb(), limitRect),
+                Triple(HudTokens.limitLabel, ComposeColor(0xFFF4F8FF).toArgb(), limitRect),
             )
             for ((name, fg, rect) in checks) {
                 val x0 = ((rect.left.value + 22f) * pxPerDp).roundToInt()
@@ -559,7 +550,7 @@ class R05DashboardTest {
         composeRule.onNodeWithTag(DashboardTestTags.SIMULATOR_TAKEOFF_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertDoesNotExist()
         assertHudRowFontSizeParity(
-            listOf("60 피크", "80 상한"),
+            listOf("60 피크", HudTokens.limitLabel),
             "GPS ${widthDp}x${heightDp}@${scale}x",
         )
 
@@ -756,7 +747,7 @@ class R05DashboardTest {
         assertTrue("Plates $peak must clear throttle rail $rail", peak.top >= rail.bottom + 8.dp)
 
         assertHudRowFontSizeParity(
-            listOf("60 피크", "출발", "폰 출력", "80 상한"),
+            listOf("60 피크", "출발", "폰 출력", HudTokens.limitLabel),
             "SIM ${widthDp}x${heightDp}@${scale}x",
             report,
         )
@@ -820,7 +811,7 @@ class R05DashboardTest {
             assertTrue("$screen missing text", labels.isNotEmpty())
             if (screen == "Main-GPS") {
                 assertHudRowFontSizeParity(
-                    listOf("60 피크", "80 상한"),
+                    listOf("60 피크", HudTokens.limitLabel),
                     "GPS ${width}x${height}@${scale}x",
                     report,
                 )
@@ -1440,14 +1431,15 @@ class R05DashboardTest {
         val state = harness.state
         val motion = MotionStateEngine()
         motion.update(harness.speedSource.tick(0L))
+        val topPeak = SoundPeak.CAP_KMH / 2
         harness.state = state.copy(
-            preferences = state.preferences.copy(peakSpeedKmh = 40),
+            preferences = state.preferences.copy(peakSpeedKmh = topPeak),
             telemetry = state.telemetry.copy(
                 motionTelemetry = motion.update(harness.speedSource.tick(200_000_000L)),
             ),
             routingState = verifiedExternalRoutingState(),
         )
-        composeRule.onNodeWithText("40 피크").assertIsDisplayed()
+        composeRule.onNodeWithText("$topPeak 피크").assertIsDisplayed()
         composeRule.onNodeWithTag(DashboardTestTags.ROUTE_STATUS_CHIP).assertTextContains("외부 스피커 확인됨")
         phone.assertIsOff().assertIsFocused()
         composeRule.onNodeWithTag(DashboardTestTags.MOTION_STATE_PILL).assertTextContains("출발 보정")
@@ -1456,7 +1448,7 @@ class R05DashboardTest {
         launch.performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
         val bitmap = capturePng("Sim-Takeoff-360-tall.png", 360, 800)
         val pixel = bitmap.getPixel(dial.center.x.roundToInt(), (dial.center.y - dial.width * 0.917f / 2).roundToInt())
-        assertEquals("40 km/h must light the top contact", 0xFFFFBD23.toInt(), pixel)
+        assertEquals("$topPeak km/h must light the top contact", 0xFFFFBD23.toInt(), pixel)
         File(CAPTURE_OUTPUT_DIR, "hud-semantics.txt").writeText(composeRule.onNodeWithTag(CAPTURE_ROOT_TAG).printToString())
         for (ms in listOf(400, 600, 800, 1000)) {
             val telemetry = harness.state.telemetry.copy(motionTelemetry = motion.update(harness.speedSource.tick(ms * 1_000_000L)))
@@ -1524,9 +1516,9 @@ class R05DashboardTest {
                 val rendered = frame("$mode-$name", ms)
                 assertEquals("$mode $kmh km/h target dot", android.graphics.Color.WHITE, rendered.getPixel(x, y))
             }
-            target(24, "Target", 96, 207, 387)
-            target(68, "Settled", 640, 548, 513)
-            assertEquals(68f, harness.state.telemetry.simulatorTargetKmh, 0f)
+            target(33, "Target", 96, 207, 387)
+            target(94, "Settled", 640, 548, 517)
+            assertEquals(94f, harness.state.telemetry.simulatorTargetKmh, 0f)
             composeRule.onNodeWithTag(DashboardTestTags.PHONE_SPEAKER_PREVIEW_SWITCH).assertIsOff()
         }
         val stale = gps.telemetry.motionTelemetry.copy(isStale = true, motionState = MotionState.STALE_FALLBACK)
@@ -1540,7 +1532,7 @@ class R05DashboardTest {
 
     private fun checkMeterCaptions(widthDp: Int, simulator: Boolean) {
         val peak = composeRule.onNodeWithText("60 피크").assertIsDisplayed()
-        val limit = composeRule.onNodeWithText("80 상한").assertIsDisplayed()
+        val limit = composeRule.onNodeWithText(HudTokens.limitLabel).assertIsDisplayed()
         val left = composeRule.onNodeWithTag("hud_peak").assertIsDisplayed().getUnclippedBoundsInRoot()
         val right = composeRule.onNodeWithTag("hud_limit").assertIsDisplayed().getUnclippedBoundsInRoot()
         val margin = if (!simulator && widthDp == 412) 17.dp else 16.dp
@@ -1556,7 +1548,7 @@ class R05DashboardTest {
         assertTrue(peak.getUnclippedBoundsInRoot().left >= left.left + 8.dp)
         assertTrue(limit.getUnclippedBoundsInRoot().right <= right.right - 4.dp)
         val expectedFontSize = assertHudRowFontSizeParity(
-            if (simulator) listOf("60 피크", "출발", "폰 출력", "80 상한") else listOf("60 피크", "80 상한"),
+            if (simulator) listOf("60 피크", "출발", "폰 출력", HudTokens.limitLabel) else listOf("60 피크", HudTokens.limitLabel),
             "${if (simulator) "SIM" else "GPS"} ${widthDp}dp",
         )
         assertTrue("Unified HUD fontSize must stay legible >= 10sp, got $expectedFontSize", expectedFontSize >= 10f)

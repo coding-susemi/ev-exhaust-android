@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.avas.core.telemetry.ShiftFeelMode
+import com.avas.core.telemetry.SoundResponseCurve
 import com.avas.core.telemetry.SpeakerProfile
 import com.evexhaust.android.audio.RouteVerificationState
 import com.evexhaust.android.sensors.BleCscConnectionState
@@ -76,6 +77,13 @@ internal fun buildPrimarySettingsRows(state: RiderDashboardUiState): List<Settin
     }
     val outdoorLimited = state.activeOutdoorMaxLoudnessEnabled &&
         state.preferences.speakerProfile == SpeakerProfile.HEADPHONES_HELMET
+    val peakSummary = when {
+        state.preferences.soundResponseCurve != SoundResponseCurve.RESPONSIVE ->
+            "${state.preferences.peakSpeedKmh}·${state.preferences.soundResponseCurve.toKoreanShortTag()}"
+        state.preferences.volumeFollowsPeakSpeed ->
+            "${state.preferences.peakSpeedKmh}·연동"
+        else -> "${state.preferences.peakSpeedKmh}"
+    }
     val outputStatus = when {
         outdoorLimited -> String.format(
             Locale.US,
@@ -91,10 +99,10 @@ internal fun buildPrimarySettingsRows(state: RiderDashboardUiState): List<Settin
         )
         else -> String.format(
             Locale.US,
-            "%s · %.1f× · %d",
+            "%s · %.1f× · %s",
             volumePart,
             state.activeOutputBoostMultiplier,
-            state.preferences.peakSpeedKmh,
+            peakSummary,
         )
     }
     val outputStatusColor = when {

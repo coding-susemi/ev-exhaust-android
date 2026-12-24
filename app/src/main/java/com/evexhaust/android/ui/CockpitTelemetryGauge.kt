@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.avas.core.dsp.sfSpeedProgress
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SoundResponseCurve
 import com.avas.core.telemetry.VolumeMode
 import com.evexhaust.android.R
 import kotlin.math.cos
@@ -97,8 +98,11 @@ internal data class GaugeRadialTick(
     val isPeakAnchor: Boolean = false,
 )
 
-internal fun cockpitPeakFeelProgress(speedKmh: Float, peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH): Float =
-    sfSpeedProgress(speedKmh, peakSpeedKmh)
+internal fun cockpitPeakFeelProgress(
+    speedKmh: Float,
+    peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
+    responseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
+): Float = sfSpeedProgress(speedKmh, peakSpeedKmh, responseCurve)
 
 internal fun buildGaugeRadialTicks(): List<GaugeRadialTick> {
     val ticks = ArrayList<GaugeRadialTick>(23)
@@ -214,11 +218,12 @@ internal fun computeThrottleMeterLevel(
     currentRpm: Float,
     isRunning: Boolean,
     peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
+    responseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
 ): Float {
     if (!isRunning) return 0f
     val safeThrottle = if (throttleLoad.isFinite()) throttleLoad.coerceIn(0f, 1f) else 0f
     val safeRpm = if (currentRpm.isFinite() && currentRpm > 0f) (currentRpm / 5500f).coerceIn(0f, 1f) else 0f
-    val speedProgress = cockpitPeakFeelProgress(speedKmh, peakSpeedKmh)
+    val speedProgress = cockpitPeakFeelProgress(speedKmh, peakSpeedKmh, responseCurve)
     return max(safeThrottle, max(safeRpm * 0.78f, speedProgress * 0.65f)).coerceIn(0f, 1f)
 }
 
@@ -231,6 +236,7 @@ internal fun computeAudioOutputMeterLevel(
     isIdleEngineSoundAudible: Boolean,
     volumeMode: VolumeMode,
     peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
+    responseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
 ): Float {
     if (!isRunning || isUserMuted || isSafetyMuted) return 0f
     val safeVol = if (activeVolume.isFinite()) activeVolume.coerceIn(0f, 1f) else 0f
@@ -241,7 +247,7 @@ internal fun computeAudioOutputMeterLevel(
         if (!isIdleEngineSoundAudible) return 0f
         return (safeVol * modeGain * 0.45f).coerceIn(0.12f, 1f)
     }
-    val dynamicDrive = 0.38f + 0.62f * cockpitPeakFeelProgress(safeSpeed, peakSpeedKmh)
+    val dynamicDrive = 0.38f + 0.62f * cockpitPeakFeelProgress(safeSpeed, peakSpeedKmh, responseCurve)
     return (safeVol * modeGain * dynamicDrive).coerceIn(0f, 1f)
 }
 
@@ -344,7 +350,7 @@ internal fun CockpitTelemetryGauge(
                     val progress = when {
                         speedDial -> if (active) (slice.speedKmh / SoundPeak.CAP_KMH).coerceIn(0f, 1f) else 0f
                         !reduced -> motionState.springProgress
-                        active -> cockpitPeakFeelProgress(slice.speedKmh, slice.peakSpeedKmh)
+                        active -> cockpitPeakFeelProgress(slice.speedKmh, slice.peakSpeedKmh, slice.soundResponseCurve)
                         else -> 0f
                     }
                     val sweep = GAUGE_SWEEP_ANGLE * progress

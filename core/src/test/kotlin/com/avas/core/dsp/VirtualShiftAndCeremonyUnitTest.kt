@@ -3,6 +3,7 @@ package com.avas.core.dsp
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SoundResponseCurve
 import com.avas.core.telemetry.SynthControlSnapshot
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -34,7 +35,7 @@ class VirtualShiftAndCeremonyUnitTest {
 
     @Test
     fun allPeakSettingsSweepEveryGearInOrderAndPreserveKneeAndCap() {
-        assertEquals(56, SoundPeak.rangeKmh.count())
+        assertEquals(81, SoundPeak.rangeKmh.count())
         for (p in SoundPeak.rangeKmh) {
             val shift = VirtualShiftEngine()
             for (sign in intArrayOf(1, -1)) {
@@ -69,9 +70,9 @@ class VirtualShiftAndCeremonyUnitTest {
             }
             repeat(frames(80)) { shift.processSample(p.toFloat(), p) }
             assertEquals(0.95f, shift.effectiveProgress, 0f)
-            assertEquals(1f, shift.processSample(80f, p), 0f)
+            assertEquals(1f, shift.processSample(SoundPeak.CAP_KMH.toFloat(), p), 0f)
         }
-        println("sweep peaks=56 changes=336 hunting=0 knee=0.95 cap=1.0")
+        println("sweep peaks=81 changes=486 hunting=0 knee=0.95 cap=1.0")
     }
 
     @Test
@@ -233,7 +234,7 @@ class VirtualShiftAndCeremonyUnitTest {
                 repeat(frames(350)) { tick(speed) }
             }
             assertEquals(0.95f, tick(60f), 0f)
-            assertEquals(1f, tick(80f), 0f)
+            assertEquals(1f, tick(SoundPeak.CAP_KMH.toFloat()), 0f)
             shift.reset()
             repeat(frames(500)) { tick(14f) }
             repeat(frames(180) - 1) { tick(9f) }
@@ -608,5 +609,53 @@ class VirtualShiftAndCeremonyUnitTest {
             engineOff.renderBlockFloat(bufOff, bufOff.size)
             assertEquals(1, engineOff.currentGear)
         }
+    }
+
+    @Test
+    fun midShiftResponseCurveSwitchDefersAndSmoothlyBlendsWithoutStepJump() {
+        val shift = VirtualShiftEngine()
+        val speed = 22f
+        val peak = 60
+        repeat(frames(140)) {
+            shift.processSample(speed, peak, shiftFeelMode = ShiftFeelMode.SPORTY, responseCurve = SoundResponseCurve.RESPONSIVE)
+        }
+        assertEquals(2, shift.currentGear)
+        shift.processSample(
+            speed,
+            peak,
+            manualShiftSeq = 1L,
+            manualShiftDelta = +1,
+            shiftFeelMode = ShiftFeelMode.SPORTY,
+            responseCurve = SoundResponseCurve.RESPONSIVE,
+        )
+        assertEquals(3, shift.currentGear)
+        repeat(frames(40)) {
+            shift.processSample(
+                speed,
+                peak,
+                manualShiftSeq = 1L,
+                manualShiftDelta = +1,
+                shiftFeelMode = ShiftFeelMode.SPORTY,
+                responseCurve = SoundResponseCurve.RESPONSIVE,
+            )
+        }
+        val beforeSwitch = shift.effectiveProgress
+        var prev = beforeSwitch
+        var maxStep = 0f
+        repeat(frames(160)) {
+            val cur = shift.processSample(
+                speed,
+                peak,
+                manualShiftSeq = 1L,
+                manualShiftDelta = +1,
+                shiftFeelMode = ShiftFeelMode.SPORTY,
+                responseCurve = SoundResponseCurve.GRADUAL,
+            )
+            val step = abs(cur - prev)
+            if (step > maxStep) maxStep = step
+            prev = cur
+        }
+        assertTrue("Expected smooth transition without step jump, maxStep=$maxStep", maxStep < 0.002f)
+        assertTrue("Expected final progress to reach lower GRADUAL target: before=$beforeSwitch after=$prev", prev < beforeSwitch - 0.05f)
     }
 }

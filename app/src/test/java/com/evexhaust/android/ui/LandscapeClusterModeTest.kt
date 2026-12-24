@@ -40,6 +40,7 @@ import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.MotionState
 import com.avas.core.telemetry.MotionTelemetry
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SoundResponseCurve
 import com.avas.core.telemetry.SpeedSourceKind
 import com.evexhaust.android.audio.AudioRoutingState
 import com.evexhaust.android.audio.RouteVerificationState
@@ -76,11 +77,14 @@ class LandscapeClusterModeTest {
         volume: Float = 0.8f,
         muted: Boolean = false,
         virtualShiftEnabled: Boolean = true,
+        speedKmh: Float = 42f,
+        rpm: Float = 3640f,
+        gear: Int = 3,
     ): RiderDashboardUiState {
         val motion = if (isRunning) {
             MotionTelemetry.stopped(SpeedSourceKind.GPS_IMU, 1_000_000_000L).copy(
-                speedKmh = 42f,
-                speedMps = 42f / 3.6f,
+                speedKmh = speedKmh,
+                speedMps = speedKmh / 3.6f,
                 accelMps2 = 0.8f,
                 throttleLoad = 0.62f,
                 decelOverrun = 0f,
@@ -97,8 +101,8 @@ class LandscapeClusterModeTest {
                 mode = RideMode.GPS_RIDE,
                 isRunning = isRunning,
                 motionTelemetry = motion,
-                currentRpm = if (isRunning) 3640f else 0f,
-                currentGear = if (isRunning) 3 else 1,
+                currentRpm = if (isRunning) rpm else 0f,
+                currentGear = if (isRunning) gear else 1,
                 isUserMuted = muted,
                 isMasterOutputEnabled = isRunning && !muted,
                 bleCscConnected = true,
@@ -390,5 +394,35 @@ class LandscapeClusterModeTest {
         assertEquals("00:00", formatClusterDuration(0L))
         assertEquals("00:42", formatClusterDuration(42L))
         assertEquals("1:02:05", formatClusterDuration(3725L))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ko-rKR-w800dp-h360dp-xhdpi")
+    fun landscapeClusterDisplaysSpeedOver100VerbatimWithPeak100GradualCurve() {
+        with(DashboardTestTags) {
+            val base = ridingState(speedKmh = 108.4f, rpm = 5120f, gear = 4)
+            val highSpeed = base.copy(
+                preferences = base.preferences.copy(
+                    peakSpeedKmh = 100,
+                    soundResponseCurve = SoundResponseCurve.GRADUAL,
+                    volumeFollowsPeakSpeed = true,
+                ),
+            )
+            compose.setContent {
+                EvExhaustTheme {
+                    Box(Modifier.fillMaxSize().testTag("cluster_root")) {
+                        LandscapeClusterScreen(
+                            state = highSpeed,
+                            telemetryState = mutableStateOf(highSpeed.toCockpitTelemetrySlice()),
+                            actions = DashboardActions(),
+                        )
+                    }
+                }
+            }
+            compose.waitForIdle()
+            compose.onNodeWithTag(SPEED_READOUT, useUnmergedTree = true).assertTextContains("108")
+            compose.onNodeWithText("100 피크").assertIsDisplayed()
+            compose.onNodeWithText(HudTokens.limitLabel).assertIsDisplayed()
+        }
     }
 }

@@ -1,6 +1,7 @@
 package com.avas.core.dsp
 
 import com.avas.core.telemetry.ExhaustPreset
+import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.SynthConfig
 import com.avas.core.telemetry.SynthControlSnapshot
 import com.avas.core.telemetry.VolumeMode
@@ -86,22 +87,23 @@ class ExhaustSafetyAndFailureQaTest {
 
     @Test
     fun configuredPeakKeepsContinuousRiseAndFixedCap() {
-        for (peak in 20..75) {
+        val cap = SoundPeak.CAP_KMH.toFloat()
+        for (peak in SoundPeak.rangeKmh) {
             assertEquals(0f, sfSpeedProgress(0f, peak), 0f)
             assertEquals(0.95f, sfSpeedProgress(peak.toFloat(), peak), 0f)
             assertEquals(0.95f, sfSpeedProgress(peak - 0.001f, peak), 0.0001f)
             assertEquals(0.95f, sfSpeedProgress(peak + 0.001f, peak), 0.0001f)
-            assertEquals(1f, sfSpeedProgress(79.999f, peak), 0.0001f)
-            assertEquals(1f, sfSpeedProgress(80f, peak), 0f)
+            assertEquals(1f, sfSpeedProgress(cap - 0.001f, peak), 0.0001f)
+            assertEquals(1f, sfSpeedProgress(cap, peak), 0f)
             assertEquals(1f, sfSpeedProgress(120f, peak), 0f)
             var previous = 0f
-            for (step in 1..800) {
+            for (step in 1..(SoundPeak.CAP_KMH * 10)) {
                 val progress = sfSpeedProgress(step / 10f, peak)
                 assertTrue(progress in previous..1f)
                 previous = progress
             }
         }
-        for (invalid in listOf(0, 19, 76, 80, Int.MAX_VALUE)) {
+        for (invalid in listOf(0, 19, 101, 110, 120, Int.MAX_VALUE)) {
             assertEquals(0.95f, sfSpeedProgress(60f, invalid), 0f)
         }
     }

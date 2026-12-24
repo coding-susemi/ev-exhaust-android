@@ -2,6 +2,8 @@ package com.avas.core.dsp
 
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.OutputBoost
+import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SoundResponseCurve
 import com.avas.core.telemetry.SynthConfig
 import com.avas.core.telemetry.SynthControlSnapshot
 import kotlin.math.PI
@@ -16,6 +18,7 @@ import kotlin.math.tanh
  */
 internal object AvasControlCurves {
     const val IDLE_SPEED_GAIN_FLOOR = 0.40f
+    const val NORMAL_SPEED_GAIN_FLOOR = 0.42f
     const val OUTDOOR_IDLE_SPEED_GAIN_FLOOR = 0.82f
     const val VOLUME_CURVE_EXP = 1.35f
     const val MAKEUP_DRIVE_BOOST = 2.00f
@@ -38,7 +41,23 @@ internal object AvasControlCurves {
         speedKmh: Float,
         taperMode: HighSpeedTaperMode,
         outdoorMaxLoudness: Boolean = false,
+        peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
+        responseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
+        volumeFollowsPeakSpeed: Boolean = false,
     ): Float {
+        if (volumeFollowsPeakSpeed) {
+            val safeSpeed = sanitizeSpeed(speedKmh)
+            val peak = (if (peakSpeedKmh in SoundPeak.rangeKmh) peakSpeedKmh else SoundPeak.DEFAULT_KMH).toFloat()
+            val floor = if (outdoorMaxLoudness) OUTDOOR_IDLE_SPEED_GAIN_FLOOR else NORMAL_SPEED_GAIN_FLOOR
+            if (safeSpeed <= peak) {
+                val shaped = responseCurve.apply((safeSpeed / peak).toDouble()).toFloat()
+                return floor + (1.00f - floor) * shaped
+            }
+            val over = safeSpeed - peak
+            val span = (SoundPeak.CAP_KMH - peak).coerceAtLeast(1f)
+            val frac = (over / span).coerceIn(0f, 1f)
+            return computeHighSpeedTaperGain(frac, taperMode, outdoorMaxLoudness)
+        }
         if (outdoorMaxLoudness) {
             if (speedKmh <= 2f) {
                 val frac = (speedKmh / 2f).coerceIn(0f, 1f)
@@ -56,22 +75,12 @@ internal object AvasControlCurves {
                 val frac = (speedKmh - 10f) / 15f
                 return 0.96f + 0.04f * frac
             }
-            val over = speedKmh - 25f
-            return when (taperMode) {
-                HighSpeedTaperMode.GENTLE_PLATEAU -> {
-                    val frac = (over / 55f).coerceIn(0f, 1f)
-                    1.00f - 0.02f * frac
-                }
-                HighSpeedTaperMode.STANDARD_TAPER -> {
-                    val frac = (over / 55f).coerceIn(0f, 1f)
-                    1.00f - 0.06f * frac
-                }
-                HighSpeedTaperMode.NONE -> 1.00f
-            }
+            val frac = ((speedKmh - 25f) / 55f).coerceIn(0f, 1f)
+            return computeHighSpeedTaperGain(frac, taperMode, outdoorMaxLoudness = true)
         }
         if (speedKmh <= 2f) {
             val frac = (speedKmh / 2f).coerceIn(0f, 1f)
-            return 0.42f + 0.14f * frac
+            return NORMAL_SPEED_GAIN_FLOOR + 0.14f * frac
         }
         if (speedKmh <= 5f) {
             val frac = (speedKmh - 2f) / 3f
@@ -85,16 +94,24 @@ internal object AvasControlCurves {
             val frac = (speedKmh - 10f) / 15f
             return 0.82f + (1.00f - 0.82f) * frac
         }
-        val over = speedKmh - 25f
-        return when (taperMode) {
-            HighSpeedTaperMode.GENTLE_PLATEAU -> {
-                val frac = (over / 55f).coerceIn(0f, 1f)
-                1.00f - 0.10f * frac
-            }
-            HighSpeedTaperMode.STANDARD_TAPER -> {
-                val frac = (over / 55f).coerceIn(0f, 1.0f)
-                (1.00f - 0.44f * frac).coerceAtLeast(0.40f)
-            }
+        val frac = ((speedKmh - 25f) / 55f).coerceIn(0f, 1f)
+        return computeHighSpeedTaperGain(frac, taperMode, outdoorMaxLoudness = false)
+    }
+
+    private fun computeHighSpeedTaperGain(
+        frac: Float,
+        taperMode: HighSpeedTaperMode,
+        outdoorMaxLoudness: Boolean,
+    ): Float = if (outdoorMaxLoudness) {
+        when (taperMode) {
+            HighSpeedTaperMode.GENTLE_PLATEAU -> 1.00f - 0.02f * frac
+            HighSpeedTaperMode.STANDARD_TAPER -> 1.00f - 0.06f * frac
+            HighSpeedTaperMode.NONE -> 1.00f
+        }
+    } else {
+        when (taperMode) {
+            HighSpeedTaperMode.GENTLE_PLATEAU -> 1.00f - 0.10f * frac
+            HighSpeedTaperMode.STANDARD_TAPER -> (1.00f - 0.44f * frac).coerceAtLeast(0.40f)
             HighSpeedTaperMode.NONE -> 1.00f
         }
     }

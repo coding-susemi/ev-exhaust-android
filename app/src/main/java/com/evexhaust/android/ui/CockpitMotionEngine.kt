@@ -20,6 +20,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SoundResponseCurve
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.abs
@@ -148,6 +149,7 @@ internal fun computeGyroAngularVelocityDegPerSec(
     speedKmh: Float,
     ceremonySpinBoostDegPerSec: Float = 0f,
     peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
+    responseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
 ): Float {
     val boost = if (ceremonySpinBoostDegPerSec.isFinite() && ceremonySpinBoostDegPerSec > 0f) {
         ceremonySpinBoostDegPerSec
@@ -158,7 +160,7 @@ internal fun computeGyroAngularVelocityDegPerSec(
     val rpm = if (currentRpm.isFinite() && currentRpm > 0f) currentRpm else 0f
     val speed = if (speedKmh.isFinite() && speedKmh > 0f) speedKmh else 0f
     val rpmFactor = (rpm / 5500f).coerceIn(0f, 1.35f)
-    val speedFactor = cockpitPeakFeelProgress(speed, peakSpeedKmh)
+    val speedFactor = cockpitPeakFeelProgress(speed, peakSpeedKmh, responseCurve)
     val baseIdle = 12f
     return (baseIdle + rpmFactor * 155f + speedFactor * 48f + boost).coerceAtMost(420f)
 }
@@ -169,6 +171,7 @@ internal fun computeScannerAngularVelocityDegPerSec(
     speedKmh: Float,
     ceremonySpinBoostDegPerSec: Float = 0f,
     peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
+    responseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
 ): Float {
     if (!isEngineOn && ceremonySpinBoostDegPerSec <= 0.01f) return 0f
     return computeGyroAngularVelocityDegPerSec(
@@ -177,6 +180,7 @@ internal fun computeScannerAngularVelocityDegPerSec(
         speedKmh = speedKmh,
         ceremonySpinBoostDegPerSec = ceremonySpinBoostDegPerSec,
         peakSpeedKmh = peakSpeedKmh,
+        responseCurve = responseCurve,
     ) * 0.68f
 }
 
@@ -297,7 +301,9 @@ internal class CockpitMotionState(
 
     fun syncStatic(slice: CockpitTelemetrySlice) {
         val isEngineOn = slice.isActiveOrStarting
-        val targetProgress = if (isEngineOn) cockpitPeakFeelProgress(slice.speedKmh, slice.peakSpeedKmh) else 0f
+        val targetProgress = if (isEngineOn) {
+            cockpitPeakFeelProgress(slice.speedKmh, slice.peakSpeedKmh, slice.soundResponseCurve)
+        } else 0f
         val targetGlow = when {
             !isEngineOn -> 0f
             targetProgress >= 0.45f -> 1f
@@ -306,6 +312,7 @@ internal class CockpitMotionState(
         }
         val targetThr = computeThrottleMeterLevel(
             peakSpeedKmh = slice.peakSpeedKmh,
+            responseCurve = slice.soundResponseCurve,
             speedKmh = slice.speedKmh,
             throttleLoad = slice.throttleLoad,
             currentRpm = slice.currentRpm,
@@ -313,6 +320,7 @@ internal class CockpitMotionState(
         )
         val targetOut = computeAudioOutputMeterLevel(
             peakSpeedKmh = slice.peakSpeedKmh,
+            responseCurve = slice.soundResponseCurve,
             activeVolume = slice.activeVolume,
             isRunning = slice.isRunning,
             isUserMuted = slice.isUserMuted,
@@ -348,7 +356,9 @@ internal class CockpitMotionState(
     ) {
         ceremonyFraction = ceremonyProgress.coerceIn(0f, 1f)
         val isEngineOn = slice.isActiveOrStarting
-        val rawTargetProgress = if (isEngineOn) cockpitPeakFeelProgress(slice.speedKmh, slice.peakSpeedKmh) else 0f
+        val rawTargetProgress = if (isEngineOn) {
+            cockpitPeakFeelProgress(slice.speedKmh, slice.peakSpeedKmh, slice.soundResponseCurve)
+        } else 0f
         val targetGlow = when {
             !isEngineOn -> 0f
             rawTargetProgress >= 0.45f -> 1f
@@ -357,6 +367,7 @@ internal class CockpitMotionState(
         }
         val targetThr = computeThrottleMeterLevel(
             peakSpeedKmh = slice.peakSpeedKmh,
+            responseCurve = slice.soundResponseCurve,
             speedKmh = slice.speedKmh,
             throttleLoad = slice.throttleLoad,
             currentRpm = slice.currentRpm,
@@ -364,6 +375,7 @@ internal class CockpitMotionState(
         )
         val targetOut = computeAudioOutputMeterLevel(
             peakSpeedKmh = slice.peakSpeedKmh,
+            responseCurve = slice.soundResponseCurve,
             activeVolume = slice.activeVolume,
             isRunning = slice.isRunning,
             isUserMuted = slice.isUserMuted,
@@ -387,6 +399,7 @@ internal class CockpitMotionState(
 
         val gyroVel = computeGyroAngularVelocityDegPerSec(
             peakSpeedKmh = slice.peakSpeedKmh,
+            responseCurve = slice.soundResponseCurve,
             isEngineOn = isEngineOn,
             currentRpm = slice.currentRpm,
             speedKmh = slice.speedKmh,
@@ -394,6 +407,7 @@ internal class CockpitMotionState(
         )
         val scannerVel = computeScannerAngularVelocityDegPerSec(
             peakSpeedKmh = slice.peakSpeedKmh,
+            responseCurve = slice.soundResponseCurve,
             isEngineOn = isEngineOn,
             currentRpm = slice.currentRpm,
             speedKmh = slice.speedKmh,

@@ -1,6 +1,7 @@
 package com.avas.core.dsp
 
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SoundResponseCurve
 import kotlin.math.pow
 
 /**
@@ -25,14 +26,18 @@ internal fun wrapPhase(phase: Double): Double {
     return wrapped
 }
 
-/** Pitch/timbre and HUD share a 95% knee, then ease into the fixed 80 km/h cap. */
-fun sfSpeedProgress(speedKmh: Float, peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH): Float {
+/** Pitch/timbre and HUD share a 95% knee, then ease into the fixed cap. */
+fun sfSpeedProgress(
+    speedKmh: Float,
+    peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
+    curve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
+): Float {
     if (!speedKmh.isFinite() || speedKmh <= 0f) return 0f
     if (speedKmh >= SoundPeak.CAP_KMH) return 1f
     val peak = if (peakSpeedKmh in SoundPeak.rangeKmh) peakSpeedKmh else SoundPeak.DEFAULT_KMH
     return if (speedKmh <= peak) {
         val u = (speedKmh / peak).toDouble()
-        (0.95 * (1.0 - (1.0 - u).pow(1.45))).toFloat()
+        (0.95 * curve.apply(u)).toFloat()
     } else {
         val u = ((speedKmh - peak) / (SoundPeak.CAP_KMH - peak)).toDouble()
         (0.95 + 0.05 * (1.0 - (1.0 - u).pow(1.5))).toFloat()

@@ -58,6 +58,8 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             speakerProfileEnabled = config.speakerProfileEnabled,
             speakerProfile = config.speakerProfile,
             outdoorMaxLoudnessEnabled = config.outdoorMaxLoudnessEnabled,
+            soundResponseCurve = config.soundResponseCurve,
+            volumeFollowsPeakSpeed = config.volumeFollowsPeakSpeed,
         ),
     )
 
@@ -145,7 +147,14 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
                 AvasControlCurves.IDLE_SPEED_GAIN_FLOOR
             }
         } else {
-            AvasControlCurves.computeSpeedGain(snapshot.speedKmh, snapshot.highSpeedTaperMode, outdoorActive)
+            AvasControlCurves.computeSpeedGain(
+                speedKmh = snapshot.speedKmh,
+                taperMode = snapshot.highSpeedTaperMode,
+                outdoorMaxLoudness = outdoorActive,
+                peakSpeedKmh = snapshot.peakSpeedKmh,
+                responseCurve = snapshot.soundResponseCurve,
+                volumeFollowsPeakSpeed = snapshot.volumeFollowsPeakSpeed,
+            )
         }
         val targetMasterVol = snapshot.volumeMode.gainLinear *
             snapshot.userVolume.pow(AvasControlCurves.VOLUME_CURVE_EXP)
@@ -155,7 +164,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             0f
         } else {
             virtualShiftEngine.bypass(snapshot.manualShiftSeq)
-            sfSpeedProgress(snapshot.speedKmh, snapshot.peakSpeedKmh)
+            sfSpeedProgress(snapshot.speedKmh, snapshot.peakSpeedKmh, snapshot.soundResponseCurve)
         }
         val compact = snapshot.speakerProfileEnabled && snapshot.speakerProfile == SpeakerProfile.COMPACT_EXTERNAL
         for (i in 0 until count) {
@@ -252,6 +261,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
                 snapshot.manualShiftSeq,
                 snapshot.manualShiftDelta,
                 snapshot.shiftFeelMode,
+                snapshot.soundResponseCurve,
             )
         } else {
             progress

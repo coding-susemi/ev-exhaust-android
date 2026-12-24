@@ -3,6 +3,7 @@ package com.avas.core.dsp
 import com.avas.core.telemetry.ExhaustPreset
 import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.ShiftFeelMode
+import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.SynthConfig
 import com.avas.core.telemetry.SynthControlSnapshot
@@ -184,15 +185,16 @@ class SyntheticWavVerificationTest {
         val p60 = sfSpeedProgress(60f)
         val p65 = sfSpeedProgress(65f)
         val p80 = sfSpeedProgress(80f)
+        val pCap = sfSpeedProgress(SoundPeak.CAP_KMH.toFloat())
         assertTrue("55 km/h progress=$p55 < 0.90", p55 >= 0.90f)
         assertTrue("60 km/h progress=$p60 < 0.93", p60 >= 0.93f)
         assertTrue("65 km/h progress=$p65 < 0.95", p65 >= 0.95f)
-        assertTrue("progress must rise 50->55->60->65->80", p50 < p55 && p55 < p60 && p60 < p65 && p65 < p80)
-        assertTrue("60 km/h progress=$p60 must be >= 0.95 of 80 km/h", p60 >= 0.95f * p80)
+        assertTrue("progress must rise 50->55->60->65->80->cap", p50 < p55 && p55 < p60 && p60 < p65 && p65 < p80 && p80 < pCap)
+        assertTrue("60 km/h progress=$p60 must be >= 0.95 of cap", p60 >= 0.95f * pCap)
         assertTrue("65..60 slope must stay soft plateau", p65 - p60 <= 0.025f)
-        assertEquals(1f, p80, 1e-6f)
-        assertEquals(1f, sfSpeedProgress(100f), 1e-6f)
-        println("VERIFY_SPEED_CURVE: p50=%.4f p55=%.4f p60=%.4f p65=%.4f p80=%.4f".format(p50, p55, p60, p65, p80))
+        assertEquals(1f, pCap, 1e-6f)
+        assertEquals(1f, sfSpeedProgress(120f), 1e-6f)
+        println("VERIFY_SPEED_CURVE: p50=%.4f p55=%.4f p60=%.4f p65=%.4f p80=%.4f pCap=%.4f".format(p50, p55, p60, p65, p80, pCap))
     }
 
     @Test

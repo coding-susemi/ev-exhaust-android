@@ -12,6 +12,7 @@ import com.avas.core.telemetry.HighSpeedTaperMode
 import com.avas.core.telemetry.MonotonicClock
 import com.avas.core.telemetry.MotionState
 import com.avas.core.telemetry.MotionTelemetry
+import com.avas.core.telemetry.SoundResponseCurve
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
 import com.evexhaust.android.audio.AudioRoutingState
@@ -215,7 +216,9 @@ class EvExhaustViewModelTest {
         viewModel.onVolumeChange(0.55f)
         viewModel.onHighSpeedTaperChange(HighSpeedTaperMode.STANDARD_TAPER)
         viewModel.onPeakSpeedChange(42)
-        viewModel.onPeakSpeedChange(80)
+        viewModel.onPeakSpeedChange(101)
+        viewModel.onSoundResponseCurveChange(SoundResponseCurve.GRADUAL)
+        viewModel.onVolumeFollowsPeakSpeedChange(true)
         viewModel.onToggleSamsungGuide()
         viewModel.onOpenSoundSettings()
 
@@ -223,6 +226,9 @@ class EvExhaustViewModelTest {
         assertEquals(22f, state.telemetry.simulatorTargetKmh, 0.01f)
         assertEquals(42, state.telemetry.audioSettings.peakSpeedKmh)
         assertEquals(42, viewModel.telemetrySlice.value.peakSpeedKmh)
+        assertEquals(SoundResponseCurve.GRADUAL, state.telemetry.audioSettings.soundResponseCurve)
+        assertEquals(SoundResponseCurve.GRADUAL, viewModel.telemetrySlice.value.soundResponseCurve)
+        assertTrue(state.telemetry.audioSettings.volumeFollowsPeakSpeed)
         assertEquals(42, viewModel.slowShellState.value.toModeAndSimulatorSlice().peakSpeedKmh)
         assertTrue(state.telemetry.simulatorTunnelStale)
         assertTrue(state.allowPhoneSpeakerPreview)
@@ -233,12 +239,18 @@ class EvExhaustViewModelTest {
         assertFalse(state.samsungGuideExpanded)
         assertEquals(1, openedSoundSettings)
 
+        viewModel.onPeakSpeedChange(100)
+        assertEquals(100, viewModel.uiState.value.telemetry.audioSettings.peakSpeedKmh)
+        assertEquals(100, viewModel.telemetrySlice.value.peakSpeedKmh)
+
         val stored = preferencesRepository.preferences.first()
         assertEquals(ExhaustPreset.SF_CYBER_PULSE, stored.preset)
         assertEquals(VolumeMode.NIGHT, stored.volumeMode)
         assertEquals(0.55f, stored.userVolume, 0.01f)
         assertEquals(HighSpeedTaperMode.STANDARD_TAPER, stored.highSpeedTaper)
-        assertEquals(42, stored.peakSpeedKmh)
+        assertEquals(100, stored.peakSpeedKmh)
+        assertEquals(SoundResponseCurve.GRADUAL, stored.soundResponseCurve)
+        assertTrue(stored.volumeFollowsPeakSpeed)
         assertTrue(stored.samsungGuideDismissed)
     }
 

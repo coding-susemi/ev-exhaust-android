@@ -17,6 +17,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -40,6 +44,7 @@ import com.avas.core.telemetry.MotionState
 import com.avas.core.telemetry.MotionTelemetry
 import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SoundResponseCurve
 import com.avas.core.telemetry.SpeakerProfile
 import com.evexhaust.android.audio.AudioOutputDevice
 import com.evexhaust.android.audio.AudioRoutingState
@@ -578,5 +583,196 @@ class Settings1RowHubTest {
         val closeSub = compose.onNodeWithTag(CLOSE_SETTINGS).assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("Subpage back action must be >= 48dp: $backSub", backSub.width >= 48.dp && backSub.height >= 48.dp)
         assertTrue("Subpage close action must be >= 48dp: $closeSub", closeSub.width >= 48.dp && closeSub.height >= 48.dp)
+    }
+
+    private fun mountPeakCurveState(fontScale: Float): () -> RiderDashboardUiState {
+        var state by mutableStateOf(fixtureState())
+        RuntimeEnvironment.setFontScale(fontScale)
+        mountDynamic(
+            stateProvider = { state },
+            fontScaleProvider = { fontScale },
+            actions = DashboardActions(
+                onPeakSpeedChange = { speed ->
+                    state = state.copy(preferences = state.preferences.copy(peakSpeedKmh = speed))
+                },
+                onSoundResponseCurveChange = { curve ->
+                    state = state.copy(preferences = state.preferences.copy(soundResponseCurve = curve))
+                },
+                onVolumeFollowsPeakSpeedChange = { enabled ->
+                    state = state.copy(preferences = state.preferences.copy(volumeFollowsPeakSpeed = enabled))
+                },
+            ),
+        )
+        return { state }
+    }
+
+    private fun saveHubCapture(captureDir: File, name: String, expectedWidth: Int? = 720, expectedHeight: Int? = 1600) {
+        compose.waitForIdle()
+        val bmp = compose.onNodeWithTag("hub_root").captureToImage().asAndroidBitmap()
+        if (expectedWidth != null) assertEquals(expectedWidth, bmp.width)
+        if (expectedHeight != null) assertEquals(expectedHeight, bmp.height)
+        captureDir.mkdirs()
+        FileOutputStream(File(captureDir, name)).use { s ->
+            assertTrue(bmp.compress(Bitmap.CompressFormat.PNG, 100, s))
+        }
+    }
+
+    @Test
+    fun capturePeakCurveSettings10x() {
+        val captureDir = System.getenv("EV_PEAK_CURVE_CAPTURE_DIR")?.takeIf { it.isNotBlank() }?.let(::File) ?: return
+        val captureAfterStates = System.getenv("EV_PEAK_CURVE_CAPTURE_AFTER") == "1"
+        with(DashboardTestTags) {
+            mountPeakCurveState(fontScale = 1.0f)
+            compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).assertIsDisplayed()
+            saveHubCapture(captureDir, "01-settings-hub-1.0x.png")
+            compose.onNodeWithTag(SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed()
+            saveHubCapture(captureDir, "02-settings-hub-credit-1.0x.png")
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).performScrollTo().performClick()
+            compose.onNodeWithTag("r05_peak").performScrollTo().performClick()
+            compose.onNodeWithTag(PEAK_FIELD).performScrollTo().assertIsDisplayed()
+            saveHubCapture(captureDir, "03-output-peak-expanded-1.0x.png")
+            if (captureAfterStates) {
+                compose.onNodeWithTag(peakQuickPresetTag(100)).performScrollTo().performClick()
+                compose.onNodeWithTag(soundResponseCurveTag(SoundResponseCurve.GRADUAL)).performScrollTo().performClick()
+                compose.onNodeWithTag(VOLUME_FOLLOWS_PEAK_SWITCH).performScrollTo().performClick()
+                saveHubCapture(captureDir, "08-output-peak-100-gradual-on-1.0x.png")
+            }
+        }
+    }
+
+    @Test
+    fun capturePeakCurveSettings13x() {
+        val captureDir = System.getenv("EV_PEAK_CURVE_CAPTURE_DIR")?.takeIf { it.isNotBlank() }?.let(::File) ?: return
+        val captureAfterStates = System.getenv("EV_PEAK_CURVE_CAPTURE_AFTER") == "1"
+        with(DashboardTestTags) {
+            mountPeakCurveState(fontScale = 1.3f)
+            compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).assertIsDisplayed()
+            saveHubCapture(captureDir, "04-settings-hub-1.3x.png")
+            compose.onNodeWithTag(SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed()
+            saveHubCapture(captureDir, "05-settings-hub-credit-1.3x.png")
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).performScrollTo().performClick()
+            compose.onNodeWithTag("r05_peak").performScrollTo().performClick()
+            compose.onNodeWithTag(PEAK_FIELD).performScrollTo().assertIsDisplayed()
+            saveHubCapture(captureDir, "06-output-peak-expanded-1.3x.png")
+            if (captureAfterStates) {
+                compose.onNodeWithTag(peakQuickPresetTag(100)).performScrollTo().performClick()
+                compose.onNodeWithTag(soundResponseCurveTag(SoundResponseCurve.GRADUAL)).performScrollTo().performClick()
+                compose.onNodeWithTag(VOLUME_FOLLOWS_PEAK_SWITCH).performScrollTo().performClick()
+                compose.onNodeWithTag(VOLUME_FOLLOWS_PEAK_SWITCH).performScrollTo()
+                saveHubCapture(captureDir, "09-output-peak-100-gradual-on-1.3x.png")
+                compose.onNodeWithTag(SETTINGS_BACK_BUTTON).performClick()
+                compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).assertTextContains("80% · 2.0× · 100·완만", substring = true)
+                saveHubCapture(captureDir, "10-settings-hub-100-gradual-1.3x.png")
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ko-rKR-w390dp-h844dp-xhdpi")
+    fun capturePeakCurveOutput390dp13x() {
+        val captureDir = System.getenv("EV_PEAK_CURVE_CAPTURE_DIR")?.takeIf { it.isNotBlank() }?.let(::File) ?: return
+        val captureAfterStates = System.getenv("EV_PEAK_CURVE_CAPTURE_AFTER") == "1"
+        with(DashboardTestTags) {
+            mountPeakCurveState(fontScale = 1.3f)
+            compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
+            compose.onNodeWithTag(SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).performScrollTo().performClick()
+            compose.onNodeWithTag("r05_peak").performScrollTo().performClick()
+            compose.onNodeWithTag(PEAK_FIELD).performScrollTo().assertIsDisplayed()
+            saveHubCapture(captureDir, "07-output-peak-expanded-390dp-1.3x.png", expectedWidth = null, expectedHeight = null)
+            if (captureAfterStates) {
+                compose.onNodeWithTag(peakQuickPresetTag(100)).performScrollTo().performClick()
+                compose.onNodeWithTag(soundResponseCurveTag(SoundResponseCurve.GRADUAL)).performScrollTo().performClick()
+                compose.onNodeWithTag(VOLUME_FOLLOWS_PEAK_SWITCH).performScrollTo().performClick()
+                saveHubCapture(captureDir, "11-output-peak-100-gradual-on-390dp-1.3x.png", expectedWidth = null, expectedHeight = null)
+            }
+        }
+    }
+
+    @Test
+    fun peakQuickPresetsResponseCurveAndVolumeFollowsWorkAndRespect13xGeometry() {
+        with(DashboardTestTags) {
+            var state by mutableStateOf(fixtureState())
+            RuntimeEnvironment.setFontScale(1.3f)
+            mountDynamic(
+                stateProvider = { state },
+                fontScaleProvider = { 1.3f },
+                actions = DashboardActions(
+                    onPeakSpeedChange = { speed ->
+                        state = state.copy(preferences = state.preferences.copy(peakSpeedKmh = speed))
+                    },
+                    onSoundResponseCurveChange = { curve ->
+                        state = state.copy(preferences = state.preferences.copy(soundResponseCurve = curve))
+                    },
+                    onVolumeFollowsPeakSpeedChange = { enabled ->
+                        state = state.copy(preferences = state.preferences.copy(volumeFollowsPeakSpeed = enabled))
+                    },
+                ),
+            )
+            compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
+            compose.onNodeWithTag(SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).performScrollTo().performClick()
+            compose.onNodeWithTag("r05_peak").performScrollTo().performClick()
+
+            val presetBounds = SoundPeak.QUICK_PRESETS.map { kmh ->
+                compose.onNodeWithTag(peakQuickPresetTag(kmh)).performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+            }
+            presetBounds.forEach { b ->
+                assertTrue("preset height >= 48dp: $b", b.height >= 48.dp)
+                assertTrue("preset right <= 360dp: $b", b.right <= 360.dp)
+            }
+            presetBounds.zipWithNext().forEach { (a, b) ->
+                assertTrue("preset gap >= 7.5dp: ${b.left - a.right}", b.left - a.right >= 7.5.dp)
+            }
+
+            compose.onNodeWithTag(peakQuickPresetTag(100)).performClick()
+            assertEquals(100, state.preferences.peakSpeedKmh)
+            compose.onNodeWithTag("r05_peak").assertTextContains("100 km/h", substring = true)
+
+            val curveBounds = SoundResponseCurve.entries.map { curve ->
+                compose.onNodeWithTag(soundResponseCurveTag(curve)).performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+            }
+            curveBounds.forEach { b ->
+                assertTrue("curve height >= 48dp: $b", b.height >= 48.dp)
+                assertTrue("curve right <= 360dp: $b", b.right <= 360.dp)
+            }
+            curveBounds.zipWithNext().forEach { (a, b) ->
+                assertTrue("curve gap >= 7.5dp: ${b.left - a.right}", b.left - a.right >= 7.5.dp)
+            }
+
+            compose.onNodeWithTag(soundResponseCurveTag(SoundResponseCurve.RESPONSIVE)).assertIsSelected()
+            compose.onNodeWithTag(soundResponseCurveTag(SoundResponseCurve.BALANCED)).performClick()
+            assertEquals(SoundResponseCurve.BALANCED, state.preferences.soundResponseCurve)
+            compose.onNodeWithTag(soundResponseCurveTag(SoundResponseCurve.BALANCED)).assertIsSelected()
+            compose.onNodeWithTag(soundResponseCurveTag(SoundResponseCurve.RESPONSIVE)).assertIsNotSelected()
+            compose.onNodeWithTag(SOUND_RESPONSE_CURVE_CAPTION).assertIsDisplayed()
+
+            compose.onNodeWithTag(soundResponseCurveTag(SoundResponseCurve.GRADUAL)).performClick()
+            assertEquals(SoundResponseCurve.GRADUAL, state.preferences.soundResponseCurve)
+            compose.onNodeWithTag(soundResponseCurveTag(SoundResponseCurve.GRADUAL)).assertIsSelected()
+            compose.onNodeWithTag(soundResponseCurveTag(SoundResponseCurve.BALANCED)).assertIsNotSelected()
+            compose.onNodeWithTag(SOUND_RESPONSE_CURVE_CAPTION).assertIsDisplayed()
+
+            val switchNode = compose.onNodeWithTag(VOLUME_FOLLOWS_PEAK_SWITCH).performScrollTo().assertIsDisplayed()
+            val switchBounds = switchNode.getUnclippedBoundsInRoot()
+            assertTrue("volume switch height >= 48dp: $switchBounds", switchBounds.height >= 48.dp)
+            assertTrue("volume switch right <= 360dp: $switchBounds", switchBounds.right <= 360.dp)
+            switchNode.assertIsOff().assertTextContains("25 km/h", substring = true)
+
+            switchNode.performClick()
+            assertTrue(state.preferences.volumeFollowsPeakSpeed)
+            switchNode.assertIsOn().assertTextContains("100 km/h", substring = true)
+
+            compose.onNodeWithTag(SETTINGS_BACK_BUTTON).performClick()
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).assertTextContains("80% · 2.0× · 100·완만", substring = true)
+            compose.onNodeWithTag(SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed()
+
+            compose.runOnUiThread {
+                state = state.copy(preferences = state.preferences.copy(soundResponseCurve = SoundResponseCurve.RESPONSIVE))
+            }
+            compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).assertTextContains("80% · 2.0× · 100·연동", substring = true)
+        }
     }
 }

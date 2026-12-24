@@ -1,6 +1,7 @@
 package com.avas.core.fusion
 
 import com.avas.core.telemetry.MotionState
+import com.avas.core.telemetry.SoundPeak
 import com.avas.core.telemetry.SpeedSample
 import com.avas.core.telemetry.SpeedSourceKind
 import org.junit.Assert.assertEquals
@@ -19,7 +20,9 @@ class SimulatorSpeedSourceTest {
 
         assertEquals(SpeedSourceKind.SIMULATOR, source.kind)
         source.setTargetSpeedKmh(95f)
-        assertEquals(80f, source.targetSpeedKmh, 1e-4f)
+        assertEquals(95f, source.targetSpeedKmh, 1e-4f)
+        source.setTargetSpeedKmh(150f)
+        assertEquals(SoundPeak.CAP_KMH.toFloat(), source.targetSpeedKmh, 1e-4f)
 
         source.setTargetSpeedKmh(-10f)
         assertEquals(0f, source.targetSpeedKmh, 1e-4f)

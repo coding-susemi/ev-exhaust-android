@@ -10,6 +10,7 @@ import com.avas.core.telemetry.MotionState
 import com.avas.core.telemetry.OutputBoost
 import com.avas.core.telemetry.ShiftFeelMode
 import com.avas.core.telemetry.SoundPeak
+import com.avas.core.telemetry.SoundResponseCurve
 import com.avas.core.telemetry.SpeakerProfile
 import com.avas.core.telemetry.VolumeMode
 import com.avas.core.telemetry.WheelCircumferencePreset
@@ -151,6 +152,7 @@ data class CockpitTelemetrySlice(
     val activeVolumeMode: VolumeMode = VolumeMode.DAY,
     val isMasterOutputEnabled: Boolean = false,
     val peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
+    val soundResponseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
     val selectedMode: RideMode = RideMode.GPS_RIDE,
     val bleCscConnected: Boolean = false,
     val tripDistanceKm: Float = 0f,
@@ -229,6 +231,7 @@ data class AudioRoutingSlice(
 fun RiderDashboardUiState.toCockpitTelemetrySlice(): CockpitTelemetrySlice = CockpitTelemetrySlice(
     speedKmh = telemetry.motionTelemetry.speedKmh,
     peakSpeedKmh = preferences.peakSpeedKmh,
+    soundResponseCurve = preferences.soundResponseCurve,
     throttleLoad = telemetry.motionTelemetry.throttleLoad,
     decelOverrun = telemetry.motionTelemetry.decelOverrun,
     currentRpm = telemetry.currentRpm,
@@ -341,6 +344,8 @@ data class DashboardActions(
     val onVolumeChange: (Float) -> Unit = {},
     val onHighSpeedTaperChange: (HighSpeedTaperMode) -> Unit = {},
     val onPeakSpeedChange: (Int) -> Unit = {},
+    val onSoundResponseCurveChange: (SoundResponseCurve) -> Unit = {},
+    val onVolumeFollowsPeakSpeedChange: (Boolean) -> Unit = {},
     val onToggleMute: () -> Unit = {},
     val onRequestResume: () -> Unit = {},
     val onSelectOutputDevice: (Int?) -> Unit = {},
@@ -402,6 +407,9 @@ object DashboardTestTags {
     const val PEAK_FIELD = "peak_speed_kmh"
     const val PEAK_APPLY = "peak_apply"
     const val PEAK_RESET = "peak_reset"
+    const val SOUND_RESPONSE_CURVE_SELECTOR = "sound_response_curve_selector"
+    const val SOUND_RESPONSE_CURVE_CAPTION = "sound_response_curve_caption"
+    const val VOLUME_FOLLOWS_PEAK_SWITCH = "volume_follows_peak_switch"
 
     const val MODE_GPS_BUTTON = "mode_gps_button"
     const val MODE_SIMULATOR_BUTTON = "mode_simulator_button"
@@ -494,6 +502,8 @@ object DashboardTestTags {
     fun outputBoostPresetTag(multiplierInt: Int): String = "output_boost_${multiplierInt}x"
     fun speakerProfileTag(profile: SpeakerProfile) = "speaker_profile_${profile.name}"
     fun shiftFeelTag(mode: ShiftFeelMode) = "shift_feel_${mode.name}"
+    fun peakQuickPresetTag(speedKmh: Int) = "peak_preset_$speedKmh"
+    fun soundResponseCurveTag(curve: SoundResponseCurve) = "sound_response_curve_${curve.name}"
     fun bleCandidateTag(address: String) = "ble_candidate_$address"
     fun wheelPresetTag(preset: WheelCircumferencePreset) = "wheel_preset_${preset.name}"
     fun handlebarRemoteTag(mode: HandlebarRemoteMode) = "handlebar_remote_${mode.name}"
