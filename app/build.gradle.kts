@@ -73,8 +73,8 @@ android {
         applicationId = evAppIdOverride ?: "com.evexhaust.android"
         minSdk = 29
         targetSdk = 36
-        versionCode = evVersionCodeOverride ?: 1
-        versionName = evVersionNameOverride ?: "0.1.0"
+        versionCode = evVersionCodeOverride ?: 2
+        versionName = evVersionNameOverride ?: "0.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
