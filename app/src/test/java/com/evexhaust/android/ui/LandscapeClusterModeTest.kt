@@ -109,10 +109,10 @@ class LandscapeClusterModeTest {
                 userVolume = volume,
                 accentPreset = accent,
                 peakSpeedKmh = SoundPeak.DEFAULT_KMH,
-                odometerKm = 1266.2f,
             ),
             bleConnectionState = BleCscConnectionState.Connected("AA:BB:CC:DD:EE:FF"),
             isClusterMode = isClusterMode,
+            odometerKm = 1284.6f,
         )
     }
 

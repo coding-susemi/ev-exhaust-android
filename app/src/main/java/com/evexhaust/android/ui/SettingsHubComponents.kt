@@ -41,8 +41,8 @@ import com.evexhaust.android.session.RideMode
 import java.util.Locale
 import kotlin.math.roundToInt
 
-internal val SettingsGroupShape = CockpitShapes.cutCard
-internal val SettingsRowShape = CockpitShapes.control
+private val SettingsGroupShape = CockpitShapes.cutCard
+private val SettingsRowShape = CockpitShapes.control
 private val SoundTileTint = Color(0xFF38BDF8)
 private val OutputTileTint = Color(0xFFF5A623)
 private val BleTileTint = Color(0xFF00F392)

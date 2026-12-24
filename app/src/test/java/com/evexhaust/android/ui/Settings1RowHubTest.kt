@@ -10,16 +10,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -534,29 +529,28 @@ class Settings1RowHubTest {
     }
 
     @Test
-    fun settingsHubAndHeaderUseCyberpunkAngularChamferShapes() = with(DashboardTestTags) {
-        val density = Density(2f, 1f)
-        val probeSize = Size(200f, 96f)
-        assertEquals(CockpitShapes.cutCard, SettingsGroupShape)
-        assertEquals(CockpitShapes.control, SettingsRowShape)
-        assertEquals(CockpitShapes.control, SettingsTopBarActionShape)
-        assertEquals(OmoEmblemShape, SettingsIconTileShape)
-        val angularShapes: List<Shape> = listOf(
-            SettingsGroupShape,
-            SettingsRowShape,
-            SettingsTopBarActionShape,
-            SettingsIconTileShape,
-        )
-        angularShapes.forEach { shape ->
-            assertTrue("Expected CutCornerShape for $shape", shape is CutCornerShape)
-            val outline = shape.createOutline(probeSize, LayoutDirection.Ltr, density)
-            assertTrue("Expected angular Outline.Generic for $shape, got $outline", outline is Outline.Generic)
-        }
-
+    fun settingsHubAndHeaderRenderCyberpunkAngularChamferGeometry() = with(DashboardTestTags) {
         mount(fontScale = 1.3f)
         compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
         val closeHub = compose.onNodeWithTag(CLOSE_SETTINGS).assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("Hub close action must be >= 48dp: $closeHub", closeHub.width >= 48.dp && closeHub.height >= 48.dp)
+
+        val closeBmp = compose.onNodeWithTag(CLOSE_SETTINGS).captureToImage().asAndroidBitmap()
+        val bgPixel = closeBmp.getPixel(closeBmp.width - 2, 1)
+        val topLeftInterior = closeBmp.getPixel(8, 8)
+        val topRightChamferCut = closeBmp.getPixel(closeBmp.width - 2, 2)
+        val bottomLeftChamferCut = closeBmp.getPixel(2, closeBmp.height - 2)
+        assertEquals("Top-right corner of angular header button must be cut to background", bgPixel, topRightChamferCut)
+        assertEquals("Bottom-left corner of angular header button must be cut to background", bgPixel, bottomLeftChamferCut)
+        assertTrue("Top-left interior must be filled button surface, not background", topLeftInterior != bgPixel)
+
+        val groupsBmp = compose.onNodeWithTag(SETTINGS_HUB_GROUPS).captureToImage().asAndroidBitmap()
+        val groupBg = groupsBmp.getPixel(groupsBmp.width - 1, 0)
+        val groupTopRightCut = groupsBmp.getPixel(groupsBmp.width - 3, 2)
+        val groupTopLeftFilled = groupsBmp.getPixel(10, 10)
+        assertEquals("Top-right 10dp corner of hub group card must be chamfered to background", groupBg, groupTopRightCut)
+        assertTrue("Top-left interior of hub group card must be filled surface", groupTopLeftFilled != groupBg)
+
         compose.onNodeWithTag(SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
         val backSub = compose.onNodeWithTag(SETTINGS_BACK_BUTTON).assertIsDisplayed().getUnclippedBoundsInRoot()
         val closeSub = compose.onNodeWithTag(CLOSE_SETTINGS).assertIsDisplayed().getUnclippedBoundsInRoot()

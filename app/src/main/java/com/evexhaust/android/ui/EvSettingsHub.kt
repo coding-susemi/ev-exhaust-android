@@ -85,7 +85,7 @@ internal fun DashboardSettings(
     }
 }
 
-internal val SettingsTopBarActionShape = CockpitShapes.control
+private val SettingsTopBarActionShape = CockpitShapes.control
 
 @Composable
 private fun SettingsTopBarActionButton(

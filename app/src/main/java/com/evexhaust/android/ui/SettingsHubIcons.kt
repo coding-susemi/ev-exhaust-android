@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-internal val SettingsIconTileShape = CutCornerShape(
+private val SettingsIconTileShape = CutCornerShape(
     topEnd = 6.dp,
     bottomStart = 6.dp,
     topStart = 1.dp,

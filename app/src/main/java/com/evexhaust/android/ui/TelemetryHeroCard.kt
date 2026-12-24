@@ -985,6 +985,7 @@ internal fun TelemetryStatus(
                 testTag = DashboardTestTags.CLUSTER_MODE_BUTTON,
                 compactIconOnly = true,
             )
+            Spacer(Modifier.width(2.dp))
             SettingsGear(onSettings)
         }
     }

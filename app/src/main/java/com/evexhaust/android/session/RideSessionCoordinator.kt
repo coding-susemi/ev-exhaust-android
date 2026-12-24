@@ -73,7 +73,7 @@ class RideSessionCoordinator(
     private var takeoffTriggerSeq: Long = 0L
     private var manualShiftSeq: Long = 0L
     private var manualShiftDelta: Int = 0
-    private var sessionTripDistanceKm: Float = 0f
+    private var sessionTripDistanceKm: Double = 0.0
     private var sessionMaxSpeedKmh: Float = 0f
     private var sessionElapsedNanos: Long = 0L
     private var lastStepNanos: Long? = null
@@ -158,7 +158,7 @@ class RideSessionCoordinator(
                 sessionMaxSpeedKmh = speedKmh
             }
             if (speedKmh > TRIP_MIN_SPEED_KMH) {
-                sessionTripDistanceKm += (speedKmh * (dtNanos / NANOS_PER_SECOND) / SECONDS_PER_HOUR).toFloat()
+                sessionTripDistanceKm += speedKmh.toDouble() * (dtNanos / NANOS_PER_SECOND) / SECONDS_PER_HOUR
             }
         }
         if (motion.isTakeoffActive && !wasTakeoffActive) {
@@ -288,7 +288,7 @@ class RideSessionCoordinator(
             source.start { }
             isRunning = true
             wasTakeoffActive = false
-            sessionTripDistanceKm = 0f
+            sessionTripDistanceKm = 0.0
             sessionMaxSpeedKmh = 0f
             sessionElapsedNanos = 0L
             lastStepNanos = dependencies.clock.nowNanos()
@@ -472,7 +472,7 @@ class RideSessionCoordinator(
         ignitionTriggerSeq = ignitionTriggerSeq,
         takeoffTriggerSeq = takeoffTriggerSeq,
         bleCscConnected = isRunning && activeMode == RideMode.GPS_RIDE && isBleConfiguredAndConnectedLocked(),
-        tripDistanceKm = sessionTripDistanceKm,
+        tripDistanceKm = sessionTripDistanceKm.toFloat(),
         maxSpeedKmh = sessionMaxSpeedKmh,
         rideElapsedSeconds = sessionElapsedNanos / NANOS_PER_SECOND_LONG,
     )

@@ -56,6 +56,7 @@ private data class CoreRuntimeSnapshot(
     val serviceLifecycleState: ServiceLifecycleState,
     val allowPhoneSpeakerPreview: Boolean,
     val outputGateOpen: Boolean,
+    val liveOdometerKm: Float = 0f,
 )
 
 private data class SlowTelemetryProjection(
@@ -90,7 +91,6 @@ class EvExhaustViewModel(
 
     private val localFlags = MutableStateFlow(LocalUiFlags())
     private val latestPreferences = MutableStateFlow(ExhaustPreferences())
-    private val persistedSessionTripKm = MutableStateFlow(0f)
 
     @Volatile
     private var serviceStarter: ((RideMode) -> StartGateResult)? = initialServiceStarter
@@ -104,29 +104,11 @@ class EvExhaustViewModel(
         onRefreshOutputDevices()
         viewModelScope.launch {
             container.preferencesRepository.preferences.collect { prefs ->
-                latestPreferences.value = prefs
                 applyPreferencesToContainer(prefs)
+                latestPreferences.value = prefs
                 if (!appliedInitialPreferences) {
                     appliedInitialPreferences = true
                     localFlags.update { it.copy(samsungGuideExpanded = !prefs.samsungGuideDismissed) }
-                }
-            }
-        }
-        viewModelScope.launch {
-            var lastRunning = false
-            container.telemetry.collect { telemetry ->
-                val tripKm = telemetry.tripDistanceKm.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
-                val persisted = persistedSessionTripKm.value
-                if (tripKm + ODOMETER_RESET_EPSILON_KM < persisted) {
-                    persistedSessionTripKm.value = 0f
-                }
-                val currentPersisted = persistedSessionTripKm.value
-                val delta = (tripKm - currentPersisted).coerceAtLeast(0f)
-                val stoppedNow = lastRunning && !telemetry.isRunning
-                lastRunning = telemetry.isRunning
-                if (delta >= ODOMETER_FLUSH_STEP_KM || (stoppedNow && delta >= ODOMETER_MIN_STOP_FLUSH_KM)) {
-                    persistedSessionTripKm.value = currentPersisted + delta
-                    container.preferencesRepository.addOdometerDistanceKm(delta)
                 }
             }
         }
@@ -143,42 +125,39 @@ class EvExhaustViewModel(
             CoreRuntimeSnapshot(telemetry, routing, safety, lifecycle, allowPreview, false)
         },
         container.outputGateOpen,
-    ) { snapshot, gateOpen ->
-        snapshot.copy(outputGateOpen = gateOpen)
+        container.liveOdometerKm,
+    ) { snapshot, gateOpen, liveOdo ->
+        snapshot.copy(outputGateOpen = gateOpen, liveOdometerKm = liveOdo)
     }
 
     val uiState: StateFlow<RiderDashboardUiState> = combine(
-        combine(
-            coreRuntime,
-            latestPreferences,
-            localFlags,
-            container.bleScannedDevices,
-            container.bleConnectionState,
-        ) { runtime, prefs, flags, candidates, connection ->
-            RiderDashboardUiState(
-                selectedMode = flags.selectedMode,
-                telemetry = runtime.telemetry,
-                routingState = runtime.routingState,
-                safetyState = runtime.safetyState,
-                serviceLifecycleState = runtime.serviceLifecycleState,
-                preferences = prefs,
-                gpsPermissionDenied = flags.gpsPermissionDenied,
-                gpsPermissionGranted = flags.gpsPermissionGranted,
-                notificationPermissionDenied = flags.notificationPermissionDenied,
-                blePermissionGranted = flags.blePermissionGranted,
-                blePermissionDenied = flags.blePermissionDenied,
-                bleScanCandidates = candidates,
-                bleConnectionState = connection,
-                allowPhoneSpeakerPreview = runtime.allowPhoneSpeakerPreview,
-                audioOutputGateOpen = runtime.outputGateOpen,
-                samsungGuideExpanded = flags.samsungGuideExpanded,
-                simulatorPanelExpanded = flags.simulatorPanelExpanded,
-                isClusterMode = flags.isClusterMode,
-            )
-        },
-        persistedSessionTripKm,
-    ) { state, persistedTrip ->
-        state.copy(persistedSessionTripKm = persistedTrip)
+        coreRuntime,
+        latestPreferences,
+        localFlags,
+        container.bleScannedDevices,
+        container.bleConnectionState,
+    ) { runtime, prefs, flags, candidates, connection ->
+        RiderDashboardUiState(
+            selectedMode = flags.selectedMode,
+            telemetry = runtime.telemetry,
+            routingState = container.routingState.value,
+            safetyState = runtime.safetyState,
+            serviceLifecycleState = runtime.serviceLifecycleState,
+            preferences = prefs,
+            gpsPermissionDenied = flags.gpsPermissionDenied,
+            gpsPermissionGranted = flags.gpsPermissionGranted,
+            notificationPermissionDenied = flags.notificationPermissionDenied,
+            blePermissionGranted = flags.blePermissionGranted,
+            blePermissionDenied = flags.blePermissionDenied,
+            bleScanCandidates = candidates,
+            bleConnectionState = connection,
+            allowPhoneSpeakerPreview = runtime.allowPhoneSpeakerPreview,
+            audioOutputGateOpen = runtime.outputGateOpen,
+            samsungGuideExpanded = flags.samsungGuideExpanded,
+            simulatorPanelExpanded = flags.simulatorPanelExpanded,
+            isClusterMode = flags.isClusterMode,
+            odometerKm = runtime.liveOdometerKm,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
@@ -192,7 +171,7 @@ class EvExhaustViewModel(
             audioOutputGateOpen = container.outputGateOpen.value,
             simulatorPanelExpanded = localFlags.value.simulatorPanelExpanded,
             isClusterMode = localFlags.value.isClusterMode,
-            persistedSessionTripKm = persistedSessionTripKm.value,
+            odometerKm = container.liveOdometerKm.value,
         ),
     )
 
@@ -234,7 +213,7 @@ class EvExhaustViewModel(
         RiderDashboardUiState(
             selectedMode = flags.selectedMode,
             telemetry = runtime.slowTelemetry.toSlowRideUiTelemetry(),
-            routingState = runtime.routingState,
+            routingState = container.routingState.value,
             safetyState = runtime.safetyState,
             serviceLifecycleState = runtime.serviceLifecycleState,
             preferences = prefs,
@@ -592,9 +571,6 @@ class EvExhaustViewModel(
 
     companion object {
         const val MAX_SIMULATOR_KMH = 80f
-        private const val ODOMETER_FLUSH_STEP_KM = 0.1f
-        private const val ODOMETER_MIN_STOP_FLUSH_KM = 0.001f
-        private const val ODOMETER_RESET_EPSILON_KM = 0.001f
 
         private fun RideUiTelemetry.toSlowTelemetryProjection(): SlowTelemetryProjection =
             SlowTelemetryProjection(

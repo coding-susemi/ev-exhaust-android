@@ -112,6 +112,15 @@ class EvExhaustAppContainer(
     val bleConnectionState: StateFlow<BleCscConnectionState> = bleCscAdapter.connectionState
     val handlebarRemoteMode: StateFlow<HandlebarRemoteMode> = mutableHandlebarRemoteMode.asStateFlow()
 
+    private val odometerLock = Any()
+    private var odometerSessionGen: Long = 0L
+    private var persistedBaseOdometerKm: Double = 0.0
+    private var persistedSessionTripKm: Double = 0.0
+    private var latestObservedTripKm: Double = 0.0
+    private var lastOdometerRunning: Boolean = false
+    private val mutableLiveOdometerKm = MutableStateFlow(0f)
+    val liveOdometerKm: StateFlow<Float> = mutableLiveOdometerKm.asStateFlow()
+
     private val routingListener: (AudioRoutingState) -> Unit = { syncAudioPipeline() }
     private val safetyListener: (SafetyAudioState) -> Unit = { syncAudioPipeline() }
 
@@ -123,6 +132,59 @@ class EvExhaustAppContainer(
         appScope.launch {
             rideSessionCoordinator.telemetry.collect { syncPlayerControlFromCoordinator() }
         }
+        appScope.launch {
+            preferencesRepository.odometerKm.collect { storedKm ->
+                synchronized(odometerLock) {
+                    if (storedKm.isFinite() && storedKm.toDouble() > persistedBaseOdometerKm) {
+                        persistedBaseOdometerKm = storedKm.toDouble()
+                    }
+                    recomputeLiveOdometerLocked()
+                }
+            }
+        }
+        appScope.launch {
+            rideSessionCoordinator.telemetry.collect { telemetry ->
+                var deltaToFlush = 0.0
+                var flushGen = 0L
+                synchronized(odometerLock) {
+                    val tripKm = telemetry.tripDistanceKm
+                        .takeIf { it.isFinite() }
+                        ?.coerceAtLeast(0f)
+                        ?.toDouble()
+                        ?: 0.0
+                    if (tripKm + ODOMETER_RESET_EPSILON_KM < persistedSessionTripKm) {
+                        odometerSessionGen += 1L
+                        persistedSessionTripKm = 0.0
+                    }
+                    latestObservedTripKm = tripKm
+                    val pending = (tripKm - persistedSessionTripKm).coerceAtLeast(0.0)
+                    val stoppedNow = lastOdometerRunning && !telemetry.isRunning
+                    lastOdometerRunning = telemetry.isRunning
+                    if (pending >= ODOMETER_FLUSH_STEP_KM || (stoppedNow && pending >= ODOMETER_MIN_STOP_FLUSH_KM)) {
+                        deltaToFlush = pending
+                        flushGen = odometerSessionGen
+                    }
+                    recomputeLiveOdometerLocked()
+                }
+                if (deltaToFlush > 0.0) {
+                    val newPersistedTotal = preferencesRepository.addOdometerDistanceKm(deltaToFlush.toFloat())
+                    synchronized(odometerLock) {
+                        if (odometerSessionGen == flushGen) {
+                            persistedSessionTripKm += deltaToFlush
+                        }
+                        if (newPersistedTotal.isFinite() && newPersistedTotal.toDouble() > persistedBaseOdometerKm) {
+                            persistedBaseOdometerKm = newPersistedTotal.toDouble()
+                        }
+                        recomputeLiveOdometerLocked()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun recomputeLiveOdometerLocked() {
+        val unpersisted = (latestObservedTripKm - persistedSessionTripKm).coerceAtLeast(0.0)
+        mutableLiveOdometerKm.value = (persistedBaseOdometerKm + unpersisted).toFloat()
     }
 
     fun startSession(mode: RideMode): SessionError = synchronized(controlLock) {
@@ -335,6 +397,10 @@ class EvExhaustAppContainer(
     }
 
     companion object {
+        private const val ODOMETER_FLUSH_STEP_KM = 0.1
+        private const val ODOMETER_MIN_STOP_FLUSH_KM = 0.001
+        private const val ODOMETER_RESET_EPSILON_KM = 0.001
+
         fun createDefault(
             context: Context,
             config: EvExhaustContainerConfig = EvExhaustContainerConfig(),

@@ -53,7 +53,7 @@ data class RiderDashboardUiState(
     val bleScanCandidates: List<BleCscDeviceCandidate> = emptyList(),
     val bleConnectionState: BleCscConnectionState = BleCscConnectionState.Disconnected,
     val isClusterMode: Boolean = false,
-    val persistedSessionTripKm: Float = 0f,
+    val odometerKm: Float = 0f,
 ) {
     val isRunning: Boolean
         get() = telemetry.isRunning || serviceLifecycleState is ServiceLifecycleState.Running
@@ -252,12 +252,7 @@ fun RiderDashboardUiState.toCockpitTelemetrySlice(): CockpitTelemetrySlice = Coc
     tripDistanceKm = telemetry.tripDistanceKm.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f,
     maxSpeedKmh = telemetry.maxSpeedKmh.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f,
     rideElapsedSeconds = telemetry.rideElapsedSeconds.coerceAtLeast(0L),
-    odometerKm = (
-        (preferences.odometerKm.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f) +
-            ((telemetry.tripDistanceKm.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f) -
-                (persistedSessionTripKm.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f))
-                .coerceAtLeast(0f)
-        ),
+    odometerKm = odometerKm.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f,
 )
 
 fun RiderDashboardUiState.toRiderDockSlice(): RiderDockSlice = RiderDockSlice(

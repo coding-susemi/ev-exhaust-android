@@ -22,6 +22,7 @@ import com.avas.core.telemetry.VolumeMode
 import com.avas.core.telemetry.WheelCircumferencePreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
@@ -58,7 +59,6 @@ data class ExhaustPreferences(
     val handlebarRemoteMode: HandlebarRemoteMode = HandlebarRemoteMode.PRESET_SWITCH,
     val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
     val outdoorMaxLoudnessEnabled: Boolean = false,
-    val odometerKm: Float = 0f,
 ) {
     companion object {
         const val DEFAULT_USER_VOLUME = 0.8f
@@ -79,6 +79,18 @@ class ExhaustPreferencesRepository(
             }
         }
         .map { prefs -> prefs.toExhaustPreferences() }
+        .distinctUntilChanged()
+
+    val odometerKm: Flow<Float> = dataStore.data
+        .catch { cause ->
+            if (cause is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw cause
+            }
+        }
+        .map { prefs -> sanitizeOdometer(prefs[Keys.ODOMETER_KM] ?: 0f) }
+        .distinctUntilChanged()
 
     suspend fun setPreset(preset: ExhaustPreset) {
         dataStore.edit { prefs ->
@@ -223,12 +235,15 @@ class ExhaustPreferencesRepository(
         }
     }
 
-    suspend fun addOdometerDistanceKm(deltaKm: Float) {
-        if (!deltaKm.isFinite() || deltaKm <= 0f) return
+    suspend fun addOdometerDistanceKm(deltaKm: Float): Float {
+        if (!deltaKm.isFinite() || deltaKm <= 0f) return 0f
+        var updated = 0f
         dataStore.edit { prefs ->
             val current = sanitizeOdometer(prefs[Keys.ODOMETER_KM] ?: 0f)
-            prefs[Keys.ODOMETER_KM] = (current + deltaKm).coerceAtMost(MAX_ODOMETER_KM)
+            updated = (current + deltaKm).coerceAtMost(MAX_ODOMETER_KM)
+            prefs[Keys.ODOMETER_KM] = updated
         }
+        return updated
     }
 
     private fun Preferences.toExhaustPreferences(): ExhaustPreferences {
@@ -279,7 +294,6 @@ class ExhaustPreferencesRepository(
                 ?: WheelCircumferencePreset.DEFAULT_MM,
             handlebarRemoteMode = parseEnum(this[Keys.HANDLEBAR_REMOTE_MODE], HandlebarRemoteMode.PRESET_SWITCH),
             outdoorMaxLoudnessEnabled = this[Keys.OUTDOOR_MAX_LOUDNESS_ENABLED] ?: false,
-            odometerKm = sanitizeOdometer(this[Keys.ODOMETER_KM] ?: 0f),
         )
     }
 

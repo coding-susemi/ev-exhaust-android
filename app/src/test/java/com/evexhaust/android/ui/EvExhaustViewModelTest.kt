@@ -746,6 +746,132 @@ class EvExhaustViewModelTest {
         assertEquals(300, fakeSink.appliedBoostGainsMb.last())
     }
 
+    @Test
+    fun odometerPersistsWithoutDoubleCountingAcrossViewModelRecreationAndNeverDropsBackwards() = runBlocking {
+        var nowNanos = 1_000_000_000L
+        val prefsFile = File(tempFolder.newFolder("odo_recreate_prefs"), "prefs.preferences_pb")
+        val localScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val localDataStore = PreferenceDataStoreFactory.create(scope = localScope) { prefsFile }
+        val localRepo = ExhaustPreferencesRepository(localDataStore)
+        val localContainer = EvExhaustAppContainer.createDefault(
+            context = appContext,
+            config = EvExhaustContainerConfig(
+                sinkFactory = { FakeAudioSink() },
+                clock = MonotonicClock { nowNanos },
+                tickDispatcher = Dispatchers.Unconfined,
+                preferencesRepository = localRepo,
+                audioManager = audioManager,
+            ),
+        )
+        try {
+            val vm1 = EvExhaustViewModel(container = localContainer)
+            val observedOdo = mutableListOf<Float>()
+            val odoJob = launch(Dispatchers.Unconfined) {
+                localContainer.liveOdometerKm.collect { observedOdo += it }
+            }
+
+            assertEquals(com.evexhaust.android.session.SessionError.NONE, localContainer.startSession(RideMode.SIMULATOR))
+            localContainer.setSimulatorTargetKmh(60f)
+            repeat(550) {
+                nowNanos += STEP_20MS_NANOS
+                localContainer.rideSessionCoordinator.stepOnce(nowNanos)
+            }
+            localContainer.stopSession()
+
+            val tripKm = localContainer.telemetry.value.tripDistanceKm
+            val persistedAfterStop = kotlinx.coroutines.withTimeout(5_000L) {
+                localRepo.odometerKm.first { kotlin.math.abs(it - tripKm) < 0.005f }
+            }
+            val liveAfterStop = localContainer.liveOdometerKm.value
+            assertTrue("Expected persisted odometer > 0.12 km, got $persistedAfterStop", persistedAfterStop > 0.12f)
+            assertEquals("Live odometer must match trip after clean stop", tripKm, liveAfterStop, 0.005f)
+            assertEquals("Persisted odometer must match live odometer after stop", liveAfterStop, persistedAfterStop, 0.005f)
+
+            for (i in 1 until observedOdo.size) {
+                assertTrue(
+                    "Displayed odometer dropped backwards from ${observedOdo[i - 1]} to ${observedOdo[i]}",
+                    observedOdo[i] + 0.0001f >= observedOdo[i - 1],
+                )
+            }
+
+            val vm2 = EvExhaustViewModel(container = localContainer)
+            val persistedAfterReopen = localRepo.odometerKm.first()
+            assertEquals(
+                "Recreating EvExhaustViewModel must not double-count persisted odometer",
+                persistedAfterStop,
+                persistedAfterReopen,
+                0.001f,
+            )
+            assertEquals(persistedAfterStop, vm2.telemetrySlice.value.odometerKm, 0.005f)
+            assertEquals(persistedAfterStop, vm1.telemetrySlice.value.odometerKm, 0.005f)
+            odoJob.cancel()
+        } finally {
+            localContainer.close()
+            localScope.cancel()
+        }
+    }
+
+    @Test
+    fun odometerFlushesOver100MetersDoNotReemitSlowShellStateOrPreferences() = runBlocking {
+        var nowNanos = 1_000_000_000L
+        val prefsFile = File(tempFolder.newFolder("odo_isolation_prefs"), "prefs.preferences_pb")
+        val localScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val localDataStore = PreferenceDataStoreFactory.create(scope = localScope) { prefsFile }
+        val localRepo = ExhaustPreferencesRepository(localDataStore)
+        val localContainer = EvExhaustAppContainer.createDefault(
+            context = appContext,
+            config = EvExhaustContainerConfig(
+                sinkFactory = { FakeAudioSink() },
+                clock = MonotonicClock { nowNanos },
+                tickDispatcher = Dispatchers.Unconfined,
+                preferencesRepository = localRepo,
+                audioManager = audioManager,
+            ),
+        )
+        try {
+            val viewModel = EvExhaustViewModel(container = localContainer)
+            assertEquals(com.evexhaust.android.session.SessionError.NONE, localContainer.startSession(RideMode.SIMULATOR))
+            localContainer.setSimulatorTargetKmh(60f)
+            repeat(50) {
+                nowNanos += STEP_20MS_NANOS
+                localContainer.rideSessionCoordinator.stepOnce(nowNanos)
+            }
+
+            val shellEmissions = mutableListOf<RiderDashboardUiState>()
+            val prefEmissions = mutableListOf<com.evexhaust.android.storage.ExhaustPreferences>()
+            val shellJob = launch(Dispatchers.Unconfined) {
+                viewModel.slowShellState.collect { shellEmissions += it }
+            }
+            val prefJob = launch(Dispatchers.Unconfined) {
+                localRepo.preferences.collect { prefEmissions += it }
+            }
+            val initialShellCount = shellEmissions.size
+            val initialPrefCount = prefEmissions.size
+
+            repeat(700) {
+                nowNanos += STEP_20MS_NANOS
+                localContainer.rideSessionCoordinator.stepOnce(nowNanos)
+            }
+
+            val persistedKm = kotlinx.coroutines.withTimeout(5_000L) {
+                localRepo.odometerKm.first { it >= 0.1f }
+            }
+            val updatedSlice = kotlinx.coroutines.withTimeout(5_000L) {
+                viewModel.telemetrySlice.first { it.odometerKm >= 0.1f }
+            }
+            assertTrue("Expected periodic odometer flush >= 0.10 km during 700 ticks, got $persistedKm", persistedKm >= 0.1f)
+            assertTrue("telemetrySlice must expose updated live odometer >= 0.10 km, got ${updatedSlice.odometerKm}", updatedSlice.odometerKm >= 0.1f)
+            assertEquals("slowShellState must not re-emit on odometer flushes", initialShellCount, shellEmissions.size)
+            assertEquals("ExhaustPreferences flow must not re-emit on odometer flushes", initialPrefCount, prefEmissions.size)
+
+            shellJob.cancel()
+            prefJob.cancel()
+        } finally {
+            localContainer.close()
+            localScope.cancel()
+        }
+    }
+
     companion object {
         private const val STEP_20MS_NANOS = 20_000_000L
     }
