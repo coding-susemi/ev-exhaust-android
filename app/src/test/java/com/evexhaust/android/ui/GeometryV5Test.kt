@@ -162,6 +162,27 @@ class GeometryV5Test {
         assertTrue("$tag $it", minOf(it.width, it.height) >= HIT)
     }
 
+    private fun stackedLabel(cell: String, text: String): String {
+        val item = compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag(cell)), useUnmergedTree = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        item.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+        val l = layouts.single()
+        assertEquals(SCALE, l.layoutInput.density.fontScale, 0f)
+        val end = l.getLineEnd(0, visibleEnd = true)
+        val itemBounds = item.fetchSemanticsNode().boundsInRoot
+        val cellBounds = bounds(cell)
+        val inside = itemBounds.top >= cellBounds.top && itemBounds.bottom <= cellBounds.bottom &&
+            itemBounds.left >= cellBounds.left && itemBounds.right <= cellBounds.right
+        val code = when {
+            l.lineCount != 1 -> "WRAP"
+            l.hasVisualOverflow || l.isLineEllipsized(0) || end != text.length -> "CLIP"
+            !inside -> "BOUNDS"
+            else -> "PASS"
+        }
+        return observed("$cell lines=${l.lineCount} overflow=${l.hasVisualOverflow} ellipsis=${l.isLineEllipsized(0)} " +
+            "visible=$end/${text.length} inside=$inside scale=${l.layoutInput.density.fontScale}", code)
+    }
+
     @Test fun cockpitLabelsAndFiveRowsRespectKoreanGrid() = with(DashboardTestTags) {
         dashboard()
         val labels = mapOf(
@@ -170,17 +191,23 @@ class GeometryV5Test {
             "hud_phone_face" to "폰 출력",
             "hud_limit" to HudTokens.limitLabel,
             "mode_selector" to "시뮬레이터",
-            IDLE_ENGINE_SOUND_SWITCH to "정차 배기음",
-            MAIN_VIRTUAL_SHIFT_SWITCH to "기어 변속",
         )
         for ((cell, text) in labels) assertEquals(cell, "PASS", label(cell, text))
+        val toggleLabels = mapOf(
+            IDLE_ENGINE_SOUND_SWITCH to "정차 배기음",
+            MAIN_VIRTUAL_SHIFT_SWITCH to "기어 변속",
+            MAIN_THROTTLE_RESPONSE_SWITCH to "스로틀",
+        )
+        for ((cell, text) in toggleLabels) assertEquals(cell, "PASS", stackedLabel(cell, text))
         val hud = Rect(bounds("hud_peak").topLeft, bounds("hud_limit").bottomRight)
         val rows = listOf(target("preset_selector"), target("mode_selector"), bounds(VOLUME_MUTE_ROW), bounds(IDLE_ENGINE_ROW))
         assertEquals("PASS", grid(listOf(hud) + rows))
         for ((a, b) in rows.zipWithNext()) assertEquals("PASS", clearance(b.top - a.bottom))
         val idleTarget = target(IDLE_ENGINE_SOUND_SWITCH)
         val shiftTarget = target(MAIN_VIRTUAL_SHIFT_SWITCH)
+        val throttleTarget = target(MAIN_THROTTLE_RESPONSE_SWITCH)
         assertEquals("PASS", clearance(shiftTarget.left - idleTarget.right))
+        assertEquals("PASS", clearance(throttleTarget.left - shiftTarget.right))
         val rail = bounds(VOLUME_SLIDER)
         val taps = listOf(-48.5f, -47.5f, 47.5f, 48.5f).map { tap(rail.center + Offset(it, it)) }
         println("EV5 sliderLayoutPx=$rail edgeTaps=$taps")

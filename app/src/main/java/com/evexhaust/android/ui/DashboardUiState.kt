@@ -123,6 +123,9 @@ data class RiderDashboardUiState(
     val isVirtualShiftEnabled: Boolean
         get() = preferences.virtualShiftEnabled
 
+    val isThrottleResponseEnabled: Boolean
+        get() = preferences.throttleResponseEnabled
+
     val activeOutputBoostMultiplier: Float
         get() = preferences.outputBoostMultiplier
 
@@ -138,6 +141,7 @@ data class CockpitTelemetrySlice(
     val currentRpm: Float = 0f,
     val currentGear: Int = 1,
     val virtualShiftEnabled: Boolean = true,
+    val throttleResponseEnabled: Boolean = true,
     val motionState: MotionState = MotionState.STOPPED_MUTED,
     val activePreset: ExhaustPreset = ExhaustPreset.SF_EV_TURBINE,
     val isRunning: Boolean = false,
@@ -177,6 +181,7 @@ data class PresetAndTuningSlice(
     val accentPreset: CockpitAccentPreset = ExhaustPreferences.DEFAULT_ACCENT_PRESET,
     val idleEngineSoundEnabled: Boolean = false,
     val virtualShiftEnabled: Boolean = true,
+    val throttleResponseEnabled: Boolean = true,
     val outputBoostMultiplier: Float = OutputBoost.DEFAULT_MULTIPLIER,
     val outdoorMaxLoudnessEnabled: Boolean = false,
     val speakerProfile: SpeakerProfile = SpeakerProfile.COMPACT_EXTERNAL,
@@ -186,6 +191,7 @@ data class PresetAndTuningSlice(
 @Immutable
 data class SoundEngineV2Slice(
     val virtualShiftEnabled: Boolean = true,
+    val throttleResponseEnabled: Boolean = true,
     val ignitionCeremonyEnabled: Boolean = true,
     val speakerProfile: SpeakerProfile = SpeakerProfile.COMPACT_EXTERNAL,
     val shiftFeelMode: ShiftFeelMode = ShiftFeelMode.SPORTY,
@@ -237,6 +243,7 @@ fun RiderDashboardUiState.toCockpitTelemetrySlice(): CockpitTelemetrySlice = Coc
     currentRpm = telemetry.currentRpm,
     currentGear = telemetry.currentGear,
     virtualShiftEnabled = preferences.virtualShiftEnabled,
+    throttleResponseEnabled = preferences.throttleResponseEnabled,
     motionState = telemetry.motionTelemetry.motionState,
     activePreset = activePreset,
     isRunning = isRunning,
@@ -278,6 +285,7 @@ fun RiderDashboardUiState.toPresetAndTuningSlice(): PresetAndTuningSlice = Prese
     accentPreset = activeAccentPreset,
     idleEngineSoundEnabled = isIdleEngineSoundEnabled,
     virtualShiftEnabled = isVirtualShiftEnabled,
+    throttleResponseEnabled = isThrottleResponseEnabled,
     outputBoostMultiplier = activeOutputBoostMultiplier,
     outdoorMaxLoudnessEnabled = activeOutdoorMaxLoudnessEnabled,
     speakerProfile = preferences.speakerProfile,
@@ -286,6 +294,7 @@ fun RiderDashboardUiState.toPresetAndTuningSlice(): PresetAndTuningSlice = Prese
 
 fun RiderDashboardUiState.toSoundEngineV2Slice() = SoundEngineV2Slice(
     virtualShiftEnabled = preferences.virtualShiftEnabled,
+    throttleResponseEnabled = preferences.throttleResponseEnabled,
     shiftFeelMode = preferences.shiftFeelMode,
     ignitionCeremonyEnabled = preferences.ignitionCeremonyEnabled,
     speakerProfile = preferences.speakerProfile,
@@ -358,6 +367,7 @@ data class DashboardActions(
     val onOutputBoostMultiplierChange: (Float) -> Unit = {},
     val onOutdoorMaxLoudnessEnabledChange: (Boolean) -> Unit = {},
     val onVirtualShiftEnabledChange: (Boolean) -> Unit = {},
+    val onThrottleResponseEnabledChange: (Boolean) -> Unit = {},
     val onShiftFeelModeChange: (ShiftFeelMode) -> Unit = {},
     val onIgnitionCeremonyEnabledChange: (Boolean) -> Unit = {},
     val onSpeakerProfileChange: (SpeakerProfile) -> Unit = {},
@@ -440,6 +450,7 @@ object DashboardTestTags {
     const val ACCENT_COLOR_SELECTOR = "accent_color_selector"
     const val IDLE_ENGINE_SOUND_SWITCH = "idle_engine_sound_switch"
     const val MAIN_VIRTUAL_SHIFT_SWITCH = "main_virtual_shift_switch"
+    const val MAIN_THROTTLE_RESPONSE_SWITCH = "main_throttle_response_switch"
     const val OUTPUT_BOOST_CARD = "output_boost_card"
     const val OUTPUT_BOOST_VALUE_TEXT = "output_boost_value_text"
     const val OUTPUT_BOOST_SLIDER = "output_boost_slider"
@@ -448,6 +459,7 @@ object DashboardTestTags {
     const val OUTDOOR_MAX_LOUDNESS_HELMET_NOTICE = "outdoor_max_loudness_helmet_notice"
     const val SOUND_ENGINE_V2_CARD = "sound_engine_v2_card"
     const val VIRTUAL_SHIFT_SWITCH = "virtual_shift_switch"
+    const val THROTTLE_RESPONSE_SWITCH = "throttle_response_switch"
     const val IGNITION_CEREMONY_SWITCH = "ignition_ceremony_switch"
     const val SPEAKER_PROFILE_SELECTOR = "speaker_profile_selector"
     const val SCOOTER_CONNECTION_CARD = "scooter_connection_card"
@@ -490,6 +502,7 @@ object DashboardTestTags {
     const val CLUSTER_SOURCE_BADGE = "cluster_source_badge"
     const val CLUSTER_PRESET_BUTTON = "cluster_preset_button"
     const val CLUSTER_VIRTUAL_SHIFT_SWITCH = "cluster_virtual_shift_switch"
+    const val CLUSTER_THROTTLE_RESPONSE_SWITCH = "cluster_throttle_response_switch"
     const val CLUSTER_WAVEFORM_BAY = "cluster_waveform_bay"
     const val CLUSTER_VOLUME_DOWN_BUTTON = "cluster_volume_down_button"
     const val CLUSTER_MUTE_BUTTON = "cluster_mute_button"

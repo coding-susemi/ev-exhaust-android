@@ -264,6 +264,14 @@ class Settings1RowHubTest {
             compose.onNodeWithTag(SETTINGS_ROW_OUTPUT_TUNING).assertTextContains("음소거 · 3.5× · 45", substring = true)
             compose.onNodeWithTag(SETTINGS_ROW_RIDE_BLE).assertTextContains("GPS 기본", substring = true)
             compose.onNodeWithTag(SETTINGS_ROW_SIMULATOR).assertTextContains("터널 끊김", substring = true)
+
+            compose.runOnUiThread {
+                state = state.copy(
+                    preferences = state.preferences.copy(throttleResponseEnabled = false),
+                )
+            }
+            compose.waitForIdle()
+            compose.onNodeWithTag(SETTINGS_ROW_SOUND_ENGINE).assertTextContains("직결 · 스로틀 OFF", substring = true)
         }
     }
 
@@ -462,6 +470,9 @@ class Settings1RowHubTest {
                 onVirtualShiftEnabledChange = { enabled ->
                     state = state.copy(preferences = state.preferences.copy(virtualShiftEnabled = enabled))
                 },
+                onThrottleResponseEnabledChange = { enabled ->
+                    state = state.copy(preferences = state.preferences.copy(throttleResponseEnabled = enabled))
+                },
             ),
         )
         snap("10-main-cockpit-untouched-1.0x.png")
@@ -472,7 +483,18 @@ class Settings1RowHubTest {
 
         compose.onNodeWithTag(SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
         compose.onNodeWithTag(VIRTUAL_SHIFT_SWITCH).assertTextContains("기어 변속 (e-Shift)")
+        compose.onNodeWithTag(THROTTLE_RESPONSE_SWITCH).assertIsOn().assertTextContains("스로틀 반응")
         snap("04-settings-subpage-sound-1.0x.png")
+        compose.onNodeWithTag(THROTTLE_RESPONSE_SWITCH).performScrollTo().performClick()
+        compose.onNodeWithTag(THROTTLE_RESPONSE_SWITCH).assertIsOff()
+        snap("04e-settings-subpage-throttle-off-1.0x.png")
+        compose.onNodeWithTag(SETTINGS_BACK_BUTTON).performClick()
+        compose.onNodeWithTag(SETTINGS_ROW_SOUND_ENGINE).assertTextContains("스포티 · 스로틀 OFF", substring = true)
+        compose.onNodeWithTag(SETTINGS_OMO_CREDIT_CARD).assertIsDisplayed()
+        snap("01b-settings-hub-throttle-off-1.0x.png")
+        compose.onNodeWithTag(SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
+        compose.onNodeWithTag(THROTTLE_RESPONSE_SWITCH).performScrollTo().performClick()
+        compose.onNodeWithTag(THROTTLE_RESPONSE_SWITCH).assertIsOn()
         compose.onNodeWithTag(VIRTUAL_SHIFT_SWITCH).performScrollTo().performClick()
         snap("04b-settings-subpage-sound-off-1.0x.png")
         compose.onNodeWithTag(VIRTUAL_SHIFT_SWITCH).performScrollTo().performClick()
@@ -527,12 +549,19 @@ class Settings1RowHubTest {
                 onVirtualShiftEnabledChange = { enabled ->
                     state = state.copy(preferences = state.preferences.copy(virtualShiftEnabled = enabled))
                 },
+                onThrottleResponseEnabledChange = { enabled ->
+                    state = state.copy(preferences = state.preferences.copy(throttleResponseEnabled = enabled))
+                },
             ),
         )
         compose.onNodeWithTag(SETTINGS_BUTTON).performClick()
         snap("02-settings-hub-1.3x.png")
         compose.onNodeWithTag(SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
         snap("04c-settings-subpage-sound-1.3x.png")
+        compose.onNodeWithTag(THROTTLE_RESPONSE_SWITCH).performScrollTo().performClick()
+        compose.onNodeWithTag(THROTTLE_RESPONSE_SWITCH).assertIsOff()
+        snap("04f-settings-subpage-throttle-off-1.3x.png")
+        compose.onNodeWithTag(THROTTLE_RESPONSE_SWITCH).performScrollTo().performClick()
         compose.onNodeWithTag(VIRTUAL_SHIFT_SWITCH).performScrollTo().performClick()
         snap("04d-settings-subpage-sound-off-1.3x.png")
         compose.onNodeWithTag(VIRTUAL_SHIFT_SWITCH).performScrollTo().performClick()

@@ -78,6 +78,17 @@ internal fun SoundEngineV2SettingsCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        SettingsSwitchRow(
+            label = "스로틀 반응",
+            caption = if (slice.throttleResponseEnabled) {
+                "가속·감속에 따라 배기음이 역동적으로 반응해요."
+            } else {
+                "스로틀을 끄고 순수 속도에 따라서만 배기음이 높아져요."
+            },
+            checked = slice.throttleResponseEnabled,
+            tag = DashboardTestTags.THROTTLE_RESPONSE_SWITCH,
+            onChange = actions.onThrottleResponseEnabledChange,
+        )
         val ceremony = if (slice.ignitionCeremonyEnabled) "켜짐" else "꺼짐"
         SettingsDisclosure("세부 조정", "시동음 $ceremony · ${slice.speakerProfile.label()}") {
             SettingsSwitchRow(

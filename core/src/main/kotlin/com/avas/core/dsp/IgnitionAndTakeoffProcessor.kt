@@ -42,13 +42,14 @@ class IgnitionAndTakeoffProcessor(sampleRateHz: Int = 48_000) {
         isTakeoffActive: Boolean = false,
         ignitionTriggerSeq: Long = 0L,
         takeoffTriggerSeq: Long = 0L,
+        takeoffEnabled: Boolean = true,
     ): Float {
-        val ceremony = ignition(preset, enabled, speedKmh, throttleLoad, isTakeoffActive, ignitionTriggerSeq)
+        val ceremony = ignition(preset, enabled, speedKmh, throttleLoad, takeoffEnabled && isTakeoffActive, ignitionTriggerSeq)
         val newRequest = takeoffTriggerSeq > lastTakeoffSeq
         if (newRequest) lastTakeoffSeq = takeoffTriggerSeq
         val rising = isTakeoffActive && !wasTakingOff
         wasTakingOff = isTakeoffActive
-        if ((rising || newRequest) && refractory == 0 && inactiveFrames >= rearmLength) {
+        if (takeoffEnabled && (rising || newRequest) && refractory == 0 && inactiveFrames >= rearmLength) {
             punchFrame = 0
             refractory = refractoryLength
             inactiveFrames = 0

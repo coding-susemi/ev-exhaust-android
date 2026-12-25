@@ -317,6 +317,9 @@ class R07CockpitUxTest {
                 onVirtualShiftEnabledChange = { enabled ->
                     state = state.copy(preferences = state.preferences.copy(virtualShiftEnabled = enabled))
                 },
+                onThrottleResponseEnabledChange = { enabled ->
+                    state = state.copy(preferences = state.preferences.copy(throttleResponseEnabled = enabled))
+                },
             ),
         )
 
@@ -339,44 +342,61 @@ class R07CockpitUxTest {
             .assertTextContains("기어 변속")
             .assertTextContains("ON")
             .assertIsOn()
+        val throttleNode = composeRule.onNodeWithTag(DashboardTestTags.MAIN_THROTTLE_RESPONSE_SWITCH)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("스로틀 반응")
+            .assertTextContains("스로틀")
+            .assertTextContains("ON")
+            .assertIsOn()
         val switchBounds = switchNode.getUnclippedBoundsInRoot()
         val shiftBounds = shiftNode.getUnclippedBoundsInRoot()
+        val throttleBounds = throttleNode.getUnclippedBoundsInRoot()
         assertTrue(
-            "Paired switches must span IDLE_ENGINE_ROW cleanly with >= 8dp gap: idle=$switchBounds shift=$shiftBounds row=$rowBounds",
+            "Three switches must span IDLE_ENGINE_ROW cleanly with >= 8dp gaps: idle=$switchBounds shift=$shiftBounds throttle=$throttleBounds row=$rowBounds",
             switchBounds.left <= rowBounds.left + 2.dp &&
-                shiftBounds.right >= rowBounds.right - 2.dp &&
+                throttleBounds.right >= rowBounds.right - 2.dp &&
                 shiftBounds.left - switchBounds.right >= 8.dp &&
+                throttleBounds.left - shiftBounds.right >= 8.dp &&
                 switchBounds.height >= 48.dp &&
-                shiftBounds.height >= 48.dp,
+                shiftBounds.height >= 48.dp &&
+                throttleBounds.height >= 48.dp,
         )
         val idleOffBitmap = switchNode.captureToImage().asAndroidBitmap()
         val shiftOnBitmap = shiftNode.captureToImage().asAndroidBitmap()
+        val throttleOnBitmap = throttleNode.captureToImage().asAndroidBitmap()
 
         switchNode.performClick()
         shiftNode.performClick()
+        throttleNode.performClick()
         composeRule.waitForIdle()
         switchNode.assertIsOn().assertTextContains("ON")
         shiftNode.assertIsOff().assertTextContains("OFF")
+        throttleNode.assertIsOff().assertTextContains("OFF")
+        composeRule.onNodeWithTag(DashboardTestTags.THROTTLE_VERTICAL_METER)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("스로틀 반응 꺼짐 (순수 속도 비례)")
+            .assertTextContains("OFF")
         val idleOnBitmap = switchNode.captureToImage().asAndroidBitmap()
         val shiftOffBitmap = shiftNode.captureToImage().asAndroidBitmap()
+        val throttleOffBitmap = throttleNode.captureToImage().asAndroidBitmap()
 
-        val offLed = sampleRegionAverageColor(idleOffBitmap, 0.03f, 0.14f, 0.25f, 0.75f)
-        val onLed = sampleRegionAverageColor(idleOnBitmap, 0.03f, 0.14f, 0.25f, 0.75f)
-        val offTrack = sampleRegionAverageColor(idleOffBitmap, 0.65f, 0.94f, 0.25f, 0.75f)
-        val onTrack = sampleRegionAverageColor(idleOnBitmap, 0.65f, 0.94f, 0.25f, 0.75f)
-        assertTrue(
-            "ON LED indicator must brighten in green accent channel: off=$offLed on=$onLed",
-            onLed.second > offLed.second + 18,
-        )
+        val offTrack = sampleRegionAverageColor(idleOffBitmap, 0.24f, 0.76f, 0.50f, 0.92f)
+        val onTrack = sampleRegionAverageColor(idleOnBitmap, 0.24f, 0.76f, 0.50f, 0.92f)
         assertTrue(
             "ON switch track must illuminate distinctly from calm OFF track: off=$offTrack on=$onTrack",
             onTrack.second > offTrack.second + 25,
         )
-        val shiftOnTrack = sampleRegionAverageColor(shiftOnBitmap, 0.65f, 0.94f, 0.25f, 0.75f)
-        val shiftOffTrack = sampleRegionAverageColor(shiftOffBitmap, 0.65f, 0.94f, 0.25f, 0.75f)
+        val shiftOnTrack = sampleRegionAverageColor(shiftOnBitmap, 0.24f, 0.76f, 0.50f, 0.92f)
+        val shiftOffTrack = sampleRegionAverageColor(shiftOffBitmap, 0.24f, 0.76f, 0.50f, 0.92f)
         assertTrue(
             "Virtual shift ON track must illuminate distinctly from OFF track: on=$shiftOnTrack off=$shiftOffTrack",
             shiftOnTrack.second > shiftOffTrack.second + 25,
+        )
+        val throttleOnTrack = sampleRegionAverageColor(throttleOnBitmap, 0.24f, 0.76f, 0.50f, 0.92f)
+        val throttleOffTrack = sampleRegionAverageColor(throttleOffBitmap, 0.24f, 0.76f, 0.50f, 0.92f)
+        assertTrue(
+            "Throttle ON track must illuminate distinctly from OFF track: on=$throttleOnTrack off=$throttleOffTrack",
+            throttleOnTrack.second > throttleOffTrack.second + 25,
         )
     }
 

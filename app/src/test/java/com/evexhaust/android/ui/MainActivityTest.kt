@@ -485,4 +485,81 @@ class MainActivityTest {
             }
         }
     }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ko-rKR-w360dp-h800dp-xhdpi")
+    fun throttleResponseToggleSyncsAcrossMainSettingsLandscapeAndPersistsRestart() {
+        with(DashboardTestTags) {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(MAIN_THROTTLE_RESPONSE_SWITCH)
+                    .assertIsDisplayed()
+                    .assertIsOn()
+                    .performClick()
+                composeRule.waitForIdle()
+
+                composeRule.onNodeWithTag(MAIN_THROTTLE_RESPONSE_SWITCH).assertIsOff()
+                composeRule.onNodeWithTag(THROTTLE_VERTICAL_METER).assertTextContains("OFF")
+                assertFalse(container.telemetry.value.audioSettings.throttleResponseEnabled)
+                assertFalse(runBlocking { container.preferencesRepository.preferences.first() }.throttleResponseEnabled)
+
+                composeRule.onNodeWithTag(SETTINGS_BUTTON).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(SETTINGS_OMO_CREDIT_CARD).performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithTag(SETTINGS_ROW_SOUND_ENGINE)
+                    .performScrollTo()
+                    .assertTextContains("스로틀 OFF", substring = true)
+                    .performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(THROTTLE_RESPONSE_SWITCH)
+                    .performScrollTo()
+                    .assertIsOff()
+                    .assertTextContains("스로틀 반응")
+                    .performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(THROTTLE_RESPONSE_SWITCH).assertIsOn()
+                composeRule.onNodeWithTag(CLOSE_SETTINGS).performClick()
+                composeRule.waitForIdle()
+
+                composeRule.onNodeWithTag(MAIN_THROTTLE_RESPONSE_SWITCH).assertIsOn()
+                assertTrue(container.telemetry.value.audioSettings.throttleResponseEnabled)
+
+                composeRule.onNodeWithTag(CLUSTER_MODE_BUTTON).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(CLUSTER_THROTTLE_RESPONSE_SWITCH)
+                    .assertIsDisplayed()
+                    .assertIsOn()
+                    .performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(CLUSTER_THROTTLE_RESPONSE_SWITCH).assertIsOff()
+                composeRule.onNodeWithTag(THROTTLE_VERTICAL_METER).assertTextContains("OFF")
+                assertFalse(container.telemetry.value.audioSettings.throttleResponseEnabled)
+                assertFalse(runBlocking { container.preferencesRepository.preferences.first() }.throttleResponseEnabled)
+
+                composeRule.onNodeWithTag(GENERAL_MODE_BUTTON).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(MAIN_THROTTLE_RESPONSE_SWITCH).assertIsOff()
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use {
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(MAIN_THROTTLE_RESPONSE_SWITCH).assertIsDisplayed().assertIsOff()
+                composeRule.onNodeWithTag(THROTTLE_VERTICAL_METER).assertTextContains("OFF")
+                assertFalse(container.telemetry.value.audioSettings.throttleResponseEnabled)
+
+                composeRule.onNodeWithTag(CLUSTER_MODE_BUTTON).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(CLUSTER_THROTTLE_RESPONSE_SWITCH).assertIsDisplayed().assertIsOff()
+                composeRule.onNodeWithTag(THROTTLE_VERTICAL_METER).assertTextContains("OFF")
+
+                composeRule.onNodeWithTag(GENERAL_MODE_BUTTON).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(SETTINGS_BUTTON).performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(SETTINGS_ROW_SOUND_ENGINE).performScrollTo().performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag(THROTTLE_RESPONSE_SWITCH).performScrollTo().assertIsOff()
+            }
+        }
+    }
 }

@@ -270,9 +270,13 @@ class TelemetryContractTest {
         assertEquals(0L, sanitizedHigh.ignitionTriggerSeq)
         assertEquals(0L, sanitizedHigh.takeoffTriggerSeq)
 
-        val lowDelta = SynthControlSnapshot(manualShiftDelta = -99)
+        val lowDelta = SynthControlSnapshot(manualShiftDelta = -99, throttleResponseEnabled = false)
         val sanitizedLow = AvasControlCurves.sanitizeSnapshot(lowDelta)
         assertEquals(-1, sanitizedLow.manualShiftDelta)
+        assertFalse(sanitizedLow.throttleResponseEnabled)
+
+        val cleanThrottleOff = clean.copy(throttleResponseEnabled = false)
+        assertSame(cleanThrottleOff, AvasControlCurves.sanitizeSnapshot(cleanThrottleOff))
     }
 
     @Test
@@ -288,8 +292,10 @@ class TelemetryContractTest {
         val config = SynthConfig()
         assertEquals(SoundResponseCurve.RESPONSIVE, config.soundResponseCurve)
         assertFalse(config.volumeFollowsPeakSpeed)
+        assertTrue(config.throttleResponseEnabled)
         val snapshot = SynthControlSnapshot()
         assertEquals(SoundResponseCurve.RESPONSIVE, snapshot.soundResponseCurve)
         assertFalse(snapshot.volumeFollowsPeakSpeed)
+        assertTrue(snapshot.throttleResponseEnabled)
     }
 }

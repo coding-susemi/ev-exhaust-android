@@ -154,6 +154,7 @@ class MainActivity : ComponentActivity() {
         onOutputBoostMultiplierChange = viewModel::onOutputBoostMultiplierChange,
         onOutdoorMaxLoudnessEnabledChange = viewModel::onOutdoorMaxLoudnessEnabledChange,
         onVirtualShiftEnabledChange = viewModel::onVirtualShiftEnabledChange,
+        onThrottleResponseEnabledChange = viewModel::onThrottleResponseEnabledChange,
         onShiftFeelModeChange = viewModel::onShiftFeelModeChange,
         onIgnitionCeremonyEnabledChange = viewModel::onIgnitionCeremonyEnabledChange,
         onSpeakerProfileChange = viewModel::onSpeakerProfileChange,

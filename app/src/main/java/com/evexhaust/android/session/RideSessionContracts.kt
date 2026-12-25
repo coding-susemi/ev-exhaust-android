@@ -67,6 +67,7 @@ data class AudioControlSettings(
     val outdoorMaxLoudnessEnabled: Boolean = false,
     val soundResponseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
     val volumeFollowsPeakSpeed: Boolean = false,
+    val throttleResponseEnabled: Boolean = true,
 ) {
     fun toLiveSnapshot(
         motion: MotionTelemetry,
@@ -78,8 +79,8 @@ data class AudioControlSettings(
     ): SynthControlSnapshot = SynthControlSnapshot(
         speedKmh = motion.speedKmh,
         peakSpeedKmh = peakSpeedKmh,
-        throttleLoad = motion.throttleLoad,
-        decelOverrun = motion.decelOverrun,
+        throttleLoad = if (throttleResponseEnabled) motion.throttleLoad else 0f,
+        decelOverrun = if (throttleResponseEnabled) motion.decelOverrun else 0f,
         preset = preset,
         volumeMode = volumeMode,
         userVolume = userVolume,
@@ -94,7 +95,7 @@ data class AudioControlSettings(
         chassisResonanceEnabled = chassisResonanceEnabled,
         speakerProfileEnabled = speakerProfileEnabled,
         speakerProfile = speakerProfile,
-        isTakeoffActive = motion.isTakeoffActive,
+        isTakeoffActive = throttleResponseEnabled && motion.isTakeoffActive,
         manualShiftSeq = manualShiftSeq,
         manualShiftDelta = if (virtualShiftEnabled) manualShiftDelta else 0,
         ignitionTriggerSeq = ignitionTriggerSeq,
@@ -102,6 +103,7 @@ data class AudioControlSettings(
         outdoorMaxLoudnessEnabled = outdoorMaxLoudnessEnabled,
         soundResponseCurve = soundResponseCurve,
         volumeFollowsPeakSpeed = volumeFollowsPeakSpeed,
+        throttleResponseEnabled = throttleResponseEnabled,
     )
 
     fun toSilencedSnapshot(
@@ -135,6 +137,7 @@ data class AudioControlSettings(
         outdoorMaxLoudnessEnabled = outdoorMaxLoudnessEnabled,
         soundResponseCurve = soundResponseCurve,
         volumeFollowsPeakSpeed = volumeFollowsPeakSpeed,
+        throttleResponseEnabled = throttleResponseEnabled,
     )
 
     companion object {
@@ -153,6 +156,7 @@ data class AudioControlSettings(
             outdoorMaxLoudnessEnabled = config.outdoorMaxLoudnessEnabled,
             soundResponseCurve = config.soundResponseCurve,
             volumeFollowsPeakSpeed = config.volumeFollowsPeakSpeed,
+            throttleResponseEnabled = config.throttleResponseEnabled,
         )
     }
 }

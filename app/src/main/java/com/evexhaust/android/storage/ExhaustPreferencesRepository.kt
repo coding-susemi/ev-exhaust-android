@@ -62,6 +62,7 @@ data class ExhaustPreferences(
     val outdoorMaxLoudnessEnabled: Boolean = false,
     val soundResponseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
     val volumeFollowsPeakSpeed: Boolean = false,
+    val throttleResponseEnabled: Boolean = true,
 ) {
     companion object {
         const val DEFAULT_USER_VOLUME = 0.8f
@@ -172,6 +173,12 @@ class ExhaustPreferencesRepository(
     suspend fun setVirtualShiftEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.VIRTUAL_SHIFT_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setThrottleResponseEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.THROTTLE_RESPONSE_ENABLED] = enabled
         }
     }
 
@@ -298,6 +305,7 @@ class ExhaustPreferencesRepository(
             peakSpeedKmh = this[Keys.PEAK_SPEED_KMH]?.takeIf { it in SoundPeak.rangeKmh } ?: SoundPeak.DEFAULT_KMH,
             outputBoostMultiplier = outputBoostMultiplier,
             virtualShiftEnabled = this[Keys.VIRTUAL_SHIFT_ENABLED] ?: true,
+            throttleResponseEnabled = this[Keys.THROTTLE_RESPONSE_ENABLED] ?: true,
             shiftFeelMode = parseEnum(this[Keys.SHIFT_FEEL_MODE], ShiftFeelMode.SPORTY),
             ignitionCeremonyEnabled = this[Keys.IGNITION_CEREMONY_ENABLED] ?: true,
             speakerProfile = parseEnum(this[Keys.SPEAKER_PROFILE], SpeakerProfile.COMPACT_EXTERNAL),
@@ -340,6 +348,7 @@ class ExhaustPreferencesRepository(
         val OUTPUT_BOOST_ENABLED = booleanPreferencesKey("output_boost_enabled")
         val OUTPUT_BOOST_MULTIPLIER = floatPreferencesKey("output_boost_multiplier")
         val VIRTUAL_SHIFT_ENABLED = booleanPreferencesKey("virtual_shift_enabled")
+        val THROTTLE_RESPONSE_ENABLED = booleanPreferencesKey("throttle_response_enabled")
         val SHIFT_FEEL_MODE = stringPreferencesKey("shift_feel_mode")
         val IGNITION_CEREMONY_ENABLED = booleanPreferencesKey("ignition_ceremony_enabled")
         val SPEAKER_PROFILE = stringPreferencesKey("speaker_profile")

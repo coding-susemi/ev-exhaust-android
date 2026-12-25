@@ -219,8 +219,9 @@ internal fun computeThrottleMeterLevel(
     isRunning: Boolean,
     peakSpeedKmh: Int = SoundPeak.DEFAULT_KMH,
     responseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
+    throttleResponseEnabled: Boolean = true,
 ): Float {
-    if (!isRunning) return 0f
+    if (!isRunning || !throttleResponseEnabled) return 0f
     val safeThrottle = if (throttleLoad.isFinite()) throttleLoad.coerceIn(0f, 1f) else 0f
     val safeRpm = if (currentRpm.isFinite() && currentRpm > 0f) (currentRpm / 5500f).coerceIn(0f, 1f) else 0f
     val speedProgress = cockpitPeakFeelProgress(speedKmh, peakSpeedKmh, responseCurve)

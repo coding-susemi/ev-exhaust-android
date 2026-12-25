@@ -70,6 +70,7 @@ class ExhaustPreferencesRepositoryTest {
             assertEquals(60, loaded.peakSpeedKmh)
             assertEquals(2.0f, loaded.outputBoostMultiplier, 0.0001f)
             assertFalse(loaded.outdoorMaxLoudnessEnabled)
+            assertTrue(loaded.throttleResponseEnabled)
         } finally {
             scope.cancel()
         }
@@ -425,6 +426,33 @@ class ExhaustPreferencesRepositoryTest {
             assertNull(repository.preferences.first().bleCscDeviceAddress)
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun persistsAndReloadsThrottleResponseEnabledAcrossRestart() = runBlocking {
+        val file = File(tempFolder.newFolder("throttle_roundtrip"), "prefs.preferences_pb")
+
+        val writerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val store = PreferenceDataStoreFactory.create(scope = writerScope) { file }
+            val repo = ExhaustPreferencesRepository(store)
+            assertTrue(repo.preferences.first().throttleResponseEnabled)
+            repo.setThrottleResponseEnabled(false)
+            assertFalse(repo.preferences.first().throttleResponseEnabled)
+        } finally {
+            writerScope.cancel()
+        }
+
+        val readerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val store = PreferenceDataStoreFactory.create(scope = readerScope) { file }
+            val repo = ExhaustPreferencesRepository(store)
+            assertFalse(repo.preferences.first().throttleResponseEnabled)
+            repo.setThrottleResponseEnabled(true)
+            assertTrue(repo.preferences.first().throttleResponseEnabled)
+        } finally {
+            readerScope.cancel()
         }
     }
 }

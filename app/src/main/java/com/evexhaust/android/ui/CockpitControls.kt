@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -141,31 +142,51 @@ internal fun GaugeControls(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CockpitTogglePlate(
+                        label = "정차 배기음",
+                        checked = slice.idleEngineSoundEnabled,
+                        testTag = DashboardTestTags.IDLE_ENGINE_SOUND_SWITCH,
+                        onCheckedChange = actions.onToggleIdleEngineSound,
+                        modifier = Modifier.weight(1f),
+                        height = keyHeight,
+                        compact = true,
+                        stackedPill = true,
+                        animLabelPrefix = "idle",
+                    )
+                    CockpitTogglePlate(
+                        label = "기어 변속",
+                        checked = slice.virtualShiftEnabled,
+                        testTag = DashboardTestTags.MAIN_VIRTUAL_SHIFT_SWITCH,
+                        onCheckedChange = actions.onVirtualShiftEnabledChange,
+                        modifier = Modifier.weight(1f),
+                        height = keyHeight,
+                        compact = true,
+                        stackedPill = true,
+                        animLabelPrefix = "shift",
+                    )
+                }
                 CockpitTogglePlate(
-                    label = "정차 배기음",
-                    checked = slice.idleEngineSoundEnabled,
-                    testTag = DashboardTestTags.IDLE_ENGINE_SOUND_SWITCH,
-                    onCheckedChange = actions.onToggleIdleEngineSound,
+                    label = "스로틀",
+                    semanticLabel = "스로틀 반응",
+                    checked = slice.throttleResponseEnabled,
+                    testTag = DashboardTestTags.MAIN_THROTTLE_RESPONSE_SWITCH,
+                    onCheckedChange = actions.onThrottleResponseEnabledChange,
                     modifier = Modifier.fillMaxWidth(),
                     height = keyHeight,
                     compact = false,
-                    animLabelPrefix = "idle",
-                )
-                CockpitTogglePlate(
-                    label = "기어 변속",
-                    checked = slice.virtualShiftEnabled,
-                    testTag = DashboardTestTags.MAIN_VIRTUAL_SHIFT_SWITCH,
-                    onCheckedChange = actions.onVirtualShiftEnabledChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    height = keyHeight,
-                    compact = false,
-                    animLabelPrefix = "shift",
+                    stackedPill = false,
+                    animLabelPrefix = "throttle",
                 )
             }
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MainInstruments.blockGap),
+                horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CockpitTogglePlate(
@@ -176,6 +197,7 @@ internal fun GaugeControls(
                     modifier = Modifier.weight(1f),
                     height = keyHeight,
                     compact = compact,
+                    stackedPill = true,
                     animLabelPrefix = "idle",
                 )
                 CockpitTogglePlate(
@@ -186,7 +208,20 @@ internal fun GaugeControls(
                     modifier = Modifier.weight(1f),
                     height = keyHeight,
                     compact = compact,
+                    stackedPill = true,
                     animLabelPrefix = "shift",
+                )
+                CockpitTogglePlate(
+                    label = "스로틀",
+                    semanticLabel = "스로틀 반응",
+                    checked = slice.throttleResponseEnabled,
+                    testTag = DashboardTestTags.MAIN_THROTTLE_RESPONSE_SWITCH,
+                    onCheckedChange = actions.onThrottleResponseEnabledChange,
+                    modifier = Modifier.weight(1f),
+                    height = keyHeight,
+                    compact = compact,
+                    stackedPill = true,
+                    animLabelPrefix = "throttle",
                 )
             }
         }
@@ -202,6 +237,8 @@ internal fun CockpitTogglePlate(
     modifier: Modifier = Modifier,
     height: Dp = CockpitSpacing.controlTargetMin,
     compact: Boolean = false,
+    stackedPill: Boolean = false,
+    semanticLabel: String = label,
     animLabelPrefix: String = testTag,
 ) {
     val extended = LocalCockpitExtendedColors.current
@@ -242,15 +279,34 @@ internal fun CockpitTogglePlate(
         label = "${animLabelPrefix}StateColor",
     )
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val labelBase = if (compact) 13.0f else 14.0f
-    val labelSp = (labelBase / fontScale).coerceIn(9.5f, labelBase).sp
-    val stateBase = if (checked) 9.0f else 8.5f
+    val labelBase = when {
+        stackedPill && compact -> 11.4f
+        stackedPill -> 12.2f
+        compact -> 13.0f
+        else -> 14.0f
+    }
+    val labelMin = if (stackedPill) 7.5f else 9.5f
+    val labelSp = (labelBase / fontScale).coerceIn(labelMin, labelBase).sp
+    val stateBase = when {
+        stackedPill && checked -> 8.5f
+        stackedPill -> 8.0f
+        checked -> 9.0f
+        else -> 8.5f
+    }
     val stateSp = (stateBase / fontScale).coerceIn(6.5f, stateBase).sp
     val haptic = LocalHapticFeedback.current
     Box(
         modifier
             .height(height),
     ) {
+        val toggleModifier = Modifier
+            .matchParentSize()
+            .testTag(testTag)
+            .semantics { contentDescription = semanticLabel }
+            .toggleable(value = checked, role = Role.Switch) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onCheckedChange(it)
+            }
         MetalPlate(R.drawable.cockpit_idle_wide, Modifier.matchParentSize(), illuminated = checked)
         Box(
             Modifier
@@ -277,108 +333,186 @@ internal fun CockpitTogglePlate(
                     shape = CockpitShapes.control,
                 ),
         )
-        Row(
-            Modifier
-                .matchParentSize()
-                .testTag(testTag)
-                .semantics { contentDescription = label }
-                .toggleable(value = checked, role = Role.Switch) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onCheckedChange(it)
-                }
-                .padding(horizontal = if (compact) 9.dp else 11.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(if (compact) 11.dp else 13.dp)
-                    .drawBehind {
-                        if (checked) {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(accent.copy(alpha = 0.65f), Color.Transparent),
-                                    center = center,
-                                    radius = size.minDimension * 0.78f,
-                                ),
-                                radius = size.minDimension * 0.78f,
-                                center = center,
-                            )
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Spacer(Modifier.size(if (compact) 7.dp else 8.dp).background(dotColor, CircleShape))
-            }
-            Text(
-                text = label,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap().copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = labelSp,
-                    lineHeight = 1.25.em,
+        if (stackedPill) {
+            val pillHeight = if (height >= 52.dp) 19.dp else 17.dp
+            val pillWidth = if (compact) 46.dp else 50.dp
+            val knobSize = if (height >= 52.dp) 13.dp else 11.dp
+            Column(
+                toggleModifier.padding(
+                    horizontal = if (compact) 5.dp else 7.dp,
+                    vertical = if (height >= 52.dp) 3.dp else 2.dp,
                 ),
-                color = labelColor,
-                maxLines = 1,
-                softWrap = false,
-            )
-            Box(
-                Modifier
-                    .size(if (compact) 46.dp else 50.dp, 22.dp)
-                    .background(trackColor, CockpitShapes.pill)
-                    .border(
-                        width = if (checked) 1.2.dp else CockpitSpacing.hairline,
-                        color = if (checked) accent else MainInstruments.steel,
-                        shape = CockpitShapes.pill,
-                    )
-                    .padding(horizontal = 3.dp),
-                contentAlignment = Alignment.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(if (height >= 52.dp) 3.dp else 2.dp, Alignment.CenterVertically),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    if (checked) {
-                        Text(
-                            text = "ON",
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = stateSp,
-                                lineHeight = 1.1.em,
-                            ),
-                            color = stateColor,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                        Spacer(
-                            Modifier
-                                .size(15.dp)
-                                .background(extended.onAccent, CircleShape),
-                        )
-                    } else {
-                        Spacer(
-                            Modifier
-                                .size(15.dp)
-                                .background(Color(0xFF9AB0C0), CircleShape),
-                        )
-                        Text(
-                            text = "OFF",
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = stateSp,
-                                lineHeight = 1.1.em,
-                            ),
-                            color = stateColor,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
+                    ToggleLedIndicator(checked = checked, accent = accent, dotColor = dotColor, haloSize = 10.dp, coreSize = 6.dp)
+                    Text(
+                        text = remember(label) { AnnotatedString(label) },
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap().copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = labelSp,
+                            lineHeight = 1.25.em,
+                        ),
+                        color = labelColor,
+                        maxLines = 1,
+                        softWrap = true,
+                    )
                 }
+                ToggleSwitchPill(
+                    checked = checked,
+                    accent = accent,
+                    onAccent = extended.onAccent,
+                    trackColor = trackColor,
+                    stateColor = stateColor,
+                    stateSp = stateSp,
+                    pillWidth = pillWidth,
+                    pillHeight = pillHeight,
+                    knobSize = knobSize,
+                )
+            }
+        } else {
+            Row(
+                toggleModifier.padding(horizontal = if (compact) 9.dp else 11.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ToggleLedIndicator(
+                    checked = checked,
+                    accent = accent,
+                    dotColor = dotColor,
+                    haloSize = if (compact) 11.dp else 13.dp,
+                    coreSize = if (compact) 7.dp else 8.dp,
+                )
+                Text(
+                    text = label,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium.withKoreanPhraseWrap().copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = labelSp,
+                        lineHeight = 1.25.em,
+                    ),
+                    color = labelColor,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                ToggleSwitchPill(
+                    checked = checked,
+                    accent = accent,
+                    onAccent = extended.onAccent,
+                    trackColor = trackColor,
+                    stateColor = stateColor,
+                    stateSp = stateSp,
+                    pillWidth = if (compact) 46.dp else 50.dp,
+                    pillHeight = 22.dp,
+                    knobSize = 15.dp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToggleLedIndicator(
+    checked: Boolean,
+    accent: Color,
+    dotColor: Color,
+    haloSize: Dp,
+    coreSize: Dp,
+) {
+    Box(
+        modifier = Modifier
+            .size(haloSize)
+            .drawBehind {
+                if (checked) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(accent.copy(alpha = 0.65f), Color.Transparent),
+                            center = center,
+                            radius = size.minDimension * 0.78f,
+                        ),
+                        radius = size.minDimension * 0.78f,
+                        center = center,
+                    )
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Spacer(Modifier.size(coreSize).background(dotColor, CircleShape))
+    }
+}
+
+@Composable
+private fun ToggleSwitchPill(
+    checked: Boolean,
+    accent: Color,
+    onAccent: Color,
+    trackColor: Color,
+    stateColor: Color,
+    stateSp: androidx.compose.ui.unit.TextUnit,
+    pillWidth: Dp,
+    pillHeight: Dp,
+    knobSize: Dp,
+) {
+    Box(
+        Modifier
+            .size(pillWidth, pillHeight)
+            .background(trackColor, CockpitShapes.pill)
+            .border(
+                width = if (checked) 1.2.dp else CockpitSpacing.hairline,
+                color = if (checked) accent else MainInstruments.steel,
+                shape = CockpitShapes.pill,
+            )
+            .padding(horizontal = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            if (checked) {
+                Text(
+                    text = "ON",
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = stateSp,
+                        lineHeight = 1.1.em,
+                    ),
+                    color = stateColor,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Spacer(
+                    Modifier
+                        .size(knobSize)
+                        .background(onAccent, CircleShape),
+                )
+            } else {
+                Spacer(
+                    Modifier
+                        .size(knobSize)
+                        .background(Color(0xFF9AB0C0), CircleShape),
+                )
+                Text(
+                    text = "OFF",
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = stateSp,
+                        lineHeight = 1.1.em,
+                    ),
+                    color = stateColor,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }

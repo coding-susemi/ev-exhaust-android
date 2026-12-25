@@ -317,6 +317,7 @@ internal class CockpitMotionState(
             throttleLoad = slice.throttleLoad,
             currentRpm = slice.currentRpm,
             isRunning = slice.isRunning,
+            throttleResponseEnabled = slice.throttleResponseEnabled,
         )
         val targetOut = computeAudioOutputMeterLevel(
             peakSpeedKmh = slice.peakSpeedKmh,
@@ -338,7 +339,7 @@ internal class CockpitMotionState(
         glowSpring = SpringScalarState(targetGlow, 0f)
         thrSpring = SpringScalarState(targetThr, 0f)
         outSpring = SpringScalarState(targetOut, 0f)
-        thrPeak = VuPeakHoldState(if (slice.isRunning) targetThr else 0f, 0f)
+        thrPeak = VuPeakHoldState(if (slice.isRunning && slice.throttleResponseEnabled) targetThr else 0f, 0f)
         val outMutedOrOff = !slice.isRunning || slice.isUserMuted || slice.isSafetyMuted
         outPeak = VuPeakHoldState(if (outMutedOrOff) 0f else targetOut, 0f)
         springProgress = targetProgress
@@ -372,6 +373,7 @@ internal class CockpitMotionState(
             throttleLoad = slice.throttleLoad,
             currentRpm = slice.currentRpm,
             isRunning = slice.isRunning,
+            throttleResponseEnabled = slice.throttleResponseEnabled,
         )
         val targetOut = computeAudioOutputMeterLevel(
             peakSpeedKmh = slice.peakSpeedKmh,
@@ -391,7 +393,8 @@ internal class CockpitMotionState(
         outSpring = stepSpringScalar(outSpring, targetOut, dtSec, reducedMotion = false)
 
         val outMutedOrOff = !slice.isRunning || slice.isUserMuted || slice.isSafetyMuted
-        thrPeak = stepVuPeakHold(thrPeak, targetThr, isMutedOrOff = !slice.isRunning, dtSec = dtSec, reducedMotion = false)
+        val thrMutedOrOff = !slice.isRunning || !slice.throttleResponseEnabled
+        thrPeak = stepVuPeakHold(thrPeak, targetThr, isMutedOrOff = thrMutedOrOff, dtSec = dtSec, reducedMotion = false)
         outPeak = stepVuPeakHold(outPeak, targetOut, isMutedOrOff = outMutedOrOff, dtSec = dtSec, reducedMotion = false)
 
         val ceremonySample = currentCeremonySample(progressSpring.value)

@@ -525,6 +525,7 @@ private fun ClusterCenterTurbine(
     val slice = telemetryState.value
     val active = slice.isActiveOrStarting
 
+    val throttleEnabled = slice.throttleResponseEnabled
     val throttleLevel = if (active) {
         computeThrottleMeterLevel(
             peakSpeedKmh = slice.peakSpeedKmh,
@@ -533,6 +534,7 @@ private fun ClusterCenterTurbine(
             throttleLoad = slice.throttleLoad,
             currentRpm = slice.currentRpm,
             isRunning = slice.isRunning,
+            throttleResponseEnabled = throttleEnabled,
         )
     } else 0f
     val audioLevel = if (active) {
@@ -592,17 +594,29 @@ private fun ClusterCenterTurbine(
                 VerticalMicroMeter(
                     modifier = Modifier.requiredWidth(meterWidth),
                     headerTag = "스로틀",
-                    footerTag = "$throttlePct%",
-                    level = throttleLevel,
+                    footerTag = if (throttleEnabled) "$throttlePct%" else "OFF",
+                    level = if (throttleEnabled) throttleLevel else 0f,
                     activeColor = extended.accent,
                     peakColor = extended.gaugePeak60,
                     meterHeight = diameter,
                     testTag = DashboardTestTags.THROTTLE_VERTICAL_METER,
-                    semanticDescription = "스로틀 출력 $throttlePct%",
+                    semanticDescription = if (throttleEnabled) {
+                        "스로틀 출력 $throttlePct%"
+                    } else {
+                        "스로틀 반응 꺼짐 (순수 속도 비례)"
+                    },
                     compact = true,
                     levelProvider = { if (!active) 0f else if (motionState.reducedMotion) throttleLevel else motionState.throttleSpringLevel },
-                    peakLevelProvider = { if (!active) 0f else if (motionState.reducedMotion) throttleLevel else motionState.throttlePeakLevel },
-                    showPeakHoldCap = active && slice.isRunning,
+                    peakLevelProvider = {
+                        if (!active || !throttleEnabled) {
+                            0f
+                        } else if (motionState.reducedMotion) {
+                            throttleLevel
+                        } else {
+                            motionState.throttlePeakLevel
+                        }
+                    },
+                    showPeakHoldCap = active && slice.isRunning && throttleEnabled,
                 )
                 Box(
                     modifier = Modifier.size(diameter),
@@ -801,16 +815,35 @@ private fun ClusterRightControlBay(
             compact = compact,
         )
 
-        CockpitTogglePlate(
-            label = "기어 변속",
-            checked = state.isVirtualShiftEnabled,
-            testTag = DashboardTestTags.CLUSTER_VIRTUAL_SHIFT_SWITCH,
-            onCheckedChange = actions.onVirtualShiftEnabledChange,
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            height = CockpitSpacing.controlTargetMin,
-            compact = false,
-            animLabelPrefix = "clusterShift",
-        )
+            horizontalArrangement = Arrangement.spacedBy(CockpitSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CockpitTogglePlate(
+                label = "기어 변속",
+                checked = state.isVirtualShiftEnabled,
+                testTag = DashboardTestTags.CLUSTER_VIRTUAL_SHIFT_SWITCH,
+                onCheckedChange = actions.onVirtualShiftEnabledChange,
+                modifier = Modifier.weight(1f),
+                height = CockpitSpacing.controlTargetMin,
+                compact = true,
+                stackedPill = true,
+                animLabelPrefix = "clusterShift",
+            )
+            CockpitTogglePlate(
+                label = "스로틀",
+                semanticLabel = "스로틀 반응",
+                checked = state.isThrottleResponseEnabled,
+                testTag = DashboardTestTags.CLUSTER_THROTTLE_RESPONSE_SWITCH,
+                onCheckedChange = actions.onThrottleResponseEnabledChange,
+                modifier = Modifier.weight(1f),
+                height = CockpitSpacing.controlTargetMin,
+                compact = true,
+                stackedPill = true,
+                animLabelPrefix = "clusterThrottle",
+            )
+        }
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(

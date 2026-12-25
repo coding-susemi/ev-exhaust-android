@@ -161,6 +161,7 @@ class LandscapeClusterModeTest {
         var toggleIgnitionCount = 0
         var muteCount = 0
         var shiftToggleCount = 0
+        var throttleToggleCount = 0
         var lastVolume = state.preferences.userVolume
         var selectedPreset = state.preferences.preset
 
@@ -192,6 +193,10 @@ class LandscapeClusterModeTest {
                                 onVirtualShiftEnabledChange = { enabled ->
                                     shiftToggleCount += 1
                                     state = state.copy(preferences = state.preferences.copy(virtualShiftEnabled = enabled))
+                                },
+                                onThrottleResponseEnabledChange = { enabled ->
+                                    throttleToggleCount += 1
+                                    state = state.copy(preferences = state.preferences.copy(throttleResponseEnabled = enabled))
                                 },
                             ),
                         )
@@ -231,11 +236,21 @@ class LandscapeClusterModeTest {
             .assertIsDisplayed()
             .assertIsOn()
             .getUnclippedBoundsInRoot()
+        val clusterThrottleBounds = compose.onNodeWithTag(CLUSTER_THROTTLE_RESPONSE_SWITCH)
+            .assertIsDisplayed()
+            .assertIsOn()
+            .getUnclippedBoundsInRoot()
         val waveformBounds = compose.onNodeWithTag(CLUSTER_WAVEFORM_BAY).assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("Cluster shift switch >= 48dp: $clusterShiftBounds", clusterShiftBounds.height >= 48.dp)
+        assertTrue("Cluster throttle switch >= 48dp: $clusterThrottleBounds", clusterThrottleBounds.height >= 48.dp)
+        assertTrue(
+            "Cluster shift and throttle switches separated >= 8dp: $clusterShiftBounds vs $clusterThrottleBounds",
+            clusterThrottleBounds.left - clusterShiftBounds.right >= 8.dp,
+        )
         assertTrue("Cluster shift sits cleanly below waveform: $waveformBounds vs $clusterShiftBounds", clusterShiftBounds.top >= waveformBounds.bottom)
         assertTrue("Cluster shift separated from volume buttons >= 8dp: $clusterShiftBounds vs $volDown", volDown.top - clusterShiftBounds.bottom >= 8.dp)
         assertSingleLineNoClip(CLUSTER_VIRTUAL_SHIFT_SWITCH, "기어 변속")
+        assertSingleLineNoClip(CLUSTER_THROTTLE_RESPONSE_SWITCH, "스로틀")
 
         saveCaptureIfRequested("landscape-riding-neon-green-1.0x.png", 1600, 720)
 
@@ -246,7 +261,26 @@ class LandscapeClusterModeTest {
         assertSingleLineNoClip(GENERAL_MODE_BUTTON, "일반 모드")
         assertSingleLineNoClip(CLUSTER_PRESET_BUTTON, "SF EV 터빈")
         assertSingleLineNoClip(CLUSTER_VIRTUAL_SHIFT_SWITCH, "기어 변속")
+        assertSingleLineNoClip(CLUSTER_THROTTLE_RESPONSE_SWITCH, "스로틀")
         saveCaptureIfRequested("landscape-riding-neon-green-1.3x.png", 1600, 720)
+
+        compose.onNodeWithTag(CLUSTER_THROTTLE_RESPONSE_SWITCH).performClick()
+        compose.waitForIdle()
+        assertEquals(1, throttleToggleCount)
+        compose.onNodeWithTag(CLUSTER_THROTTLE_RESPONSE_SWITCH).assertIsOff().assertTextContains("OFF")
+        compose.onNodeWithTag(THROTTLE_VERTICAL_METER).assertTextContains("OFF")
+        saveCaptureIfRequested("landscape-riding-throttle-off-1.3x.png", 1600, 720)
+
+        compose.runOnUiThread { scale = 1.0f }
+        compose.waitForIdle()
+        saveCaptureIfRequested("landscape-riding-throttle-off-1.0x.png", 1600, 720)
+
+        compose.onNodeWithTag(CLUSTER_THROTTLE_RESPONSE_SWITCH).performClick()
+        compose.waitForIdle()
+        assertEquals(2, throttleToggleCount)
+        compose.onNodeWithTag(CLUSTER_THROTTLE_RESPONSE_SWITCH).assertIsOn().assertTextContains("ON")
+        compose.runOnUiThread { scale = 1.3f }
+        compose.waitForIdle()
 
         compose.onNodeWithTag(CLUSTER_VIRTUAL_SHIFT_SWITCH).performClick()
         compose.waitForIdle()
@@ -331,6 +365,9 @@ class LandscapeClusterModeTest {
                                 onVirtualShiftEnabledChange = { enabled ->
                                     state = state.copy(preferences = state.preferences.copy(virtualShiftEnabled = enabled))
                                 },
+                                onThrottleResponseEnabledChange = { enabled ->
+                                    state = state.copy(preferences = state.preferences.copy(throttleResponseEnabled = enabled))
+                                },
                             ),
                         )
                     }
@@ -351,7 +388,24 @@ class LandscapeClusterModeTest {
         assertSingleLineNoClip(CLUSTER_MODE_BUTTON, "계기판 모드")
         assertSingleLineNoClip(IDLE_ENGINE_SOUND_SWITCH, "정차 배기음")
         assertSingleLineNoClip(MAIN_VIRTUAL_SHIFT_SWITCH, "기어 변속")
+        assertSingleLineNoClip(MAIN_THROTTLE_RESPONSE_SWITCH, "스로틀")
         saveCaptureIfRequested("portrait-home-riding-1.3x.png", 720, 1600)
+
+        compose.onNodeWithTag(MAIN_THROTTLE_RESPONSE_SWITCH).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(MAIN_THROTTLE_RESPONSE_SWITCH).assertIsOff().assertTextContains("OFF")
+        compose.onNodeWithTag(THROTTLE_VERTICAL_METER).assertTextContains("OFF")
+        saveCaptureIfRequested("portrait-home-throttle-off-1.3x.png", 720, 1600)
+
+        compose.runOnUiThread { scale = 1.0f }
+        compose.waitForIdle()
+        saveCaptureIfRequested("portrait-home-throttle-off-1.0x.png", 720, 1600)
+
+        compose.onNodeWithTag(MAIN_THROTTLE_RESPONSE_SWITCH).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(MAIN_THROTTLE_RESPONSE_SWITCH).assertIsOn().assertTextContains("ON")
+        compose.runOnUiThread { scale = 1.3f }
+        compose.waitForIdle()
 
         compose.onNodeWithTag(MAIN_VIRTUAL_SHIFT_SWITCH).performClick()
         compose.waitForIdle()

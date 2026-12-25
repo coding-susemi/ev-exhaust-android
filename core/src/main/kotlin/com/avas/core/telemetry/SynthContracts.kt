@@ -118,6 +118,7 @@ data class SynthConfig(
     val outdoorMaxLoudnessEnabled: Boolean = false,
     val soundResponseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
     val volumeFollowsPeakSpeed: Boolean = false,
+    val throttleResponseEnabled: Boolean = true,
 )
 
 data class SynthControlSnapshot(
@@ -147,6 +148,7 @@ data class SynthControlSnapshot(
     val outdoorMaxLoudnessEnabled: Boolean = false,
     val soundResponseCurve: SoundResponseCurve = SoundResponseCurve.RESPONSIVE,
     val volumeFollowsPeakSpeed: Boolean = false,
+    val throttleResponseEnabled: Boolean = true,
 ) {
     fun isOutdoorLoudnessActive(): Boolean =
         outdoorMaxLoudnessEnabled && !(speakerProfileEnabled && speakerProfile == SpeakerProfile.HEADPHONES_HELMET)

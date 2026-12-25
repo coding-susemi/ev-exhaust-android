@@ -7,9 +7,11 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertRangeInfoEquals
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -177,5 +179,36 @@ class SimulatorDialTest {
         ring.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(-1f)) }
         ring.assertRangeInfoEquals(ProgressBarRangeInfo(0f, 0f..cap))
         assertEquals(listOf(cap, 0f), speeds)
+    }
+
+    @Test
+    fun throttleDragRemainsFunctionalWhenThrottleResponseDisabled() {
+        val cap = SoundPeak.CAP_KMH.toFloat()
+        state.value = RiderDashboardUiState(
+            selectedMode = RideMode.SIMULATOR,
+            telemetry = com.evexhaust.android.session.RideUiTelemetry(
+                mode = RideMode.SIMULATOR,
+                isRunning = true,
+                currentRpm = 3200f,
+                motionTelemetry = com.avas.core.telemetry.MotionTelemetry.stopped().copy(
+                    speedKmh = 42f,
+                    throttleLoad = 0.8f,
+                ),
+            ),
+            preferences = com.evexhaust.android.storage.ExhaustPreferences(throttleResponseEnabled = false),
+        )
+        mount()
+        compose.onNodeWithTag(DashboardTestTags.THROTTLE_VERTICAL_METER)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("스로틀 반응 꺼짐 (순수 속도 비례)")
+            .assertTextContains("OFF")
+        val rail = compose.onNodeWithTag("${DashboardTestTags.THROTTLE_VERTICAL_METER}_rail", useUnmergedTree = true)
+        rail.performTouchInput {
+            down(Offset(center.x, height - 1f))
+            moveTo(center)
+            moveTo(Offset(center.x, 0f))
+            up()
+        }
+        assertTrue("Expected drag speed updates even when throttle response OFF: $speeds", speeds.any { it > 0f } && speeds.last() >= cap - 1f)
     }
 }

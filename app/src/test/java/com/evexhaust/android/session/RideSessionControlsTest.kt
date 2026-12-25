@@ -366,6 +366,49 @@ class RideSessionControlsTest {
         coordinator.stop()
     }
 
+    @Test
+    fun throttleResponseDisabledDoubleGuardsLiveSnapshotAndSuppressesTakeoffInCoordinator() {
+        var nowNanos = 1_000_000_000L
+        val dispatcher = StandardTestDispatcher()
+        val scope = TestScope(dispatcher)
+        val coordinator = createCoordinator(scope, dispatcher) { nowNanos }
+
+        val disabledSettings = AudioControlSettings(
+            throttleResponseEnabled = false,
+            virtualShiftEnabled = false,
+        )
+        val rawMotion = com.avas.core.telemetry.MotionTelemetry.stopped().copy(
+            speedKmh = 30f,
+            speedMps = 30f / 3.6f,
+            throttleLoad = 0.92f,
+            decelOverrun = 0.78f,
+            isTakeoffActive = true,
+            isExhaustMotionAudible = true,
+            motionState = MotionState.MOVING,
+        )
+        val liveSnap = disabledSettings.toLiveSnapshot(
+            motion = rawMotion,
+            masterOutputEnabled = true,
+            takeoffTriggerSeq = 5L,
+        )
+        assertFalse(liveSnap.throttleResponseEnabled)
+        assertEquals(0f, liveSnap.throttleLoad, 0f)
+        assertEquals(0f, liveSnap.decelOverrun, 0f)
+        assertFalse(liveSnap.isTakeoffActive)
+        assertEquals(5L, liveSnap.takeoffTriggerSeq)
+
+        val silencedSnap = disabledSettings.toSilencedSnapshot(takeoffTriggerSeq = 5L)
+        assertFalse(silencedSnap.throttleResponseEnabled)
+
+        coordinator.updateAudioSettings(disabledSettings)
+        assertEquals(SessionError.NONE, coordinator.start(RideMode.SIMULATOR))
+        coordinator.triggerSimulatorTakeoffPulse()
+        nowNanos += STEP_20MS_NANOS
+        coordinator.stepOnce(nowNanos)
+        assertEquals(0f, renderMaxAbs(coordinator.synthEngine, blocks = 20), 0f)
+        coordinator.stop()
+    }
+
     private fun createCoordinator(
         scope: TestScope,
         dispatcher: TestDispatcher,

@@ -232,6 +232,7 @@ private fun GyroHudWithFlankingMeters(
     val motionState = rememberCockpitMotionState(telemetryState)
     val extended = LocalCockpitExtendedColors.current
     val gyroSecondary = resolveGyroSecondaryColor(extended.accent)
+    val throttleEnabled = slice.throttleResponseEnabled
     val throttleLevel = computeThrottleMeterLevel(
         peakSpeedKmh = slice.peakSpeedKmh,
         responseCurve = slice.soundResponseCurve,
@@ -239,6 +240,7 @@ private fun GyroHudWithFlankingMeters(
         throttleLoad = slice.throttleLoad,
         currentRpm = slice.currentRpm,
         isRunning = slice.isRunning,
+        throttleResponseEnabled = throttleEnabled,
     )
     val audioLevel = computeAudioOutputMeterLevel(
         peakSpeedKmh = slice.peakSpeedKmh,
@@ -265,17 +267,29 @@ private fun GyroHudWithFlankingMeters(
             modifier = Modifier.requiredWidth(meterWidth),
             onSpeedChange = if (simulator != null) actions.onSimulatorSpeedChange else null,
             headerTag = "스로틀",
-            footerTag = "$throttlePct%",
-            level = throttleLevel,
+            footerTag = if (throttleEnabled) "$throttlePct%" else "OFF",
+            level = if (throttleEnabled) throttleLevel else 0f,
             activeColor = extended.accent,
             peakColor = extended.gaugePeak60,
             meterHeight = gaugeHeight,
             testTag = DashboardTestTags.THROTTLE_VERTICAL_METER,
-            semanticDescription = "스로틀 RPM 출력 $throttlePct%",
+            semanticDescription = if (throttleEnabled) {
+                "스로틀 RPM 출력 $throttlePct%"
+            } else {
+                "스로틀 반응 꺼짐 (순수 속도 비례)"
+            },
             compact = compact,
             levelProvider = { if (motionState.reducedMotion) throttleLevel else motionState.throttleSpringLevel },
-            peakLevelProvider = { if (motionState.reducedMotion) throttleLevel else motionState.throttlePeakLevel },
-            showPeakHoldCap = slice.isRunning,
+            peakLevelProvider = {
+                if (!throttleEnabled) {
+                    0f
+                } else if (motionState.reducedMotion) {
+                    throttleLevel
+                } else {
+                    motionState.throttlePeakLevel
+                }
+            },
+            showPeakHoldCap = slice.isRunning && throttleEnabled,
         )
         Box(
             modifier = Modifier.size(gaugeHeight),

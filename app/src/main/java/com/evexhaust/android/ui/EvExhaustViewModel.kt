@@ -437,6 +437,11 @@ class EvExhaustViewModel(
         viewModelScope.launch { container.preferencesRepository.setVirtualShiftEnabled(enabled) }
     }
 
+    fun onThrottleResponseEnabledChange(enabled: Boolean) {
+        updateAudioPreferences { copy(throttleResponseEnabled = enabled) }
+        viewModelScope.launch { container.preferencesRepository.setThrottleResponseEnabled(enabled) }
+    }
+
     fun onShiftFeelModeChange(mode: ShiftFeelMode) {
         updateAudioPreferences { copy(shiftFeelMode = mode) }
         viewModelScope.launch { container.preferencesRepository.setShiftFeelMode(mode) }
@@ -558,6 +563,7 @@ class EvExhaustViewModel(
             idleEngineSoundEnabled = idleEngineSoundEnabled,
             outputBoostMultiplier = outputBoostMultiplier,
             virtualShiftEnabled = virtualShiftEnabled,
+            throttleResponseEnabled = throttleResponseEnabled,
             shiftFeelMode = shiftFeelMode,
             ignitionCeremonyEnabled = ignitionCeremonyEnabled,
             speakerProfileEnabled = true,

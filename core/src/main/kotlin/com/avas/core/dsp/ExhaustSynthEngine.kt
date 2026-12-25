@@ -60,6 +60,7 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
             outdoorMaxLoudnessEnabled = config.outdoorMaxLoudnessEnabled,
             soundResponseCurve = config.soundResponseCurve,
             volumeFollowsPeakSpeed = config.volumeFollowsPeakSpeed,
+            throttleResponseEnabled = config.throttleResponseEnabled,
         ),
     )
 
@@ -253,11 +254,12 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         val masterVol = masterGainSmoother.process(targetMasterVol)
         val boostDrive = boostDriveSmoother.process(targetBoostDrive)
 
+        val effectiveTakeoffActive = snapshot.throttleResponseEnabled && snapshot.isTakeoffActive
         val effectiveProgress = if (snapshot.virtualShiftEnabled) {
             virtualShiftEngine.processSample(
                 snapshot.speedKmh,
                 snapshot.peakSpeedKmh,
-                snapshot.isTakeoffActive,
+                effectiveTakeoffActive,
                 snapshot.manualShiftSeq,
                 snapshot.manualShiftDelta,
                 snapshot.shiftFeelMode,
@@ -279,14 +281,16 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
         }
 
         // Clock trigger sequences even during mute; a closed gate must not queue new attacks.
+        val effectiveLoad = if (snapshot.throttleResponseEnabled) snapshot.throttleLoad else 0f
         val oneShots = ignitionAndTakeoffProcessor.processSample(
             snapshot.preset,
             snapshot.ignitionCeremonyEnabled,
             snapshot.speedKmh,
-            snapshot.throttleLoad,
+            effectiveLoad,
             snapshot.isTakeoffActive,
             snapshot.ignitionTriggerSeq,
             snapshot.takeoffTriggerSeq,
+            snapshot.throttleResponseEnabled,
         )
         if (muted) {
             satDeltaLpf.process(0f)
@@ -340,8 +344,8 @@ class ExhaustSynthEngine(val config: SynthConfig = SynthConfig()) {
     }
 
     private fun renderBlendedVoices(snapshot: SynthControlSnapshot, progress: Float): Float {
-        val load = snapshot.throttleLoad
-        val overrun = snapshot.decelOverrun
+        val load = if (snapshot.throttleResponseEnabled) snapshot.throttleLoad else 0f
+        val overrun = if (snapshot.throttleResponseEnabled) snapshot.decelOverrun else 0f
 
         var blended = 0.0
         var weightSum = 0.0

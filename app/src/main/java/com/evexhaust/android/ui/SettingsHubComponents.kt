@@ -69,7 +69,11 @@ internal fun buildPrimarySettingsRows(state: RiderDashboardUiState): List<Settin
         ShiftFeelMode.HARD -> "하드"
     }
     val shiftSummary = if (state.preferences.virtualShiftEnabled) shiftLabel else "직결"
-    val soundStatus = "${state.activePreset.toKoreanTitle()} · $shiftSummary"
+    val soundStatus = if (state.preferences.throttleResponseEnabled) {
+        "${state.activePreset.toKoreanTitle()} · $shiftSummary"
+    } else {
+        "$shiftSummary · 스로틀 OFF"
+    }
     val volumePart = if (state.telemetry.isUserMuted) {
         "음소거"
     } else {
@@ -114,7 +118,12 @@ internal fun buildPrimarySettingsRows(state: RiderDashboardUiState): List<Settin
         SettingsMenuSpec(
             EvSettingsPage.SOUND_ENGINE, DashboardTestTags.SETTINGS_ROW_SOUND_ENGINE,
             EvSettingsPage.SOUND_ENGINE.title, soundStatus,
-            if (state.preferences.virtualShiftEnabled) accent else CockpitColors.TextSecondary, SoundTileTint,
+            if (state.preferences.virtualShiftEnabled && state.preferences.throttleResponseEnabled) {
+                accent
+            } else {
+                CockpitColors.TextSecondary
+            },
+            SoundTileTint,
         ),
         SettingsMenuSpec(
             EvSettingsPage.OUTPUT_TUNING, DashboardTestTags.SETTINGS_ROW_OUTPUT_TUNING,

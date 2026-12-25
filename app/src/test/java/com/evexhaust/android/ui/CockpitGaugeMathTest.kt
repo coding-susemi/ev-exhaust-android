@@ -211,6 +211,28 @@ class CockpitGaugeMathTest {
         val cruiseThr = computeThrottleMeterLevel(48f, 0.45f, 2800f, isRunning = true)
         val peakThr = computeThrottleMeterLevel(60f, 0.95f, 5200f, isRunning = true)
         assertTrue("idle=$idleThr cruise=$cruiseThr peak=$peakThr", idleThr > 0f && cruiseThr > idleThr && peakThr > cruiseThr)
+        assertEquals(
+            0f,
+            computeThrottleMeterLevel(60f, 0.95f, 5200f, isRunning = true, throttleResponseEnabled = false),
+            0f,
+        )
+
+        val motion = CockpitMotionState(initialReducedMotion = false)
+        val activeSlice = CockpitTelemetrySlice(
+            speedKmh = 45f,
+            throttleLoad = 0.85f,
+            currentRpm = 4200f,
+            isRunning = true,
+            throttleResponseEnabled = true,
+        )
+        motion.syncStatic(activeSlice)
+        assertTrue(motion.throttleSpringLevel > 0.7f)
+        assertTrue(motion.throttlePeakLevel > 0.7f)
+        val offSlice = activeSlice.copy(throttleResponseEnabled = false)
+        repeat(120) { motion.stepFrame(offSlice, 1f, 1f / 60f) }
+        assertTrue("throttleSpringLevel must settle to 0 when OFF: ${motion.throttleSpringLevel}", motion.throttleSpringLevel < 0.01f)
+        assertEquals(0f, motion.throttlePeakLevel, 0.01f)
+        assertTrue("audioSpringLevel must remain active when throttle OFF: ${motion.audioSpringLevel}", motion.audioSpringLevel > 0.3f)
 
         assertEquals(0f, computeAudioOutputMeterLevel(0.8f, isRunning = false, isUserMuted = false, isSafetyMuted = false, speedKmh = 48f, isIdleEngineSoundAudible = false, volumeMode = VolumeMode.DAY), 0f)
         assertEquals(0f, computeAudioOutputMeterLevel(0.8f, isRunning = true, isUserMuted = true, isSafetyMuted = false, speedKmh = 48f, isIdleEngineSoundAudible = false, volumeMode = VolumeMode.DAY), 0f)
